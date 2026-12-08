@@ -10,7 +10,7 @@ from companion.mock import MockBridge
 from companion.models import ModelClient
 from companion.processes import model_provider
 from companion.scheduler import TaskScheduler
-from companion.skills.basic import basic_registry
+from companion.skills.catalog import create_registry
 
 
 class RecordingModel:
@@ -29,7 +29,7 @@ async def run() -> None:
     scheduler = TaskScheduler(game)
     async with model_provider(config) as model:
         recording = RecordingModel(model)
-        agent = Agent(game, recording, basic_registry(), scheduler, Memory(None), "Steve")
+        agent = Agent(game, recording, create_registry(), scheduler, Memory(None), "Steve")
         scenarios = [
             ("你好，你是谁？", None),
             ("过来陪我走走。", "follow"),
@@ -37,9 +37,12 @@ async def run() -> None:
             ("你现在在哪里？", "get_state"),
             ("谢谢，接下来你就在现在的位置休息吧。", "stop"),
             ("继续跟着我。", "follow"),
+            ("请走到绝对方块坐标 X 7、Y 64、Z -4。", "navigate_to"),
         ]
         try:
             for chat, expected in scenarios:
+                if expected == "navigate_to":
+                    await scheduler.stop()
                 total = len(game.replies)
                 recording.last = None
                 await agent.handle("Steve", chat, scheduler.generation)
@@ -62,6 +65,8 @@ async def run() -> None:
                     assert "Y 64.0" in game.replies[-1], chat
                 if expected == "stop":
                     assert game.snapshot.action is None, chat
+                if expected == "navigate_to":
+                    assert game.snapshot.position == {"x": 7, "y": 64, "z": -4}, chat
         finally:
             await scheduler.close()
 

@@ -1,0 +1,39 @@
+'use strict'
+
+const resourceNames = new Set([
+  'oak_log', 'birch_log', 'spruce_log', 'coal_ore', 'deepslate_coal_ore',
+  'iron_ore', 'deepslate_iron_ore', 'copper_ore', 'deepslate_copper_ore', 'stone'
+])
+const threats = new Set([
+  'zombie', 'zombie_villager', 'skeleton', 'creeper', 'spider', 'cave_spider',
+  'drowned', 'husk', 'stray', 'pillager', 'witch', 'slime', 'phantom', 'warden'
+])
+const cache = new WeakMap()
+const point = ({ x, y, z }) => ({ x, y, z })
+
+function observe(bot) {
+  const origin = bot.entity.position
+  const previous = cache.get(bot)
+  if (previous && Date.now() - previous.at < 1000) return previous.value
+  const entities = Object.values(bot.entities)
+    .filter(entity => entity !== bot.entity && typeof entity.name === 'string' &&
+      entity.position.distanceTo(origin) <= 16)
+    .map(entity => ({
+      name: entity.name, position: point(entity.position),
+      distance: entity.position.distanceTo(origin), threat: threats.has(entity.name)
+    }))
+    .sort((a, b) => a.distance - b.distance).slice(0, 12)
+  const resources = bot.findBlocks({
+    matching: [...resourceNames].map(name => bot.registry.blocksByName[name]?.id)
+      .filter(Number.isInteger),
+    point: origin, maxDistance: 12, count: 12
+  }).flatMap(position => {
+    const block = bot.blockAt(position)
+    return block ? [{ name: block.name, position: point(position) }] : []
+  })
+  const value = { entities, resources }
+  cache.set(bot, { value, at: Date.now() })
+  return value
+}
+
+module.exports = { observe }

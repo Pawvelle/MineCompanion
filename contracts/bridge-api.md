@@ -20,3 +20,11 @@ Python 启动 Bridge 后从 stdout 的 `BRIDGE_READY <port>` 读到临时端口�
 事件类型为 chat、action、connection，在 Bridge 进程范围内单调递增，新 Minecraft 连接产生新的 session。chat 数据含 player 和 text，身份取连接玩家表中的 UUID 映射。最近 512 个事件可轮询，客户端按观察到的最大序号前进。Bridge 保留最近动作和取消记录，最多 512 条，重启后由新进程提供独立缓存。重试应复用原 ID。
 
 未授权返回 401。非法 ID、参数、光标或聊天内容返回 400。同 ID 改变参数或断线时发聊天返回 409。已接收却无法执行的动作以 failed 及 reason 返回，例如玩家不在可见范围、游戏断开、或已有动作占用。库存是 `{name,count}` 列表，玩家列表来自可见玩家实体，坐标为 `{x,y,z}`。断线时健康、饥饿和坐标均可为 null。
+
+## Phase 2 动作与观测扩展
+
+`GET /capabilities` 列出 `follow` 与 `navigate_to`。后者的 arguments 必须恰含 `x`、`y`、`z` 三个整数，绝对值不超过 30,000,000。坐标是当前维度的绝对方块坐标。Pathfinder 确认机器人到达目标方块后，动作进入 succeeded 并返回 `data.position` 的真实坐标。其他动作也可返回 `data`，无结果时为 {}。旧快照缺少 data 时仍能由 Python 解析。
+
+`GET /state` 增加 `resources` 和 `entities`。资源是已加载区块内约 12 格范围内的有限白名单样本，每项为 name 和 position。实体是 16 格内最近的最多 12 项，包含 name、position、distance 和 threat。threat 只表示已知危险类型，不能作为完整安全判断。断线返回空数组。快照最多缓存约一秒。旧数据缺字段时 Python 默认为空。
+
+在 `bridge/actions/` 新建独立模块，导出 name、continuous、validate(args)、start(bot, args, signal, complete, registerDrain)。validate 应同步返回布尔值。start 可以注册同步 abort 监听以停止底层输入，用 complete(status, reason, data) 报告终态；长动作可在 Promise 完成后回报。操作需要等异步清理时，在启动时用 registerDrain(fn) 注册清理确认，Bridge 释放互斥前最多等两秒，失败时会断开自己的机器人。完成、取消、死亡、断线和超时都进入同一个收尾路径。动作模块由负责人加入 `bridge/actions/index.js` 的显式 allowlist，无需修改路由。长期插件不得在空闲时擅自移动、采集、战斗或进食。

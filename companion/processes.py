@@ -8,7 +8,7 @@ import secrets
 import shutil
 import socket
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -37,14 +37,21 @@ async def managed_process(*args: str, **options) -> AsyncIterator[asyncio.subpro
                 await process.wait()
 
 
-async def drain(process: asyncio.subprocess.Process) -> None:
+async def drain(
+    process: asyncio.subprocess.Process, on_device_login: Callable[[], None] | None
+) -> None:
     while line := await process.stdout.readline():
         # Mineflayer's Microsoft device-flow instructions appear on the user's console.
-        print(line.decode(errors="replace").rstrip(), file=sys.stderr, flush=True)
+        message = line.decode(errors="replace").rstrip()
+        if on_device_login and "microsoft.com/link" in message.lower():
+            on_device_login()
+        print(message, file=sys.stderr, flush=True)
 
 
 @asynccontextmanager
-async def bridge(settings: GameSettings, key_env: str) -> AsyncIterator[HTTPGameClient]:
+async def bridge(
+    settings: GameSettings, key_env: str, *, on_device_login: Callable[[], None] | None = None
+) -> AsyncIterator[HTTPGameClient]:
     node = shutil.which("node")
     if not node or not (ROOT / "bridge/node_modules/mineflayer").is_dir():
         raise ValueError("请激活 Conda 环境并运行 python scripts/setup.py")
@@ -74,7 +81,7 @@ async def bridge(settings: GameSettings, key_env: str) -> AsyncIterator[HTTPGame
         if not ready.startswith(b"BRIDGE_READY "):
             raise ValueError("Mineflayer Bridge 启动失败，请检查 Node 运行环境")
         port = int(ready.split()[1])
-        output = asyncio.create_task(drain(proc))
+        output = asyncio.create_task(drain(proc, on_device_login))
         headers = {"Authorization": f"Bearer {token}"}
         try:
             async with httpx.AsyncClient(

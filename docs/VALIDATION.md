@@ -46,3 +46,21 @@
 1. 在 Vanilla 26.1 原版客户端打开独立测试世界，记录 LAN 端口及授权玩家用户名。用 `python main.py --probe --port <端口> --bot-username <机器人账号>` 验证独立角色登录、spawn、版本和快照。
 2. 用 `python main.py --edition full --port <端口> --owner <玩家名> --bot-username <机器人账号>` 开始端到端测试。按 README 顺序输入中文；请同时观察状态、持久跟随、单格地形跳跃、停止和恢复移动。
 3. 在跟随期间让房主继续询问状态。用授权与非授权账号各发一次停止指令，观察权限与停止情况。使连接短暂中断并在同一 LAN 端口恢复后，验证重连及旧目标是否已释放。若重新开放世界后端口改变，用新端口重启 Agent。
+
+## Phase 2 架构回归
+
+Phase 2 在本地 `feature/architecture` 开发，使用 macOS ARM64、Python 3.12.16、Node 22.23.5。以上真实 LAN 记录属于 v0.1。此次回归期间没有检测到开放的本机 Minecraft LAN，新增导航和感知、跟随和停止的真实游戏回归待测。
+
+| 检查 | 实际结果 |
+|---|---|
+| 原有基线 | 架构调整前 30 项 pytest 通过，核心 Python 行覆盖率 83.53%。 |
+| Phase 2 自动化 | 39 项 pytest 与 4 项 Node 测试通过，核心 Python 行覆盖率 86.03%。覆盖 Controller 生命周期、桌面 Mock、导航、权限、取消、超时、注册、PR 修改路径及真实 Bridge 的断线 HTTP 合同测试。 |
+| 工具检查 | Ruff、格式检查、Node 源码语法检查及 pip check 通过。 |
+| 源码占比 | 生产 Python 1,581 行、JavaScript 380 行，Python 占 80.62%。包含脚本与测试后为 84.98%。排除空行、整行注释、依赖和生成物，直接复制第三方源码 0 行。 |
+| 本地模型 | 实际 Qwen3.5 与 llama.cpp 完成七个场景，包括识别导航坐标。游戏侧为 MockBridge。 |
+| 在线 Provider | 保留本机 HTTP 替身测试，实际外部服务待验证，未调用付费 API。 |
+| macOS 桌面 | 安装 PySide6 Essentials / shiboken6 6.11.1，验证窗口入口及模拟连接、停止、断开、关闭。 |
+| Windows x64 / ARM64 | 两个架构的 Conda 核心版本已有求解记录，Phase 2 下载验证两者的 PySide6 Essentials 和 shiboken6 二进制包。实际安装和运行仍待验证。 |
+| 开源插件 | 查阅固定源码版本及许可证，除既有 Mineflayer 与 Pathfinder 外的候选尚未纳入依赖或实测。 |
+
+代码、测试与复现方式见 [开发文档](DEVELOPMENT.md)。项目集成与真实游戏验收分开记录。

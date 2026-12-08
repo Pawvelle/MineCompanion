@@ -18,3 +18,9 @@
 ## AI 使用记录
 
 使用 OpenAI Codex 协助项目初始化、上游源码调研、架构、实现、测试和文档。任务提示来自《MineCompanion v0.1 — Foundation Development》。其中代表性要求包括「JavaScript 仅负责 Mineflayer 底层游戏接口适配」「模型输出结构化决策并验证技能权限」「按 Minecraft 26.1 实际验证后记录兼容性」。通过依赖版本与源码核对、GGUF SHA-256、Ruff、pytest、真实模型回环推理和 Bridge 断线测试核验生成内容。真实 LAN 需要后续验收。
+
+## Phase 2
+
+沿用现有固定的 Mindcraft、Mindcraft CE、Voyager、Mineflayer 和 Pathfinder 参考。另检视 Mindcraft CE 的 `src/agent/agents/task.js` 与 Voyager 的 `voyager/agents/curriculum.py`。五个游戏插件的固定提交、依赖、实际方法及取消机制见 [开放源码集成计划](OPEN_SOURCE_PLAN.md)。本轮插件仅调研，直接复制第三方源码 0 行。可选桌面使用 [PySide6 Essentials 6.11.1](https://pypi.org/project/PySide6-Essentials/6.11.1/)，分发 Qt 库时保留适用的 Qt for Python 开源许可及通知。
+
+Phase 2 使用 Codex 执行架构调整、测试和文档交接。主要输入是 Phase 2 工程与团队交接要求。使用源代码固定提交、系统依赖、实际本地模型和自动化输出交叉核验。贡献归属按 Git 提交作者和验收记录统计。当前阶段的实现与验证由项目负责人发起，队员实际贡献待其后续提交记录。

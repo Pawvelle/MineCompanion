@@ -27,3 +27,11 @@ registry.register(Skill(
 上述示例在技能组装处注册。生产示范在 [basic.py](../companion/skills/basic.py)，已提供 `follow`、`stop`、`get_state`。新增技能通常复用 `context.game` 读取状态，通过 `context.scheduler.start` 执行有一个动作 ID 的独占操作。传入 `context.generation`，让已经收到停止命令的旧决策失效。对持续动作设 `continuous=True`，立即回报运行状态，由调度器监控终态。取消方式 `scheduler` 表示超时时请求调度器取消当前动作，`read-only` 用于可直接取消的查询。底层动作也要有独立的执行时限。
 
 操作型技能设 `owner_only=True`。错误用 `failed` 与可读原因表示。只有确认结果后使用 `succeeded`。至少用 MockBridge 覆盖参数、权限、执行状态和取消，再在真实游戏复验行为。
+
+## 有限步骤与导航示例
+
+`companion/skills/navigation.py` 演示有限动作，严格校验绝对方块坐标，经 Scheduler 调用 `navigate_to` 并等待终态。成功回传 Pathfinder 已确认的坐标证据。开发时从 `test_integration_navigation.py` 复用位移、权限和取消检查。真实世界先选一个可通行的方块，用中文说「走到 X 7 Y 64 Z -4」并按实际世界改坐标。核对终态位置、不可达失败和中途停止。禁止用传送替代验收。
+
+每个技能模块提供 `register(registry)`。负责人在 `companion/skills/catalog.py` 集中注册获审查的模块。现有基础技能组装保持可用。
+
+模型 Decision 增加可选布尔字段 `continue_task`，默认 false。目标来自玩家消息，下一步是已注册技能和严格参数。成功后，仅当授权用户且指定继续时，将实际 SkillResult 与刷新后的状态交给模型做下一步。失败允许授权用户在剩余步数内调整方案，重复的动作与参数会中止。持续动作启动后返回并由后台监控，取消立即结束本轮并使旧 generation 失效。没有下一步、到达决策上限或发生不可恢复失败也会终止。更完整的目标拆分和成功判据由后续规划层负责。

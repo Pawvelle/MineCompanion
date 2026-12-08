@@ -2,8 +2,11 @@
 
 const http = require('node:http')
 const { randomUUID } = require('node:crypto')
+const { isDeepStrictEqual } = require('node:util')
 const mineflayer = require('mineflayer')
-const { pathfinder, Movements, goals } = require('mineflayer-pathfinder')
+const { pathfinder, Movements } = require('mineflayer-pathfinder')
+const { operations } = require('./actions')
+const { observe } = require('./perception')
 
 const config = JSON.parse(process.env.MC_GAME)
 const token = process.env.MC_BRIDGE_TOKEN
@@ -20,29 +23,52 @@ let sequence = 0
 let failure = null
 const events = []
 const actions = new Map()
-const capabilities = { follow: { continuous: true, cancel: true } }
+const capabilities = Object.fromEntries([...operations].map(([name, operation]) =>
+  [name, { continuous: operation.continuous, cancel: true }]))
 
 function publish(type, data) {
   events.push({ seq: ++sequence, session, type, data })
   if (events.length > 512) events.shift()
 }
 
-function snapshot({ id, name, status, reason }) {
-  return { id, name, status, reason }
+function snapshot({ id, name, status, reason, data = {} }) {
+  return { id, name, status, reason, data }
 }
 
-function finish(action, status, reason = null) {
+function finish(action, status, reason = null, data = {}) {
+  if (action.finishing) return action.finishing
+  if (action.status !== 'accepted' && action.status !== 'running') return
+  const finalize = () => {
+    if (active === action) active = null
+    action.status = status
+    action.reason = reason
+    action.data = data
+    publish('action', snapshot(action))
+  }
   if (active === action) {
-    active = null
     clearTimeout(action.timer)
-    if (bot?.entity) {
-      bot.pathfinder.setGoal(null)
-      bot.clearControlStates()
+    action.controller.abort()
+    if (action.drain) {
+      let timer
+      const deadline = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Action cleanup timed out')), 2000)
+      })
+      action.finishing = Promise.race([Promise.resolve().then(action.drain), deadline])
+        .catch(() => {
+          status = 'failed'
+          reason = '动作资源未释放，已断开机器人连接。'
+          data = {}
+          connected = false
+          action.bot.end('Action cleanup failed')
+        })
+        .finally(() => {
+          clearTimeout(timer)
+          finalize()
+        })
+      return action.finishing
     }
   }
-  action.status = status
-  action.reason = reason
-  publish('action', snapshot(action))
+  finalize()
 }
 
 function connect() {
@@ -76,21 +102,10 @@ function connect() {
       publish('chat', { player, text: plainMessage })
     }
   })
-  current.on('entityGone', entity => {
-    if (active?.target === entity) finish(active, 'failed', '目标离开了可见范围。')
-  })
   current.on('death', () => {
     if (active) finish(active, 'failed', '机器人已死亡。')
     connected = false
     publish('connection', { connected })
-  })
-  current.on('path_update', result => {
-    if (active && result.status === 'noPath') {
-      const failed = active
-      queueMicrotask(() => {
-        if (active === failed) finish(failed, 'failed', '当前没有可通行路线。')
-      })
-    }
   })
   current.on('error', error => {
     failure = error.code || 'MINECRAFT_CONNECTION_ERROR'
@@ -117,7 +132,8 @@ function state() {
     inventory: connected ? bot.inventory.items().map(({ name, count }) => ({ name, count })) : [],
     players: connected ? Object.values(bot.players).filter(player => player.entity)
       .map(player => player.username).filter(name => name !== bot.username) : [],
-    action: active ? snapshot(active) : null
+    action: active ? snapshot(active) : null,
+    ...(position ? observe(bot) : { entities: [], resources: [] })
   }
 }
 
@@ -137,35 +153,47 @@ function remember(action) {
 
 function start(data) {
   const { id, name, arguments: args, timeout } = data ?? {}
-  if (!validId(id) || !Object.hasOwn(capabilities, name) ||
-      !args || typeof args.player !== 'string' || !/^[A-Za-z0-9_]{1,16}$/.test(args.player) ||
-      Object.keys(args).length !== 1 || !Number.isFinite(timeout) || timeout < 1 || timeout > 3600) {
+  const operation = operations.get(name)
+  if (!validId(id) || !operation || !args || typeof args !== 'object' ||
+      Array.isArray(args) || !operation.validate(args) ||
+      !Number.isFinite(timeout) || timeout < 1 || timeout > 3600) {
     return [400, { error: 'INVALID_ACTION' }]
   }
   if (actions.has(id)) {
     const previous = actions.get(id)
-    if (previous.name && (previous.name !== name || previous.player !== args.player ||
+    if (previous.name && (previous.name !== name || !isDeepStrictEqual(previous.args, args) ||
           previous.timeout !== timeout)) return [409, { error: 'ID_REUSE' }]
     return [200, snapshot(previous)]
   }
-  const action = { id, name, player: args.player, timeout, status: 'accepted', reason: null }
+  const action = { id, name, args, timeout, status: 'accepted', reason: null }
   remember(action)
   publish('action', snapshot(action))
-  const target = connected ? bot.players[args.player]?.entity : null
-  if (!target || args.player === bot.username || active) {
-    finish(action, 'failed', !connected ? '机器人尚未连接。'
-      : active ? '另一个动作正在进行。' : '找不到指定玩家。')
-  } else {
-    active = action
-    action.target = target
-    try {
-      bot.pathfinder.setGoal(new goals.GoalFollow(target, 2), true)
-      action.status = 'running'
-      publish('action', snapshot(action))
-      action.timer = setTimeout(() => finish(action, 'timed_out', '跟随时限已到。'), timeout * 1000)
-    } catch {
-      finish(action, 'failed', '游戏端无法设置跟随目标。')
-    }
+  if (!connected || active) {
+    finish(action, 'failed', !connected ? '机器人尚未连接。' : '另一个动作正在进行。')
+    return [202, snapshot(action)]
+  }
+  active = action
+  action.bot = bot
+  action.controller = new AbortController()
+  action.status = 'running'
+  publish('action', snapshot(action))
+  action.timer = setTimeout(() => finish(action, 'timed_out', '动作执行超时。'), timeout * 1000)
+  try {
+    operation.start(
+      bot, args, action.controller.signal,
+      (status, reason, result) => {
+        if (status !== 'succeeded' && status !== 'failed') {
+          return finish(action, 'failed', '动作模块返回了无效的完成状态。')
+        }
+        return finish(action, status, reason, result)
+      },
+      drain => {
+        if (typeof drain !== 'function') throw new TypeError('Invalid action cleanup')
+        action.drain = drain
+      }
+    )
+  } catch (error) {
+    finish(action, 'failed', error.message || '游戏端无法执行该动作。')
   }
   return [202, snapshot(action)]
 }
@@ -215,7 +243,7 @@ async function route(req) {
     if (!cancel && req.method === 'GET' && action) return [200, snapshot(action)]
     if (cancel && req.method === 'POST') {
       if (action) {
-        if (action === active) finish(action, 'cancelled')
+        if (action === active) await finish(action, 'cancelled')
         return [200, snapshot(action)]
       }
       // A stop may arrive before a timed-out start request. Reserve the ID as cancelled.
@@ -238,11 +266,11 @@ server.listen(0, '127.0.0.1', () => {
   connect()
 })
 
-function shutdown() {
+async function shutdown() {
   closing = true
   clearTimeout(reconnect)
   clearTimeout(connectTimer)
-  if (active) finish(active, 'cancelled')
+  if (active) await finish(active, 'cancelled')
   bot?.end('Companion shutdown')
   server.close(() => process.exit(0))
 }

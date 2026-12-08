@@ -59,3 +59,23 @@ model:
 运行 `python main.py --mode mock` 打开确定性演示。新增技能时定义严格参数模型、异步执行函数和权限，在本轮组装函数中注册。详细示例见 [技能协议](contracts/skill-protocol.md)，开发流程见 [开发文档](docs/DEVELOPMENT.md)。
 
 连接超时时核对房主世界是否仍开放、端口是否更新、双方版本和独立账号是否正确。若缺少本地模型，重新运行安装脚本。长时间跟随最多持续 30 分钟，目标离开可见范围时会结束。本版实现基础动作，采集、合成、战斗、建造、农业与高级自主生存安排在后续迭代。
+
+## Phase 2 工程基线
+
+MineCompanion 是独立的跨平台陪玩客户端。CLI 与最小 PySide6 窗口共享 Application Controller。Python 负责观测、对话、受限步骤、权限和调度，Node.js 负责 Mineflayer 及游戏动作。正式桌面界面、多目标自主规划及新增游戏能力仍在开发。
+
+| 目录 | 职责 |
+|---|---|
+| `companion/` | Agent、Controller、模型、调度及 Python 技能 |
+| `bridge/actions/` | Mineflayer 独立动作，现有跟随与导航 |
+| `desktop/` | PySide6 窗口及 Mock 开发入口 |
+| `contracts/` 和 `tests/` | 共享合同及回归测试 |
+
+独立运行桌面 Mock。无需游戏、模型、API Key 或 Node Bridge。
+
+```text
+python -m pip install -r desktop/requirements.txt
+python -m desktop.app --mock
+```
+
+参见 [架构](docs/ARCHITECTURE.md)、[开发与验证](docs/DEVELOPMENT.md) 和 [贡献指南](CONTRIBUTING.md)。Windows x64 和 ARM64 的 Qt 依赖已下载验证，实机运行、真实在线 API 和新增导航的真实 LAN 测试待完成。

@@ -60,7 +60,16 @@ async def test_real_bridge_disconnected_contract():
             state = await game.state()
             assert not state.connected
             assert state.inventory == []
-            assert (await game.request("GET", "/capabilities"))["follow"]["cancel"]
+            capabilities = await game.request("GET", "/capabilities")
+            assert capabilities["follow"] == {"continuous": True, "cancel": True}
+            assert capabilities["navigate_to"] == {"continuous": False, "cancel": True}
+            assert state.resources == state.entities == []
+            coords = {"x": 2, "y": 64, "z": -1}
+            navigation = await game.submit("5" * 32, "navigate_to", coords, 10)
+            assert navigation.status == "failed" and navigation.name == "navigate_to"
+            assert await game.submit("5" * 32, "navigate_to", coords, 10) == navigation
+            with pytest.raises(GameError, match="400"):
+                await game.submit("5" * 32, "navigate_to", {**coords, "x": True}, 10)
             async with httpx.AsyncClient(base_url=game.http.base_url, trust_env=False) as anon:
                 assert (await anon.get("/health")).status_code == 401
             action_id = "2" * 32

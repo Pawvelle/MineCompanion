@@ -16,6 +16,7 @@ class Decision(StrictModel):
     reply: str = Field(max_length=300)
     tool: str | None
     arguments: dict[str, Any]
+    continue_task: bool = False
 
 
 class Action(StrictModel):
@@ -23,6 +24,7 @@ class Action(StrictModel):
     name: str
     status: ActionStatus
     reason: str | None = None
+    data: dict[str, Any] = Field(default_factory=dict)
 
 
 class Event(StrictModel):
@@ -30,6 +32,16 @@ class Event(StrictModel):
     session: str
     type: Literal["chat", "action", "connection"]
     data: dict[str, Any]
+
+
+class Resource(StrictModel):
+    name: str
+    position: dict[str, float]
+
+
+class NearbyEntity(Resource):
+    distance: float
+    threat: bool
 
 
 class State(StrictModel):
@@ -42,6 +54,8 @@ class State(StrictModel):
     players: list[str] = Field(default_factory=list)
     action: Action | None = None
     version: str | None = None
+    entities: list[NearbyEntity] = Field(default_factory=list)
+    resources: list[Resource] = Field(default_factory=list)
 
 
 class SkillResult(StrictModel):

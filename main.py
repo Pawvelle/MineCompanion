@@ -10,12 +10,13 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from companion.agent import Agent
-from companion.client import GameError, HTTPGameClient
+from companion.client import GameError
 from companion.config import ROOT, Settings, load_settings
+from companion.controller import ApplicationController, wait_game
 from companion.memory import Memory
 from companion.mock import MockBridge, MockModel
 from companion.models import ModelError
-from companion.processes import bridge, model_provider
+from companion.processes import bridge
 from companion.scheduler import TaskScheduler
 from companion.schemas import Decision
 from companion.skills.basic import basic_registry
@@ -75,21 +76,6 @@ def settings(args: argparse.Namespace) -> Settings:
     return config
 
 
-async def wait_game(game: HTTPGameClient, timeout: float) -> None:
-    last_error = None
-    try:
-        async with asyncio.timeout(timeout):
-            while True:
-                health = await game.request("GET", "/health")
-                if health["connected"]:
-                    return
-                last_error = health.get("error")
-                await asyncio.sleep(0.5)
-    except TimeoutError as exc:
-        suffix = f"（{last_error}）" if last_error else ""
-        raise ValueError(f"等待 Minecraft 登录或生成超时{suffix}，请核对 LAN 配置及认证") from exc
-
-
 async def mock_demo() -> None:
     game = MockBridge()
     model = MockModel(
@@ -120,21 +106,17 @@ async def play(config: Settings, args: argparse.Namespace) -> None:
             }
             print(json.dumps(probe, ensure_ascii=False, indent=2))
         return
-    async with (
-        model_provider(config) as model,
-        bridge(config.game, config.model.api_key_env) as game,
-    ):
-        await wait_game(game, args.connect_timeout)
-        print(f"已连接 Minecraft {(await game.state()).version}，按 Ctrl+C 退出。", flush=True)
-        agent = Agent(
-            game,
-            model,
-            basic_registry(),
-            TaskScheduler(game),
-            Memory(ROOT / config.memory_path),
-            config.game.owner_username,
-        )
-        await agent.run()
+    controller = ApplicationController()
+    await controller.start(config, connect_timeout=args.connect_timeout)
+    try:
+        status = await controller.wait_until_ready()
+        if status.lifecycle == "running" and status.game:
+            print(f"已连接 Minecraft {status.game.version}，按 Ctrl+C 退出。", flush=True)
+            status = await controller.wait()
+        if status.error:
+            raise ValueError(status.error)
+    finally:
+        await controller.stop_agent()
 
 
 def main() -> int:

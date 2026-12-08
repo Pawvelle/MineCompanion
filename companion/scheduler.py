@@ -81,7 +81,7 @@ class TaskScheduler:
         if action.status in ACTIVE:
             return SkillResult(status="failed", message="游戏端尚未确认停止。")
         self.active = None
-        return SkillResult(status=action.status, message="动作已停止。")
+        return SkillResult(status=action.status, message=action.reason or "动作已停止。")
 
     async def stop(self) -> SkillResult:
         self.generation += 1
@@ -100,5 +100,7 @@ class TaskScheduler:
     @staticmethod
     def result(action: Action) -> SkillResult:
         return SkillResult(
-            status=action.status, message=action.reason or "", data={"action_id": action.id}
+            status=action.status,
+            message=action.reason or "",
+            data={**action.data, "action_id": action.id},
         )
