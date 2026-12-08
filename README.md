@@ -78,4 +78,4 @@ python -m pip install -r desktop/requirements.txt
 python -m desktop.app --mock
 ```
 
-参见 [架构](docs/ARCHITECTURE.md)、[开发与验证](docs/DEVELOPMENT.md) 和 [贡献指南](CONTRIBUTING.md)。Windows x64 和 ARM64 的 Qt 依赖已下载验证，实机运行、真实在线 API 和新增导航的真实 LAN 测试待完成。
+参见 [架构](docs/ARCHITECTURE.md)、[开发与验证](docs/DEVELOPMENT.md) 和 [贡献指南](CONTRIBUTING.md)。Phase 2 已在 26.1 LAN 上验证导航、库存、附近实体、多步执行与真实桌面 Controller。Windows x64 和 ARM64 的 Qt 依赖已下载验证，实机运行、真实资源命中和真实在线 API 待完成。

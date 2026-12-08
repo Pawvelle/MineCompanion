@@ -62,3 +62,37 @@ test('navigation clears input and ignores a late result after cancellation', asy
   assert.equal(bot.pathfinder.goal, null)
   assert.equal(bot.cleared, true)
 })
+
+test('perception samples real block ids and flags nearby threats in the snapshot shape', () => {
+  const { observe } = require('../../bridge/perception')
+  const point = (x, y, z) => ({
+    x, y, z,
+    distanceTo(other) { return Math.hypot(x - other.x, y - other.y, z - other.z) }
+  })
+  const origin = { position: point(0, 64, 0) }
+  const ore = point(1, 63, 0)
+  const bot = {
+    entity: origin,
+    entities: {
+      self: origin,
+      nearby: { name: 'zombie', position: point(3, 64, 0) },
+      distant: { name: 'creeper', position: point(40, 64, 0) }
+    },
+    registry: { blocksByName: { iron_ore: { id: 22 } } },
+    findBlocks(options) {
+      assert.deepEqual(options.matching, [22])
+      assert.equal(options.maxDistance, 12)
+      return [ore]
+    },
+    blockAt(position) {
+      assert.equal(position, ore)
+      return { name: 'iron_ore' }
+    }
+  }
+  assert.deepEqual(observe(bot), {
+    resources: [{ name: 'iron_ore', position: { x: 1, y: 63, z: 0 } }],
+    entities: [{
+      name: 'zombie', position: { x: 3, y: 64, z: 0 }, distance: 3, threat: true
+    }]
+  })
+})

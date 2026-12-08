@@ -33,4 +33,6 @@ Windows CMD 可用 `node --test tests/node/actions.test.cjs`，直接传文件�
 
 新增技能从 `companion/skills/navigation.py` 模板开始。底层动作位于 `bridge/actions/`，现有 Navigator 返回目标证据；新模块通过负责人批准的显式组装启用。先做参数、权限、取消、超时的 Mock 测试，再用真实 26.1 验证结果。
 
-可选 Test Mode 使用官方 Java 26.1 服务端与独立固定世界。负责人自行按官方要求接受 EULA，使用正常账号认证，仅在本机或受控网络运行。先用 `python main.py --probe --port <实际端口>` 检查，再运行 Play 和独立测试玩家。Phase 2 未部署独立官方 Test Mode；统一由负责人安排真实 Vanilla LAN 验收。
+无游戏客户端的成员可直接运行 Mock。真实联调已验证只运行 Python/Node 测试客户端即可访问负责人开放且允许该独立测试身份的 LAN。先确认可以在受控网络访问房主地址和端口，再由负责人提供连接与身份配置。需要认证的服务端仍须使用正常的授权账号。
+
+Phase 2 暂无供成员自己启动的官方 Test Mode。后续可在经操作者接受 EULA 后，在受控网络配置官方 Java 26.1 服务端和固定世界。当前由负责人安排真实 Vanilla LAN 验收。

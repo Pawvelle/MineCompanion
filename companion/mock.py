@@ -2,7 +2,8 @@
 
 import asyncio
 from collections import deque
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import Literal
 from uuid import uuid4
 
 from .client import GameError
@@ -27,7 +28,7 @@ class MockBridge:
         self.replies: list[str] = []
         self.actions: dict[str, Action] = {}
 
-    def emit(self, kind: str, **data) -> None:
+    def emit(self, kind: Literal["chat", "action", "connection"], **data) -> None:
         self.history.append(
             Event(seq=len(self.history) + 1, session=self.session, type=kind, data=data)
         )
@@ -105,9 +106,11 @@ class MockModel:
     def __init__(self, decisions: Sequence[Decision] = (), delay: float = 0):
         self.decisions = deque(decisions)
         self.delay = delay
-        self.prompts: list = []
+        self.prompts: list[list[Mapping[str, str]]] = []
 
-    async def decide(self, messages: Sequence[dict[str, str]], *, tools=()) -> Decision:
+    async def decide(
+        self, messages: Sequence[Mapping[str, str]], *, tools: Sequence[str] = ()
+    ) -> Decision:
         self.prompts.append(list(messages))
         if self.delay:
             await asyncio.sleep(self.delay)
