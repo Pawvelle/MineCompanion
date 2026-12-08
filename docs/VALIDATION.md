@@ -8,7 +8,7 @@
 | Node.js / npm | 22.23.5 / 10.9.9，使用 `npm ci` 安装锁定的依赖树。 |
 | Mineflayer / Pathfinder | 4.39.0 / 2.4.5。 |
 | minecraft-data / minecraft-protocol | 3.119.0 / 1.68.0，Vanilla 26.1 正式版数据声明协议 775。 |
-| Minecraft / Java | Prism 实例配置为 Vanilla 26.1。本机检测到 Temurin 25.0.3 ARM64。游戏联调待完成。 |
+| Minecraft / Java | Prism Vanilla 26.1 的实际 LAN 世界，Temurin 25.0.3 ARM64。已完成下述联调。 |
 | Windows | Conda 已求解 Windows x64 和 ARM64 环境，pip 已解析两者的 Python 3.12 二进制依赖。Windows 安装及运行仍待实机测试。 |
 | llama.cpp | 官方 b13065 ARM64 构建，已校验下载包并检测到 Apple M4 Metal 设备。 |
 
@@ -28,7 +28,20 @@
 
 ## Minecraft 真实 LAN
 
-本轮没有可供联调的开放世界。登录、spawn、游戏内中文聊天、移动、跳跃、持续跟随、实际取消与掉线后成功重连均待验收，26.1 保留为开发目标。
+2026-12-08 在 Apple Silicon macOS 上连接了玩家开放的 Vanilla 26.1 世界。服务端状态返回协议 775，直连端口为 `127.0.0.1:25565`。使用世界接受的独立 LAN 测试身份，另由临时客户端通过原生游戏聊天发指令并移动。模型使用 Full 版的本地 Qwen3.5。
+
+| 检查 | 实测结果 |
+|---|---|
+| 登录和生成 | `MineCompanion` 成为独立玩家。Bridge 读到坐标、生命 20、饥饿 20 和库存。 |
+| 中文聊天 | 临时客户端收到本地模型生成的「你好，我是 MineCompanion！」。Prism 客户端也记录了相同聊天广播。 |
+| 跟随与状态 | 「过来陪我走走」触发 `follow`。目标移动后，机器人从 `(0.5, -60, -3.5)` 移到约 `(18.4, -60, 6.3)`。跟随期间询问位置，机器人回复了实际坐标和运行中的任务。 |
+| 停止与恢复 | 停止指令令动作变为 `cancelled`。测试角色继续走约 7.6 格时，机器人原地位移小于 0.25 格。「继续跟着我」创建新动作并恢复移动。另用非快捷措辞验证模型选择了 `stop`。 |
+| 基础跳跃 | 底层探针控制 `MineCompanion` 跳跃，独立客户端接收到服务端广播的坐标，高度从 `-60` 升至约 `-58.75`，随后落回原处。 |
+| 自动重连 | 仅中断探针的 TCP 连接，Bridge 报告断线，随后以新会话重进同一世界并重新读到游戏状态。 |
+
+本次覆盖基础跳跃。跟随跨障碍、Microsoft 设备登录及 Windows 实机仍待验证。
+
+### 手动复测
 
 1. 在 Vanilla 26.1 原版客户端打开独立测试世界，记录 LAN 端口及授权玩家用户名。用 `python main.py --probe --port <端口> --bot-username <机器人账号>` 验证独立角色登录、spawn、版本和快照。
 2. 用 `python main.py --edition full --port <端口> --owner <玩家名> --bot-username <机器人账号>` 开始端到端测试。按 README 顺序输入中文；请同时观察状态、持久跟随、单格地形跳跃、停止和恢复移动。
