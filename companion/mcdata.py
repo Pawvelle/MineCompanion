@@ -122,17 +122,67 @@ ITEM_ALIASES_ZH: dict[str, tuple[str, ...]] = {
     "床": ("white_bed",),
     "船": ("oak_boat",),
     "梯子": ("ladder",),
+    "木门": ("oak_door",),
     "门": ("oak_door",),
+    "栅栏": ("oak_fence",),
+    "碗": ("bowl",),
+    "木碗": ("bowl",),
+    "活板门": ("oak_trapdoor",),
+    "按钮": ("oak_button",),
+    "压力板": ("oak_pressure_plate",),
+    "钓鱼竿": ("fishing_rod",),
+    "打火石": ("flint_and_steel",),
+    "剪刀": ("shears",),
     "玻璃": ("glass",),
     "沙子": ("sand",),
     "泥土": ("dirt",),
     "弓": ("bow",),
     "箭": ("arrow",),
+    "白桦木板": ("birch_planks",),
+    "云杉木板": ("spruce_planks",),
     "铁头盔": ("iron_helmet",),
     "铁胸甲": ("iron_chestplate",),
     "铁护腿": ("iron_leggings",),
     "铁靴子": ("iron_boots",),
 }
+
+_ZH_DIGITS = {
+    "零": 0,
+    "一": 1,
+    "二": 2,
+    "两": 2,
+    "三": 3,
+    "四": 4,
+    "五": 5,
+    "六": 6,
+    "七": 7,
+    "八": 8,
+    "九": 9,
+}
+
+
+def parse_chinese_number(text: str) -> int | None:
+    """Parse Arabic or Chinese item quantity (1..64) from a natural language request."""
+    digit_match = re.search(r"(\d{1,2})\s*(?:个|把|块|根|份|组|张|支)?", text)
+    if digit_match:
+        return max(1, min(64, int(digit_match.group(1))))
+    zh_match = re.search(
+        r"([一二两三四五六七八九十]{1,3})\s*(?:个|把|块|根|份|张|支|条|面)",
+        text,
+    )
+    if not zh_match:
+        return None
+    token = zh_match.group(1)
+    if token == "十":
+        return 10
+    if "十" in token:
+        left, _, right = token.partition("十")
+        tens = _ZH_DIGITS.get(left, 1) if left else 1
+        ones = _ZH_DIGITS.get(right, 0) if right else 0
+        return max(1, min(64, tens * 10 + ones))
+    if len(token) == 1 and token in _ZH_DIGITS:
+        return max(1, _ZH_DIGITS[token])
+    return None
 
 
 @dataclass(frozen=True)
