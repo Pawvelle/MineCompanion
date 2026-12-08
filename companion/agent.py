@@ -167,9 +167,47 @@ class Agent:
     def _try_memory_command(
         self, player: str, text: str, owner: bool, state: State
     ) -> str | None:
-        """Hook for memory v2 place/preference commands when supported by Memory."""
+        """Handle explicit Chinese landmark save/query and owner title preferences."""
         if not owner:
             return None
+        stripped = text.strip()
+        save_match = re.match(
+            r"^(?:记住|记下|保存)(?:这里|这个位置|当前位置)?(?:是|为|叫|作)?\s*"
+            r"([A-Za-z0-9_\u4e00-\u9fff]{1,16})[。！! ]*$",
+            stripped,
+        )
+        if save_match and hasattr(self.memory, "remember_place"):
+            if not state.position:
+                return "当前尚未获得坐标，暂时无法记录位置。"
+            place_name = save_match.group(1)
+            rec = self.memory.remember_place(place_name, state.position)
+            return (
+                f"已记住「{place_name}」坐标："
+                f"X {rec['x']} Y {rec['y']} Z {rec['z']}。"
+            )
+
+        recall_match = re.match(
+            r"^([A-Za-z0-9_\u4e00-\u9fff]{1,16})(?:在哪里|在哪|的坐标|位置)[？?！!。 ]*$",
+            stripped,
+        )
+        if recall_match and hasattr(self.memory, "recall_place"):
+            place_name = recall_match.group(1)
+            rec = self.memory.recall_place(place_name)
+            if rec:
+                return (
+                    f"「{place_name}」记录在 "
+                    f"X {rec['x']} Y {rec['y']} Z {rec['z']}。"
+                )
+
+        title_match = re.match(
+            r"^(?:以后|请)?叫我\s*([A-Za-z0-9_\u4e00-\u9fff]{1,12})[。！! ]*$",
+            stripped,
+        )
+        if title_match and hasattr(self.memory, "set_preference"):
+            title = title_match.group(1)
+            self.memory.set_preference(player, "owner_title", title)
+            return f"好的，以后我就叫你{title}。"
+
         return None
 
     async def react(self, player: str, text: str, owner: bool, generation: int) -> str:
@@ -217,6 +255,12 @@ class Agent:
                     completed.termination or "failed",
                     completed.final_reply,
                 )
+                if (
+                    completed.termination in {"blocked", "stalled", "failed"}
+                    and completed.last_critique
+                    and hasattr(self.memory, "record_failure_lesson")
+                ):
+                    self.memory.record_failure_lesson(completed.goal, completed.last_critique)
             except OSError:
                 LOGGER.warning("无法写入任务摘要记忆")
         return completed.final_reply

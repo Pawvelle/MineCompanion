@@ -7,6 +7,7 @@ from typing import Literal
 import yaml
 from pydantic import Field, SecretStr, ValidationError, field_validator
 
+from .persona import PersonaConfig
 from .schemas import StrictModel
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,12 +40,20 @@ class ModelSettings(StrictModel):
         return SecretStr(value) if value else None
 
 
+class AgentSettings(StrictModel):
+    max_steps: int = Field(default=10, ge=1, le=20)
+    context_max_chars: int = Field(default=5200, ge=1500, le=32000)
+    eat_threshold: float = Field(default=12.0, ge=1.0, le=19.0)
+    persona: PersonaConfig = Field(default_factory=PersonaConfig)
+
+
 class Settings(StrictModel):
     provider: Literal["local", "api"]
     resources: Literal["bundled", "optional"]
     game: GameSettings
     model: ModelSettings
     memory_path: str
+    agent: AgentSettings = Field(default_factory=AgentSettings)
 
 
 def load_settings(edition: str, config: Path | None, override: dict) -> Settings:
