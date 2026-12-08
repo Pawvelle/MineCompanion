@@ -1,0 +1,13 @@
+game:
+  host: 127.0.0.1
+  version: "26.1"
+  auth: microsoft
+  bot_username: MineCompanion
+model:
+  temperature: 0.3
+  max_tokens: 512
+  timeout: 60
+  context_length: 4096
+  model_path: models/Qwen3.5-4B-Q4_K_M.gguf
+  api_key_env: MINECOMPANION_API_KEY
+memory_path: .local/memory.json

@@ -1,0 +1,59 @@
+# MineCompanion v0.1 Foundation
+
+MineCompanion 是 Minecraft Java Edition 的中文陪玩智能体。它用独立角色加入玩家开放的 LAN 世界，在原生聊天栏交流、跟随、停止和报告游戏状态。Python 负责决策与技能，Node.js 负责 Mineflayer 适配。
+
+| 版本 | 本地资源 | 启动行为 |
+|---|---|---|
+| Full | 发布目标含 llama.cpp 和 Qwen3.5-4B Q4_K_M。源码环境执行 `scripts/setup.py --edition full` 下载资源。 | 默认本地，可显式选 API |
+| Lite | 源码环境执行 `scripts/setup.py --edition lite` 安装 Bridge，可追加 `--local` 下载资源。 | 可显式选 API，或使用已准备的本地资源 |
+
+两版使用同一套 Python、Bridge、技能和测试。v0.1 提供运行配置和资源清单，安装包留待后续发布。
+
+## 安装与启动
+
+macOS Apple Silicon 安装 Miniforge ARM64。Windows 在 Miniforge Prompt 中运行同样的命令，选择对应系统架构。当前开发机安装在 `~/.local/share/minecompanion-miniforge`，可以先运行 `source ~/.local/share/minecompanion-miniforge/etc/profile.d/conda.sh`。Conda 锁定 Python 3.12.16 和 Node.js 22.23.5。安装官方 Minecraft 启动器或 Prism Launcher，并为 Vanilla 26.1 配置 Java 25。
+
+```text
+conda env create -f environment.yml
+conda activate minecompanion
+python scripts/setup.py --edition full
+python main.py --edition full
+```
+
+已有环境可运行 `conda env update -f environment.yml`。Windows CPU 推理提供 x64 和 ARM64 官方包，若使用其他官方构建，可通过 `--llama-server 路径` 指定程序。首次安装需要网络和至少 4 GB 可用空间。
+
+## 接入 LAN
+
+1. 用独立的 Minecraft Java 账号启动 Vanilla 26.1 测试世界，在暂停菜单选择「对局域网开放」，记下聊天栏显示的端口。
+2. 本机连接使用 `127.0.0.1`。另一台机器用房主的局域网 IP。输入授权玩家的游戏用户名。默认用 Microsoft 设备登录，首次连接按终端提示为**独立机器人账号**登录。可以用 `--bot-username` 指定机器人账号标识。
+3. 在游戏里尝试「你好，你是谁？」「过来陪我走走」「你现在在哪里？」「先别跟了，在这里等我」「继续跟着我」。紧急停止可用 `!stop`。只有 `--owner` 指定的玩家能启动或停止动作。
+
+非交互启动示例为 `python main.py --host 127.0.0.1 --port 51234 --owner Steve`，其中端口为示例值。只测连接可用 `python main.py --probe --port 51234`。普通使用依赖玩家开放的世界。显式 `--auth offline` 仅用于已按自身规则允许离线测试身份的受控环境。
+
+| 客户端版本 | Java | 本轮兼容性证据 |
+|---|---|---|
+| 26.1 正式版 | 25 | 锁定依赖含协议 775。本地 Bridge 已通过断线与重试测试，真实 LAN 待联调。 |
+| auto | 按实际客户端选择 | 实验性连接参数，实际版本需单独验收。 |
+| 1.21.6 | 21 | 备选版本，待测试。 |
+
+当前没有已完成全套真实 LAN 验收的游戏版本。更多测试记录见 [验收记录](docs/VALIDATION.md)。
+
+## 模型配置
+
+本地模式使用清单锁定的 GGUF 和 llama.cpp。模型文件可用 `python scripts/download_model.py` 单独下载，重跑会续传或重新校验。默认 context 4096、temperature 0.3、max tokens 512，关闭思考输出。想显式切回本地可用 `--provider local`。
+
+Lite 在线模式先运行 `python scripts/setup.py --edition lite`。创建 `play.local.yaml`，将以下两个值替换为实际 OpenAI-compatible 地址和模型名。
+
+```yaml
+model:
+  base_url: https://api.example.com/v1
+  model: your-model-name
+```
+
+复制 `.env.example` 为 `.env` 并填入 `MINECOMPANION_API_KEY`，然后运行 `python main.py --edition lite --provider api --config play.local.yaml`。提供额外 CLI 游戏配置可跳过交互输入。在线失败会报告错误，切换模式由操作者指定。
+
+## 团队开发
+
+运行 `python main.py --mode mock` 打开确定性演示。新增技能时定义严格参数模型、异步执行函数和权限，在本轮组装函数中注册。详细示例见 [技能协议](contracts/skill-protocol.md)，开发流程见 [开发文档](docs/DEVELOPMENT.md)。
+
+连接超时时核对房主世界是否仍开放、端口是否更新、双方版本和独立账号是否正确。若缺少本地模型，重新运行安装脚本。长时间跟随最多持续 30 分钟，目标离开可见范围时会结束。本版实现基础动作，采集、合成、战斗、建造、农业与高级自主生存安排在后续迭代。

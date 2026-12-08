@@ -1,0 +1,20 @@
+# 开源参考与课程记录
+
+读取了下列提交中列出的实际源码。借鉴范围为接口和行为设计。项目生产代码为独立实现，直接复制第三方源码 0 行。Mineflayer 和 Pathfinder 通过 npm 依赖使用，授权信息可在包内查看。
+
+| 项目 | 源码 / 提交 | 许可证 | 阅读与借鉴 |
+|---|---|---|---|
+| Mindcraft | [agent.js](https://github.com/mindcraft-bots/mindcraft/blob/e1c1fc3ffa481506c2445fc639e16dba504b5920/src/agent/agent.js)、`src/agent/action_manager.js`、`src/agent/library/{world,skills}.js`，`e1c1fc3ffa481506c2445fc639e16dba504b5920` | MIT | 原生聊天入口、动作控制、世界观察、动态目标跟随。 |
+| Mindcraft CE | [action_runtime.js](https://github.com/mindcraft-ce/mindcraft-ce/blob/9da32467b2176eb2a91bdc90eca3e14f56e672b9/src/agent/action_runtime.js)、`src/agent/commands/tool_registry.js`、`src/agent/agents/structured.js`，`9da32467b2176eb2a91bdc90eca3e14f56e672b9` | MIT | 动作中断及工具注册与结构化决策边界。 |
+| Voyager | [voyager.py](https://github.com/MineDojo/Voyager/blob/55e45a880755d0c8c66ca7fb5fe7962ac8974f89/voyager/voyager.py)、`voyager/agents/{critic,skill}.py`、`voyager/env/bridge.py`，`55e45a880755d0c8c66ca7fb5fe7962ac8974f89` | MIT | 分离行为与环境，依据执行证据决定后续步骤。 |
+| Mineflayer | [chat.js](https://github.com/PrismarineJS/mineflayer/blob/5a252e6d258882b042e60e21c37d552cdf3b3380/lib/plugins/chat.js)、`lib/{loader,version}.js`，`5a252e6d258882b042e60e21c37d552cdf3b3380` | MIT | 聊天事件、版本加载和连接。实际依赖使用锁定 npm 版本。 |
+| Mineflayer Pathfinder | [index.js](https://github.com/PrismarineJS/mineflayer-pathfinder/blob/0eb15c14c441df8a93501430ff42c2130cc11ec9/index.js)、`lib/{goals,movements}.js`，`0eb15c14c441df8a93501430ff42c2130cc11ec9` | MIT | 动态跟随、同步取消目标和移动限制。 |
+| minecraft-mcp-server | [bot-connection.ts](https://github.com/yuniko-software/minecraft-mcp-server/blob/240c8cec337ce152cc9e058ebdef511055808406/src/bot-connection.ts)、`src/tools/chat-tools.ts`，`240c8cec337ce152cc9e058ebdef511055808406` | Apache-2.0 | 连接状态与聊天工具的职责划分。 |
+| MineDojo | [lifestats.py](https://github.com/MineDojo/MineDojo/blob/2731bc27394269643b43828d9db8ab3a364601f0/minedojo/sim/handlers/agent/observations/lifestats.py)、同目录 `true_flat_inventory.py`，`2731bc27394269643b43828d9db8ab3a364601f0` | MIT | 观察字段与库存、生命、饥饿的机器可读表示。 |
+| CraftJarvis MCU | [run_task.py](https://github.com/CraftJarvis/MCU/blob/9321ac9e4d1f4b23e1f444b65567ababcf79985c/MCU_benchmark/run_task.py)，`9321ac9e4d1f4b23e1f444b65567ababcf79985c` | GitHub 无识别出的仓库许可证 | 任务初始化、回合终止和录像验证的后续测试思路。 |
+
+模型为 [ggml-org/Qwen3.5-4B-GGUF](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF)，Apache-2.0。使用 revision `8d43d974efc48399cb58957ad49c8b26bf5a109c` 的 Q4_K_M 文本模型，精确大小和哈希见 [模型清单](../models/manifest.json)。本地推理使用 [llama.cpp b13065](https://github.com/ggml-org/llama.cpp/releases/tag/b13065)，MIT，提交 `5bc3f57a4c96b5dc1e3537404643a969db190c2e`。官方包哈希见 [运行程序清单](../runtime/manifest.json)。游戏版本和 Java 要求参见 [Mojang 26.1 发布说明](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-1)。
+
+## AI 使用记录
+
+使用 OpenAI Codex 协助项目初始化、上游源码调研、架构、实现、测试和文档。任务提示来自《MineCompanion v0.1 — Foundation Development》。其中代表性要求包括「JavaScript 仅负责 Mineflayer 底层游戏接口适配」「模型输出结构化决策并验证技能权限」「按 Minecraft 26.1 实际验证后记录兼容性」。通过依赖版本与源码核对、GGUF SHA-256、Ruff、pytest、真实模型回环推理和 Bridge 断线测试核验生成内容。真实 LAN 需要后续验收。

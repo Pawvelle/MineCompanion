@@ -1,0 +1,93 @@
+import asyncio
+import os
+import shutil
+import subprocess
+
+import httpx
+import pytest
+
+from companion.client import GameError, HTTPGameClient
+from companion.config import ROOT, GameSettings
+from companion.processes import bridge
+from main import wait_game
+
+
+async def test_http_game_chat_sanitizes_commands_and_raises_on_error():
+    from json import loads
+
+    def handler(request):
+        if request.url.path == "/chat":
+            assert loads(request.content) == {"text": "助手 /say hi"}
+            return httpx.Response(200, json={"sent": True})
+        return httpx.Response(503)
+
+    async with httpx.AsyncClient(
+        base_url="http://mock", transport=httpx.MockTransport(handler)
+    ) as http:
+        game = HTTPGameClient(http)
+        await game.chat("\n \t/say hi")
+        with pytest.raises(GameError, match="503"):
+            await game.state()
+
+
+def test_node_dependency_supports_exact_26_1():
+    if not shutil.which("node") or not (ROOT / "bridge/node_modules").is_dir():
+        pytest.skip("Node or npm dependencies not installed")
+    result = subprocess.check_output(
+        [
+            "node",
+            "-e",
+            'const m=require("mineflayer"); const d=require("minecraft-data")("26.1"); '
+            'console.log(m.testedVersions.includes("26.1"),'
+            "d.version.version, d.version.releaseType)",
+        ],
+        cwd=ROOT / "bridge",
+        text=True,
+    ).strip()
+    assert result == "true 775 release"
+
+
+@pytest.mark.skipif(not os.environ.get("MC_TEST_BRIDGE"), reason="requires installed Node 22")
+async def test_real_bridge_disconnected_contract():
+    async def drop_connection(reader, writer):
+        writer.close()
+        await writer.wait_closed()
+
+    async with await asyncio.start_server(drop_connection, "127.0.0.1", 0) as server:
+        minecraft_port = server.sockets[0].getsockname()[1]
+        settings = GameSettings(port=minecraft_port, auth="offline")
+        async with bridge(settings, "MINECOMPANION_API_KEY") as game:
+            state = await game.state()
+            assert not state.connected
+            assert state.inventory == []
+            assert (await game.request("GET", "/capabilities"))["follow"]["cancel"]
+            async with httpx.AsyncClient(base_url=game.http.base_url, trust_env=False) as anon:
+                assert (await anon.get("/health")).status_code == 401
+            action_id = "2" * 32
+            started = await game.submit(action_id, "follow", {"player": "Steve"}, 10)
+            assert started.status == "failed"
+            assert await game.submit(action_id, "follow", {"player": "Steve"}, 10) == started
+            assert await game.action(action_id) == started
+            with pytest.raises(GameError, match="409"):
+                await game.submit(action_id, "follow", {"player": "Alex"}, 10)
+            cancelled_id = "3" * 32
+            assert (await game.cancel(cancelled_id)).status == "cancelled"
+            assert (
+                await game.submit(
+                    cancelled_id,
+                    "follow",
+                    {"player": "Steve"},
+                    10,
+                )
+            ).status == "cancelled"
+            with pytest.raises(GameError, match="409"):
+                await game.chat("测试")
+            with pytest.raises(ValueError, match="超时"):
+                await wait_game(game, 0.35)
+            async with asyncio.timeout(5):
+                while sum(e.type == "connection" for e in await game.events(0)) < 2:
+                    await asyncio.sleep(0.1)
+            events = await game.events(0)
+            assert len({e.session for e in events if e.type == "connection"}) >= 2
+            assert [e.seq for e in events] == list(range(1, len(events) + 1))
+            assert await game.events(events[-1].seq) == []

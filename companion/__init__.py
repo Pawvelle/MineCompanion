@@ -1,0 +1,1 @@
+"""MineCompanion agent core."""

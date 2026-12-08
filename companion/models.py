@@ -1,0 +1,122 @@
+"""OpenAI-compatible model gateway. Local and API modes are explicitly selected."""
+
+import asyncio
+import json
+from collections.abc import Mapping, Sequence
+from typing import Any, Protocol
+
+import httpx
+from pydantic import ValidationError
+
+from .schemas import Decision
+
+
+class ModelError(RuntimeError):
+    pass
+
+
+class ModelClient(Protocol):
+    async def decide(
+        self, messages: Sequence[Mapping[str, str]], *, tools: Sequence[str] = ()
+    ) -> Decision: ...
+
+
+class CompatibleModel:
+    def __init__(
+        self,
+        http: httpx.AsyncClient,
+        model: str,
+        *,
+        temperature: float = 0.3,
+        max_tokens: int = 512,
+        timeout: float = 60,
+        local: bool = False,
+    ):
+        self.http = http
+        self.model = model
+        self.temperature = temperature
+        self.max_tokens = max_tokens
+        self.timeout = timeout
+        self.local = local
+        self.schema_mode = True
+
+    async def decide(
+        self, messages: Sequence[Mapping[str, str]], *, tools: Sequence[str] = ()
+    ) -> Decision:
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": list(messages),
+            "temperature": self.temperature,
+            "max_tokens": self.max_tokens,
+        }
+        if self.local:
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
+        try:
+            async with asyncio.timeout(self.timeout):
+                return await self._decide(payload, tools)
+        except (TimeoutError, httpx.TimeoutException) as exc:
+            raise ModelError("模型响应超时") from exc
+        except httpx.RequestError as exc:
+            raise ModelError("模型服务连接失败") from exc
+
+    async def _decide(self, payload: dict, tools: Sequence[str]) -> Decision:
+        schema = Decision.model_json_schema()
+        if tools:
+            schema["properties"]["tool"]["anyOf"][0]["enum"] = list(tools)
+        if self.schema_mode:
+            payload["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "decision", "schema": schema},
+            }
+        else:
+            payload["messages"] = self._json_messages(payload["messages"], schema)
+        for attempt in range(3):
+            response = await self.http.post("chat/completions", json=payload, timeout=self.timeout)
+            if (
+                response.status_code in {400, 422}
+                and "response_format" in payload
+                and not self.local
+            ):
+                self.schema_mode = False
+                del payload["response_format"]
+                payload["messages"] = self._json_messages(payload["messages"], schema)
+                continue
+            if response.status_code in {429, 502, 503, 504} and attempt < 2:
+                await asyncio.sleep(0.25 * (attempt + 1))
+                continue
+            if response.is_error:
+                raise ModelError(f"模型服务返回 HTTP {response.status_code}")
+            try:
+                content = response.json()["choices"][0]["message"]["content"].strip()
+                if content.startswith("```") and content.endswith("```"):
+                    content = content.split("\n", 1)[1].rsplit("```", 1)[0]
+                return Decision.model_validate_json(content)
+            except (
+                KeyError,
+                IndexError,
+                TypeError,
+                AttributeError,
+                ValueError,
+                ValidationError,
+            ) as exc:
+                if attempt == 2:
+                    raise ModelError("模型未返回有效的决策 JSON") from exc
+        raise ModelError("模型服务未完成决策")
+
+    @staticmethod
+    def _json_messages(messages: list, schema: dict) -> list:
+        constraint = f"只输出符合此 JSON Schema 的 JSON：{json.dumps(schema, ensure_ascii=False)}"
+        if messages and messages[0]["role"] == "system":
+            system = {"role": "system", "content": f"{messages[0]['content']}\n{constraint}"}
+            return [system, *messages[1:]]
+        return [{"role": "system", "content": constraint}, *messages]
+
+
+class LocalProvider(CompatibleModel):
+    def __init__(self, http: httpx.AsyncClient, **settings: Any):
+        super().__init__(http, "minecompanion-local", local=True, **settings)
+
+
+class APIProvider(CompatibleModel):
+    def __init__(self, http: httpx.AsyncClient, model: str, **settings: Any):
+        super().__init__(http, model, **settings)

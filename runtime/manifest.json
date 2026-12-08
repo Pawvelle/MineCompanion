@@ -1,0 +1,8 @@
+{
+  "tag": "b13065",
+  "assets": {
+    "Darwin-arm64": ["macos-arm64.tar.gz", "663f851fe4a5c9b0ecc33be0c6af136f1fd1c9c1aaba8a654c066157f388d2d2"],
+    "Windows-AMD64": ["win-cpu-x64.zip", "27ae162bcf99e46403d6a4b9317014943ca6e378532b6123edafe2b2efdec948"],
+    "Windows-ARM64": ["win-cpu-arm64.zip", "2fe1a08d8ca1f7883c2a382e7563bdc59037bb36b61b1d6564441d66a46b306b"]
+  }
+}
