@@ -1,0 +1,399 @@
+"""Deterministic execution verifier and failure classifier.
+
+Combines MineDojo deterministic inventory/lifestat predicates (MIT),
+Voyager CriticAgent post-observation critique (MIT), and
+Mindcraft CE structured toolResult status semantics (MIT).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Any, Literal
+
+from .mcdata import GameData
+from .schemas import SkillResult, State
+
+VerificationStatus = Literal["succeeded", "partial", "failed", "unverifiable", "cancelled"]
+FailureKind = Literal["none", "transient", "prerequisite_missing", "unrecoverable", "cancelled"]
+
+
+@dataclass(frozen=True)
+class VerificationOutcome:
+    status: VerificationStatus
+    failure_kind: FailureKind
+    evidence: str
+    critique: str
+    recoverable: bool
+    inventory_delta: dict[str, int]
+
+
+def _compute_inventory_delta(pre: Mapping[str, int], post: Mapping[str, int]) -> dict[str, int]:
+    keys = set(pre) | set(post)
+    delta: dict[str, int] = {}
+    for key in sorted(keys):
+        diff = post.get(key, 0) - pre.get(key, 0)
+        if diff != 0:
+            delta[key] = diff
+    return delta
+
+
+def _classify_failure(message: str, data: Mapping[str, Any]) -> tuple[FailureKind, bool, str]:
+    text = message.lower()
+    if any(
+        kw in text
+        for kw in (
+            "未注册",
+            "授权玩家",
+            "参数无效",
+            "找不到指定玩家",
+            "不存在配方",
+            "没有配方",
+            "不可食用",
+            "disconnected",
+            "尚未连接",
+        )
+    ):
+        return ("unrecoverable", False, f"不可恢复失败：{message}")
+    if any(
+        kw in text
+        for kw in (
+            "工作台",
+            "crafting_table",
+            "熔炉",
+            "furnace",
+            "缺少",
+            "材料不足",
+            "原料不足",
+            "工具",
+            "pickaxe",
+            "axe",
+            "燃料",
+            "coal",
+            "缺少食物",
+            "背包中没有",
+            "inventory",
+        )
+    ):
+        return ("prerequisite_missing", True, f"缺少前置条件：{message}。请先补齐前置再重试。")
+    if data.get("missing_tool") or data.get("requires_table") or data.get("missing_ingredients"):
+        return ("prerequisite_missing", True, f"缺少前置条件：{message}。")
+    if any(
+        kw in text
+        for kw in ("超时", "timed_out", "不可达", "阻挡", "卡住", "移动", "正在进行", "繁忙")
+    ):
+        return ("transient", True, f"瞬时阻断：{message}。可换路径、换目标或探索后重试。")
+    if "找不到" in message or "附近没有" in message:
+        return ("transient", True, f"当前范围未发现目标：{message}。可尝试换同类资源或探索周围。")
+    return ("transient", True, f"动作失败：{message}")
+
+
+def _extract_item_arg(arguments: Mapping[str, Any]) -> str | None:
+    for key in ("item", "block", "block_type", "target", "name", "recipe", "food"):
+        val = arguments.get(key)
+        if isinstance(val, str) and val:
+            return val
+    return None
+
+
+def _extract_count_arg(arguments: Mapping[str, Any]) -> int:
+    for key in ("count", "amount", "num", "quantity"):
+        val = arguments.get(key)
+        if isinstance(val, int) and not isinstance(val, bool) and val > 0:
+            return val
+    return 1
+
+
+class ExecutionVerifier:
+    """Verify actual Minecraft state changes after each skill execution."""
+
+    def __init__(self, data: GameData) -> None:
+        self.data = data
+
+    def verify(
+        self,
+        tool: str,
+        arguments: Mapping[str, Any],
+        pre_state: State,
+        post_state: State,
+        result: SkillResult,
+    ) -> VerificationOutcome:
+        pre_inv = self.data.normalize_inventory(pre_state.inventory)
+        post_inv = self.data.normalize_inventory(post_state.inventory)
+        delta = _compute_inventory_delta(pre_inv, post_inv)
+
+        if result.status == "cancelled":
+            return VerificationOutcome(
+                status="cancelled",
+                failure_kind="cancelled",
+                evidence="动作已取消",
+                critique="",
+                recoverable=False,
+                inventory_delta=delta,
+            )
+
+        if result.status in {"accepted", "running"}:
+            return VerificationOutcome(
+                status="succeeded",
+                failure_kind="none",
+                evidence=f"{tool} 已启动持续执行",
+                critique="",
+                recoverable=False,
+                inventory_delta=delta,
+            )
+
+        if result.status in {"failed", "timed_out"}:
+            kind, recoverable, critique = _classify_failure(
+                result.message or result.status, result.data
+            )
+            return VerificationOutcome(
+                status="failed",
+                failure_kind=kind,
+                evidence=result.message or result.status,
+                critique=critique,
+                recoverable=recoverable,
+                inventory_delta=delta,
+            )
+
+        # Skill claims `succeeded`: verify objective state transitions where applicable.
+        lowered = tool.lower()
+        item_arg = _extract_item_arg(arguments)
+        requested_count = _extract_count_arg(arguments)
+
+        if any(k in lowered for k in ("collect", "mine", "gather", "dig")):
+            return self._verify_collect(item_arg, requested_count, delta, result)
+
+        if "craft" in lowered:
+            return self._verify_craft(item_arg, delta, result)
+
+        if "smelt" in lowered:
+            return self._verify_smelt(item_arg, delta, result)
+
+        if any(k in lowered for k in ("give", "deliver", "toss", "drop")):
+            return self._verify_deliver(item_arg, delta, result)
+
+        if any(k in lowered for k in ("eat", "consume", "feed")):
+            return self._verify_eat(pre_state, post_state, delta, result)
+
+        if lowered == "navigate_to":
+            pos = result.data.get("position")
+            if not pos:
+                return VerificationOutcome(
+                    status="failed",
+                    failure_kind="transient",
+                    evidence="导航未返回到达坐标",
+                    critique="navigate_to 未确认到达坐标，请重试或换邻近方块。",
+                    recoverable=True,
+                    inventory_delta=delta,
+                )
+            return VerificationOutcome(
+                status="succeeded",
+                failure_kind="none",
+                evidence=f"到达坐标 {pos}",
+                critique="",
+                recoverable=False,
+                inventory_delta=delta,
+            )
+
+        return VerificationOutcome(
+            status="succeeded",
+            failure_kind="none",
+            evidence=result.message or "操作完成",
+            critique="",
+            recoverable=False,
+            inventory_delta=delta,
+        )
+
+    def _verify_collect(
+        self,
+        target: str | None,
+        requested: int,
+        delta: dict[str, int],
+        result: SkillResult,
+    ) -> VerificationOutcome:
+        if not target:
+            return VerificationOutcome(
+                status="unverifiable",
+                failure_kind="none",
+                evidence=result.message or "未提供采集目标名",
+                critique="",
+                recoverable=True,
+                inventory_delta=delta,
+            )
+        expected_drops = set(self.data.block_drops(target))
+        expected_drops.add(target)
+        gained = sum(max(0, delta.get(name, 0)) for name in expected_drops)
+        reported = result.data.get("collected")
+        if gained == 0 and isinstance(reported, int) and reported > 0:
+            # If item already consumed or stacked oddly, accept positive data evidence cautiously.
+            gained = reported
+        if gained <= 0:
+            return VerificationOutcome(
+                status="failed",
+                failure_kind="prerequisite_missing",
+                evidence=f"采集 {target} 后背包目标物及掉落物均未增加（delta={delta}）",
+                critique=(
+                    f"采集 {target} 未获得真实掉落物，可能缺少对应等级工具"
+                    "（如挖石头需木镐）或掉落物未拾取，请检查工具或重新拾取。"
+                ),
+                recoverable=True,
+                inventory_delta=delta,
+            )
+        if gained < requested:
+            return VerificationOutcome(
+                status="partial",
+                failure_kind="none",
+                evidence=f"采集 {target} 获得 {gained}/{requested}",
+                critique=(
+                    f"仅采集到 {gained} 个（目标 {requested}），若仍不足可继续采集或换附近资源。"
+                ),
+                recoverable=True,
+                inventory_delta=delta,
+            )
+        return VerificationOutcome(
+            status="succeeded",
+            failure_kind="none",
+            evidence=f"采集 {target} 成功，背包净增 {gained}",
+            critique="",
+            recoverable=False,
+            inventory_delta=delta,
+        )
+
+    def _verify_craft(
+        self,
+        target: str | None,
+        delta: dict[str, int],
+        result: SkillResult,
+    ) -> VerificationOutcome:
+        if not target:
+            return VerificationOutcome(
+                status="unverifiable",
+                failure_kind="none",
+                evidence=result.message or "未指定合成产物",
+                critique="",
+                recoverable=True,
+                inventory_delta=delta,
+            )
+        gained = delta.get(target, 0)
+        if gained <= 0:
+            return VerificationOutcome(
+                status="failed",
+                failure_kind="prerequisite_missing",
+                evidence=f"合成 {target} 后背包数量未增加（delta={delta}）",
+                critique=f"合成 {target} 未生效，请确认材料与工作台条件后再试。",
+                recoverable=True,
+                inventory_delta=delta,
+            )
+        return VerificationOutcome(
+            status="succeeded",
+            failure_kind="none",
+            evidence=f"成功合成 {target}×{gained}",
+            critique="",
+            recoverable=False,
+            inventory_delta=delta,
+        )
+
+    def _verify_smelt(
+        self,
+        target: str | None,
+        delta: dict[str, int],
+        result: SkillResult,
+    ) -> VerificationOutcome:
+        if not target:
+            return VerificationOutcome(
+                status="unverifiable",
+                failure_kind="none",
+                evidence=result.message or "未指定烧炼产物",
+                critique="",
+                recoverable=True,
+                inventory_delta=delta,
+            )
+        gained = delta.get(target, 0)
+        if gained <= 0:
+            return VerificationOutcome(
+                status="failed",
+                failure_kind="prerequisite_missing",
+                evidence=f"烧炼 {target} 后背包未增加（delta={delta}）",
+                critique=f"烧炼 {target} 未产生产物，请核对熔炉、原料与燃料。",
+                recoverable=True,
+                inventory_delta=delta,
+            )
+        return VerificationOutcome(
+            status="succeeded",
+            failure_kind="none",
+            evidence=f"成功烧炼 {target}×{gained}",
+            critique="",
+            recoverable=False,
+            inventory_delta=delta,
+        )
+
+    def _verify_deliver(
+        self,
+        target: str | None,
+        delta: dict[str, int],
+        result: SkillResult,
+    ) -> VerificationOutcome:
+        dropped = result.data.get("dropped_count")
+        confirmed = result.data.get("confirmed_received")
+        if target:
+            removed = max(0, -delta.get(target, 0))
+            if removed <= 0 and not (isinstance(dropped, int) and dropped > 0):
+                return VerificationOutcome(
+                    status="failed",
+                    failure_kind="prerequisite_missing",
+                    evidence=f"交付 {target} 后背包未减少（delta={delta}）",
+                    critique=f"未观察到 {target} 从背包交出，请先确认持有该物品并接近玩家。",
+                    recoverable=True,
+                    inventory_delta=delta,
+                )
+            qty = removed if removed > 0 else int(dropped)
+        else:
+            qty = int(dropped) if isinstance(dropped, int) else 0
+        if confirmed is True or (isinstance(confirmed, int) and confirmed > 0):
+            evidence = f"已交出 {target or '物品'}×{qty}，且玩家已确认拾取（{confirmed}）"
+        else:
+            evidence = f"已向玩家位置丢出 {target or '物品'}×{qty}，玩家是否拾取暂未确认"
+        return VerificationOutcome(
+            status="succeeded",
+            failure_kind="none",
+            evidence=evidence,
+            critique="",
+            recoverable=False,
+            inventory_delta=delta,
+        )
+
+    def _verify_eat(
+        self,
+        pre_state: State,
+        post_state: State,
+        delta: dict[str, int],
+        result: SkillResult,
+    ) -> VerificationOutcome:
+        food_gained = (
+            post_state.food is not None
+            and pre_state.food is not None
+            and post_state.food > pre_state.food
+        )
+        food_consumed = any(
+            diff < 0 and self.data.is_edible(name) for name, diff in delta.items()
+        )
+        if not food_gained and not food_consumed:
+            return VerificationOutcome(
+                status="failed",
+                failure_kind="transient",
+                evidence="进食后饥饿值未上升且未观察到食物消耗",
+                critique="进食未生效（可能已满饥饿或未持有可用食物）。",
+                recoverable=False,
+                inventory_delta=delta,
+            )
+        return VerificationOutcome(
+            status="succeeded",
+            failure_kind="none",
+            evidence=(
+                f"进食完成（饥饿 {pre_state.food} -> {post_state.food}，"
+                f"消耗={[k for k, v in delta.items() if v < 0]}）"
+            ),
+            critique="",
+            recoverable=False,
+            inventory_delta=delta,
+        )
