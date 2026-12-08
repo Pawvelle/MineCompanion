@@ -22,6 +22,8 @@ python main.py --edition full
 
 已有环境可运行 `conda env update -f environment.yml`。Windows CPU 推理提供 x64 和 ARM64 官方包，若使用其他官方构建，可通过 `--llama-server 路径` 指定程序。首次安装需要网络和至少 4 GB 可用空间。
 
+Windows ARM64 的已验证依赖求解使用 `defaults` 提供 Python。若 Miniforge 当前仅启用 conda-forge，请在创建环境前于 Miniforge Prompt 运行 `set CONDA_CHANNELS=conda-forge,defaults`，或在已经启用 Conda 的 PowerShell 运行 `$env:CONDA_CHANNELS = "conda-forge,defaults"`。
+
 ## 接入 LAN
 
 1. 用独立的 Minecraft Java 账号启动 Vanilla 26.1 测试世界，在暂停菜单选择「对局域网开放」，记下聊天栏显示的端口。

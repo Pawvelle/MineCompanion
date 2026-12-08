@@ -16,7 +16,7 @@
 
 运行 `MC_TEST_BRIDGE=1 python -m pytest --cov=companion --cov=main --cov-fail-under=60` 验证 Python Agent、事件并发、技能权控、跟随状态、停止、持久化和错误反馈。API 模式对本机 HTTP 替身验证鉴权、Schema 拒绝后的 JSON 回退、统一 Decision、超时及错误。未调用付费 API。真实 Node Bridge 使用本机受控 TCP 端点验证连接断开和自动重试，另验证回环认证、状态、动作幂等、取消先到以及事件序号。受控端点只接受并断开 TCP 连接，游戏登录和玩家动作在 LAN 阶段验证。
 
-30 项测试全部通过。核心包 `companion` 行覆盖率 83.53%，计入 `main.py` 后为 76.63%。Ruff、Node 语法检查和 pip 依赖检查均通过。
+30 项测试全部通过。核心包 `companion` 行覆盖率 83.53%，计入 `main.py` 后为 76.62%。Ruff、Node 语法检查和 pip 依赖检查均通过。
 
 生产源码 Python 1,070 行、JavaScript 234 行，Python 占 82.06%。计入脚本与测试后，Python 占 87.61%。按非空且非整行注释的源码行计数。直接引用第三方源码 0 行。
 
