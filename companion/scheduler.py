@@ -11,8 +11,10 @@ class TaskScheduler:
     def __init__(self, game: GameClient):
         self.game = game
         self.generation = 0
+        self.stop_epoch = 0
         self.lock = asyncio.Lock()
         self.active: tuple[str, str, dict] | None = None
+        self.last_continuous: tuple[str, dict, float] | None = None
         self.monitor: asyncio.Task | None = None
 
     async def start(
@@ -47,6 +49,7 @@ class TaskScheduler:
                 self.active = None
                 return self.result(action)
             if continuous:
+                self.last_continuous = (name, dict(arguments), timeout)
                 self.monitor = asyncio.create_task(self._monitor(action_id, name))
                 return self.result(action)
 
@@ -84,6 +87,14 @@ class TaskScheduler:
         return SkillResult(status=action.status, message=action.reason or "动作已停止。")
 
     async def stop(self) -> SkillResult:
+        self.generation += 1
+        self.stop_epoch += 1
+        self.last_continuous = None
+        async with self.lock:
+            return await self._cancel_active()
+
+    async def preempt(self) -> SkillResult:
+        """Cancel active action for internal survival preemption without clearing stop_epoch."""
         self.generation += 1
         async with self.lock:
             return await self._cancel_active()

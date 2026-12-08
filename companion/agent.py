@@ -13,15 +13,15 @@ from .context import ContextBuilder
 from .mcdata import GameData, load_game_data
 from .memory import Memory
 from .models import ModelClient, ModelError
-from .planner import TaskPlan, TaskRunner
+from .planner import TaskPlan, TaskRunner, parse_goal_intent
 from .registry import SkillRegistry
 from .scheduler import TaskScheduler
 from .schemas import Event, State
+from .survival import SurvivalMonitor
 from .verifier import ExecutionVerifier
 
 if TYPE_CHECKING:
     from .persona import PersonaConfig
-    from .survival import SurvivalMonitor
 
 LOGGER = logging.getLogger(__name__)
 STOP = re.compile(
@@ -69,7 +69,7 @@ class Agent:
             verifier=self.verifier,
         )
         self.persona = persona
-        self.survival = survival
+        self.survival = survival if survival is not None else SurvivalMonitor()
         self.active_plan: TaskPlan | None = None
         self.last_plan: TaskPlan | None = None
 
@@ -105,8 +105,6 @@ class Agent:
     ) -> tuple[str | None, int, str | None]:
         if not owner:
             return None, 1, None
-        from .planner import parse_goal_intent
-
         return parse_goal_intent(self.data, text, player)
 
     def _persona_prompt(self, player: str) -> str:
@@ -274,7 +272,10 @@ class Agent:
                 now = loop.time()
                 if self.survival and now - last_survival_at >= 1.0:
                     last_survival_at = now
-                    await self.survival.tick(self)
+                    if not any(t.get_name() == "survival_tick" and not t.done() for t in tasks):
+                        stask = asyncio.create_task(self.survival.tick(self), name="survival_tick")
+                        tasks.add(stask)
+                        stask.add_done_callback(tasks.discard)
                 await asyncio.sleep(0.2)
         finally:
             for task in tasks:
