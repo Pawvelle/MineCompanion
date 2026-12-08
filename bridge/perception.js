@@ -1,8 +1,13 @@
 'use strict'
 
 const resourceNames = new Set([
-  'oak_log', 'birch_log', 'spruce_log', 'coal_ore', 'deepslate_coal_ore',
-  'iron_ore', 'deepslate_iron_ore', 'copper_ore', 'deepslate_copper_ore', 'stone'
+  'oak_log', 'birch_log', 'spruce_log', 'dark_oak_log', 'jungle_log',
+  'acacia_log', 'mangrove_log', 'cherry_log',
+  'coal_ore', 'deepslate_coal_ore', 'iron_ore', 'deepslate_iron_ore',
+  'copper_ore', 'deepslate_copper_ore', 'gold_ore', 'deepslate_gold_ore',
+  'diamond_ore', 'deepslate_diamond_ore',
+  'stone', 'cobblestone', 'sand',
+  'crafting_table', 'furnace', 'chest'
 ])
 const threats = new Set([
   'zombie', 'zombie_villager', 'skeleton', 'creeper', 'spider', 'cave_spider',
