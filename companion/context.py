@@ -138,6 +138,7 @@ class ContextBuilder:
         persona_prompt: str = "",
         goal_plan: ItemGoalPlan | None = None,
         step_history: Sequence[str] = (),
+        last_result_json: str = "",
         last_critique: str = "",
         extra_note: str = "",
     ) -> list[dict[str, str]]:
@@ -161,46 +162,52 @@ class ContextBuilder:
         system_parts = [BASE_SYSTEM_PROMPT]
         if persona_prompt:
             system_parts.append(persona_prompt.strip())
-        skills_json = json.dumps(filtered_skills, ensure_ascii=False, separators=(",", ":"))
-        system_parts.append(f"可用技能：{skills_json}")
-        system_content = "\n".join(system_parts)
+        system_header = "\n".join(system_parts)
 
-        # Build user payload and trim lower-priority sections if over budget.
         obs_full = self.compact_observation(state, focus_items=focus)
         obs_tight = self.compact_observation(
             state, focus_items=focus, max_inventory=8, max_resources=4, max_entities=3
         )
 
-        def _render_user(
-            obs_dict: dict[str, Any],
-            mem: Any,
-            history_slice: Sequence[str],
-        ) -> str:
-            payload: dict[str, Any] = {
+        def _render_system(obs_dict: dict[str, Any], mem: Any) -> str:
+            obs_payload: dict[str, Any] = {
                 "player": player,
                 "owner": owner,
-                "request": text[:280],
+                "skills": filtered_skills,
                 "state": obs_dict,
+                "memory": mem,
             }
-            if goal_plan:
-                payload["goal_plan"] = goal_plan.summary[:360]
-            if history_slice:
-                payload["recent_steps"] = [item[:120] for item in history_slice]
-            if last_critique:
-                payload["critique"] = last_critique[:240]
-            if extra_note:
-                payload["note"] = extra_note[:180]
-            if mem:
-                payload["memory"] = mem
-            return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+            obs_json = json.dumps(obs_payload, ensure_ascii=False, separators=(",", ":"))
+            return f"{system_header}\n游戏观察：{obs_json}"
 
-        user_content = _render_user(obs_full, memory_context, list(step_history)[-6:])
+        def _render_user(history_slice: Sequence[str]) -> str:
+            parts: list[str] = []
+            if last_result_json:
+                parts.append(f"实际技能结果：{last_result_json[:280]}")
+            parts.append(text[:280])
+            meta: dict[str, Any] = {}
+            if goal_plan:
+                meta["goal_plan"] = goal_plan.summary[:360]
+            if history_slice:
+                meta["recent_steps"] = [item[:120] for item in history_slice]
+            if last_critique:
+                meta["critique"] = last_critique[:240]
+            if extra_note:
+                meta["note"] = extra_note[:180]
+            if meta:
+                parts.append(json.dumps(meta, ensure_ascii=False, separators=(",", ":")))
+            return "\n".join(parts)
+
+        system_content = _render_system(obs_full, memory_context)
+        user_content = _render_user(list(step_history)[-6:])
         if len(system_content) + len(user_content) > self.max_chars:
-            user_content = _render_user(obs_full, [], list(step_history)[-4:])
+            system_content = _render_system(obs_full, [])
+            user_content = _render_user(list(step_history)[-4:])
         if len(system_content) + len(user_content) > self.max_chars:
-            user_content = _render_user(obs_tight, [], list(step_history)[-3:])
+            system_content = _render_system(obs_tight, [])
+            user_content = _render_user(list(step_history)[-2:])
         if len(system_content) + len(user_content) > self.max_chars:
-            user_content = _render_user(obs_tight, [], list(step_history)[-1:])
+            user_content = _render_user(list(step_history)[-1:])
 
         return [
             {"role": "system", "content": system_content},
