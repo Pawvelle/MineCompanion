@@ -11,7 +11,7 @@ MineCompanion 是 Minecraft Java Edition 的中文陪玩智能体。它用独立
 
 ## 安装与启动
 
-macOS Apple Silicon 安装 Miniforge ARM64。Windows 在 Miniforge Prompt 中运行同样的命令，选择对应系统架构。当前开发机安装在 `~/.local/share/minecompanion-miniforge`，可以先运行 `source ~/.local/share/minecompanion-miniforge/etc/profile.d/conda.sh`。Conda 锁定 Python 3.12.16 和 Node.js 22.23.5。安装官方 Minecraft 启动器或 Prism Launcher，并为 Vanilla 26.1 配置 Java 25。
+Miniconda、Miniforge 和 Anaconda 都可以。按系统架构安装，不要改锁定的 Python 3.12.16 和 Node.js 22.23.5。当前开发机使用 Miniforge，安装在 `~/.local/share/minecompanion-miniforge`，可以先运行 `source ~/.local/share/minecompanion-miniforge/etc/profile.d/conda.sh`。Windows 在对应发行版的 Prompt 中运行同样的命令。安装官方 Minecraft 启动器或 Prism Launcher，并为 Vanilla 26.1 配置 Java 25。
 
 ```text
 conda env create -f environment.yml
@@ -74,7 +74,7 @@ MineCompanion 是独立的跨平台陪玩客户端。CLI 与最小 PySide6 窗�
 独立运行桌面 Mock。无需游戏、模型、API Key 或 Node Bridge。
 
 ```text
-python -m pip install -r desktop/requirements.txt
+python -m pip install -r requirements.txt -r desktop/requirements.txt
 python -m desktop.app --mock
 ```
 

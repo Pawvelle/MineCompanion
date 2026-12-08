@@ -1,6 +1,6 @@
 # 开发与验证
 
-选择 Miniconda 或 Miniforge，按系统架构安装。使用 Conda 环境 `minecompanion`。macOS ARM64 与 Windows x64 使用通用安装命令。Windows ARM64 若 Miniforge 只启用 conda-forge，可根据 README 在当前终端补充 defaults，锁定依赖曾在求解或下载环节验证；Windows 两种架构都待实机运行。
+Miniconda、Miniforge 或 Anaconda 都可以，团队新成员推荐 Miniconda。按系统架构安装，使用 Conda 环境 `minecompanion`，不要改锁定版本。macOS ARM64 与 Windows x64 使用通用安装命令。Windows ARM64 若 Miniforge 只启用 conda-forge，可根据 README 在当前终端补充 defaults，锁定依赖曾在求解或下载环节验证；Windows 两种架构都待实机运行。
 
 ```text
 conda env create -f environment.yml
