@@ -98,7 +98,7 @@ ITEM_ALIASES_ZH: dict[str, tuple[str, ...]] = {
     "木板": ("oak_planks", "birch_planks", "spruce_planks"),
     "橡木木板": ("oak_planks",),
     "圆石": ("cobblestone",),
-    "石头": ("stone", "cobblestone"),
+    "石头": ("cobblestone", "stone"),
     "煤炭": ("coal",),
     "煤": ("coal",),
     "铁矿": ("raw_iron", "iron_ore"),
