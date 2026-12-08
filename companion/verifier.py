@@ -407,9 +407,7 @@ class ExecutionVerifier:
             and pre_state.food is not None
             and post_state.food > pre_state.food
         )
-        food_consumed = any(
-            diff < 0 and self.data.is_edible(name) for name, diff in delta.items()
-        )
+        food_consumed = any(diff < 0 and self.data.is_edible(name) for name, diff in delta.items())
         if not food_gained and not food_consumed:
             return VerificationOutcome(
                 status="failed",

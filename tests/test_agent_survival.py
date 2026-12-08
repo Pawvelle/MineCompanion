@@ -256,3 +256,41 @@ async def test_skips_cleanly_without_eat_skill_and_alerts_on_nearby_threat():
     assert acted is False
     assert any("creeper" in msg for msg in world.replies)
     assert any("没有可吃的食物" in msg for msg in world.replies)
+
+
+class EatFoodAliasParams(StrictModel):
+    food: str
+
+
+async def test_eat_food_adapts_param_name_and_respects_generation_change():
+    world = SurvivalWorld(inventory={"bread": 1}, food=8.0, eat_delay=0.04)
+    registry = build_survival_registry(world, include_eat=False)
+
+    async def eat_food_alias(context: SkillContext, params: EatFoodAliasParams) -> SkillResult:
+        if world.eat_delay:
+            await asyncio.sleep(world.eat_delay)
+        world.inv[params.food] -= 1
+        world.snapshot.food = 13.0
+        return SkillResult(status="succeeded", data={"item": params.food})
+
+    registry.register(
+        Skill("eat_food", "进食", EatFoodAliasParams, eat_food_alias, 10, True, "scheduler")
+    )
+    scheduler = TaskScheduler(world)
+    monitor = SurvivalMonitor(SurvivalConfig(eat_threshold=12.0, eat_cooldown=0.0))
+    model = MockModel([Decision(tool="follow", reply="", arguments={"player": "Steve"})])
+    agent = Agent(world, model, registry, scheduler, Memory(None), "Steve", survival=monitor)
+
+    try:
+        await agent.handle("Steve", "跟着我", 0)
+        first_action = world.snapshot.action
+        assert first_action is not None
+
+        eat_task = asyncio.create_task(monitor.tick(agent))
+        await asyncio.sleep(0.01)
+        # Another preemption increments generation during eat_food -> must NOT resume old follow.
+        await scheduler.preempt()
+        await eat_task
+        assert world.snapshot.action is None
+    finally:
+        await scheduler.close()

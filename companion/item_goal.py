@@ -85,9 +85,8 @@ def _score_recipe(
             nearby_bonus -= 4
         if ing.endswith("_planks"):
             matching_log = ing.removesuffix("_planks") + "_log"
-            if (
-                remaining_inv.get(matching_log, 0) > 0
-                or (matching_log in nearby and matching_log not in blocked)
+            if remaining_inv.get(matching_log, 0) > 0 or (
+                matching_log in nearby and matching_log not in blocked
             ):
                 nearby_bonus -= 5
         if ing == "cobblestone" and ("stone" in nearby or "cobblestone" in nearby):
@@ -342,7 +341,7 @@ def _consolidate_steps_topological(steps: list[GoalStep]) -> list[GoalStep]:
             total_batches = prev.batches + step.batches
             total_produced = prev.produced + step.produced
             if prev.action == "collect":
-                src = (prev.source_blocks or step.source_blocks)
+                src = prev.source_blocks or step.source_blocks
                 primary = src[0] if src else prev.item
                 detail = f"采集 {primary} 获取 {prev.item}×{total_count}" + (
                     f"（需 {prev.required_tool}）" if prev.required_tool else ""

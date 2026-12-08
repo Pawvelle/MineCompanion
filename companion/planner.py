@@ -128,9 +128,7 @@ class TaskPlan:
     seen_fingerprints: set[tuple[str, str, str]] = field(default_factory=set)
 
 
-def parse_goal_intent(
-    data: GameData, text: str, player: str
-) -> tuple[str | None, int, str | None]:
+def parse_goal_intent(data: GameData, text: str, player: str) -> tuple[str | None, int, str | None]:
     """Infer target Minecraft item, count, and optional recipient from natural language."""
     lowered = text.lower()
     has_action_intent = any(v in lowered or v in text for v in (*CRAFT_VERBS, *DELIVER_VERBS))
@@ -164,6 +162,7 @@ def _build_skill_args(
     *,
     item_or_block: str | None = None,
     count: int | None = None,
+    batches: int | None = None,
     player: str | None = None,
     target: str | None = None,
 ) -> dict[str, Any]:
@@ -177,7 +176,12 @@ def _build_skill_args(
                 break
     if target is not None and "target" in fields and "target" not in args:
         args["target"] = target
-    if count is not None:
+    if batches is not None:
+        for name in ("batches", "times"):
+            if name in fields:
+                args[name] = max(1, int(batches))
+                break
+    if count is not None and not any(n in args for n in ("batches", "times")):
         for name in ("count", "amount", "num", "quantity"):
             if name in fields:
                 args[name] = max(1, int(count))
@@ -351,9 +355,7 @@ class TaskRunner:
         ]
         tools = self._filter_tools_for_plan(plan, all_tools)
         skills_catalog = self.registry.catalog()
-        context = SkillContext(
-            self.game, self.scheduler, plan.player, plan.owner, plan.generation
-        )
+        context = SkillContext(self.game, self.scheduler, plan.player, plan.owner, plan.generation)
 
         # If resuming a deterministic item plan directly, skip Turn-1 re-intent call.
         if plan.steps and self._can_run_deterministic(plan, set(tools)):
@@ -619,8 +621,7 @@ class TaskRunner:
                     if deliver_skill is None:
                         plan.termination = "blocked"
                         plan.final_reply = (
-                            f"已准备好 {plan.target_item}×{plan.target_count}，"
-                            "但尚未注册交付技能。"
+                            f"已准备好 {plan.target_item}×{plan.target_count}，但尚未注册交付技能。"
                         )
                         return plan
                     args = _build_skill_args(
@@ -648,8 +649,7 @@ class TaskRunner:
 
                 plan.termination = "completed"
                 plan.final_reply = (
-                    plan.last_success
-                    or f"已完成 {plan.target_item}×{plan.target_count}。"
+                    plan.last_success or f"已完成 {plan.target_item}×{plan.target_count}。"
                 )
                 return plan
 
@@ -667,16 +667,10 @@ class TaskRunner:
                     chosen_block = available_sources[0]
                 else:
                     primary = (
-                        next_step.source_blocks[0]
-                        if next_step.source_blocks
-                        else next_step.item
+                        next_step.source_blocks[0] if next_step.source_blocks else next_step.item
                     )
                     # If nearby world resources are known and none match, explore first if possible.
-                    if (
-                        nearby
-                        and explore_skill is not None
-                        and primary not in explored_targets
-                    ):
+                    if nearby and explore_skill is not None and primary not in explored_targets:
                         explored_targets.add(primary)
                         exp_args = _build_skill_args(explore_skill, target=primary)
                         outcome = await self._execute_deterministic_step(
@@ -694,7 +688,10 @@ class TaskRunner:
                     return None
                 skill = craft_skill
                 args = _build_skill_args(
-                    skill, item_or_block=next_step.item, count=next_step.produced
+                    skill,
+                    item_or_block=next_step.item,
+                    count=next_step.produced,
+                    batches=next_step.batches,
                 )
 
             elif next_step.action == "smelt":

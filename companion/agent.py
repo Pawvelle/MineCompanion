@@ -78,9 +78,7 @@ class Agent:
 
     async def prompt(self, player: str, text: str, owner: bool) -> list[dict[str, str]]:
         state = await self.game.state()
-        goal_item, goal_count, _ = (
-            self._goal_for_prompt(text, player, owner)
-        )
+        goal_item, goal_count, _ = self._goal_for_prompt(text, player, owner)
         goal_plan = None
         if goal_item:
             from .item_goal import plan_item_goal
@@ -172,9 +170,7 @@ class Agent:
         except GameError as exc:
             await self.report(str(exc))
 
-    def _try_memory_command(
-        self, player: str, text: str, owner: bool, state: State
-    ) -> str | None:
+    def _try_memory_command(self, player: str, text: str, owner: bool, state: State) -> str | None:
         """Handle explicit Chinese landmark save/query and owner title preferences."""
         if not owner:
             return None
@@ -189,10 +185,7 @@ class Agent:
                 return "当前尚未获得坐标，暂时无法记录位置。"
             place_name = save_match.group(1)
             rec = self.memory.remember_place(place_name, state.position)
-            return (
-                f"已记住「{place_name}」坐标："
-                f"X {rec['x']} Y {rec['y']} Z {rec['z']}。"
-            )
+            return f"已记住「{place_name}」坐标：X {rec['x']} Y {rec['y']} Z {rec['z']}。"
 
         recall_match = re.match(
             r"^([A-Za-z0-9_\u4e00-\u9fff]{1,16})(?:在哪里|在哪|的坐标|位置)[？?！!。 ]*$",
@@ -202,10 +195,7 @@ class Agent:
             place_name = recall_match.group(1)
             rec = self.memory.recall_place(place_name)
             if rec:
-                return (
-                    f"「{place_name}」记录在 "
-                    f"X {rec['x']} Y {rec['y']} Z {rec['z']}。"
-                )
+                return f"「{place_name}」记录在 X {rec['x']} Y {rec['y']} Z {rec['z']}。"
 
         title_match = re.match(
             r"^(?:以后|请)?叫我\s*([A-Za-z0-9_\u4e00-\u9fff]{1,12})[。！! ]*$",

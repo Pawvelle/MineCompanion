@@ -266,9 +266,7 @@ class GameData:
         self._drop_to_blocks: dict[str, list[str]] = {}
         for raw in blocks:
             raw_drops = tuple(
-                drop_id
-                for d in (raw.get("drops") or ())
-                if (drop_id := _extract_id(d)) is not None
+                drop_id for d in (raw.get("drops") or ()) if (drop_id := _extract_id(d)) is not None
             )
             harvest_map = raw.get("harvestTools") or {}
             harvest_ids = tuple(int(k) for k, v in harvest_map.items() if v)
@@ -345,9 +343,7 @@ class GameData:
                 display_name=str(raw.get("displayName", raw["name"])),
                 food_points=float(raw.get("foodPoints", 0.0)),
                 saturation=float(raw.get("saturation", 0.0)),
-                effective_quality=float(
-                    raw.get("effectiveQuality", raw.get("foodPoints", 0.0))
-                ),
+                effective_quality=float(raw.get("effectiveQuality", raw.get("foodPoints", 0.0))),
             )
             self.foods_by_name[spec.name] = spec
 
@@ -378,6 +374,7 @@ class GameData:
         blocks = list(self._drop_to_blocks.get(item_name, ()))
         if item_name in self.blocks_by_name and item_name not in blocks:
             blocks.insert(0, item_name)
+
         # Prefer standard overworld blocks before infested/deepslate variants when ordering.
         def _rank(name: str) -> tuple[int, int, str]:
             penalized = (
@@ -396,15 +393,11 @@ class GameData:
         if not block or not block.harvest_tools:
             return []
         tools = [
-            self.items_by_id[tid].name
-            for tid in block.harvest_tools
-            if tid in self.items_by_id
+            self.items_by_id[tid].name for tid in block.harvest_tools if tid in self.items_by_id
         ]
         return sorted(tools, key=lambda n: (_tool_tier_rank(n), n))
 
-    def best_tool_in_inventory(
-        self, block_name: str, inventory: Mapping[str, int]
-    ) -> str | None:
+    def best_tool_in_inventory(self, block_name: str, inventory: Mapping[str, int]) -> str | None:
         required = self.required_tools_for_block(block_name)
         if not required:
             return None
@@ -428,9 +421,7 @@ class GameData:
     def is_edible(self, item_name: str) -> bool:
         return item_name in self.foods_by_name
 
-    def best_food_in_inventory(
-        self, inventory: Mapping[str, int]
-    ) -> tuple[str, FoodSpec] | None:
+    def best_food_in_inventory(self, inventory: Mapping[str, int]) -> tuple[str, FoodSpec] | None:
         candidates: list[tuple[str, FoodSpec]] = []
         for name, count in inventory.items():
             if count <= 0:

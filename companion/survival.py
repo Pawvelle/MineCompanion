@@ -88,9 +88,7 @@ class SurvivalMonitor:
         if now - self._last_danger_at < self.config.danger_cooldown:
             return
         nearby_threats = [
-            e
-            for e in state.entities
-            if e.threat and e.distance <= self.config.danger_distance
+            e for e in state.entities if e.threat and e.distance <= self.config.danger_distance
         ]
         low_health = state.health is not None and state.health <= self.config.low_health_threshold
         if not nearby_threats and not low_health:
@@ -150,12 +148,17 @@ class SurvivalMonitor:
 
         eat_gen = agent.scheduler.generation
         ctx = SkillContext(agent.game, agent.scheduler, agent.owner, True, eat_gen)
+        eat_skill = agent.registry.skills["eat_food"]
+        eat_fields = eat_skill.parameters.model_fields
+        eat_args: dict[str, Any] = {}
+        for field_name in ("item", "food", "food_name", "name"):
+            if field_name in eat_fields:
+                eat_args[field_name] = food_name
+                break
         pre_state = await agent.game.state()
-        result = await agent.registry.run("eat_food", {"item": food_name}, ctx)
+        result = await agent.registry.run("eat_food", eat_args, ctx)
         post_state = await agent.game.state()
-        verification = agent.verifier.verify(
-            "eat_food", {"item": food_name}, pre_state, post_state, result
-        )
+        verification = agent.verifier.verify("eat_food", eat_args, pre_state, post_state, result)
 
         if verification.status != "succeeded":
             if result.status != "cancelled":
@@ -169,7 +172,7 @@ class SurvivalMonitor:
                 self.clear_suspended()
                 return True
 
-        # Resume previously suspended task only if no player stop/disconnect occurred.
+        # Resume previously suspended task only if no player stop, preempt, or disconnect occurred.
         active_suspended = self.suspended
         self.clear_suspended()
         if active_suspended is None:
@@ -177,6 +180,8 @@ class SurvivalMonitor:
         if not post_state.connected:
             return True
         if agent.scheduler.stop_epoch != active_suspended.stop_epoch:
+            return True
+        if agent.scheduler.generation != eat_gen:
             return True
 
         await self._resume_suspended(agent, active_suspended)
@@ -202,9 +207,7 @@ class SurvivalMonitor:
         if suspended.kind == "continuous" and suspended.action_name:
             await self._safe_chat(agent, "已补充体力，继续之前的操作。")
             ctx = SkillContext(agent.game, agent.scheduler, agent.owner, True, fresh_gen)
-            await agent.registry.run(
-                suspended.action_name, suspended.action_args or {}, ctx
-            )
+            await agent.registry.run(suspended.action_name, suspended.action_args or {}, ctx)
         elif suspended.kind == "plan" and suspended.plan is not None:
             await self._safe_chat(agent, "已补充体力，继续刚才的任务。")
             reply = await agent.resume_plan(suspended.plan, fresh_gen)

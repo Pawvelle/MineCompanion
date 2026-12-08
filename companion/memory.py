@@ -217,9 +217,7 @@ class Memory:
         if prefs:
             data["preferences"] = prefs
         if self.landmarks:
-            matched = {
-                k: v for k, v in self.landmarks.items() if query and k in query
-            }
+            matched = {k: v for k, v in self.landmarks.items() if query and k in query}
             if not matched:
                 matched = dict(list(self.landmarks.items())[-3:])
             data["landmarks"] = matched

@@ -83,3 +83,13 @@ Phase 2 在本地 `feature/architecture` 开发，使用 macOS ARM64、Python 3.
 交接结论为通过。本提交作为团队 develop 基线发布，组员从远程 develop 的该提交检出个人功能分支。独立官方服务器 Test Mode 尚未部署。无游戏客户端的组员可以先独立运行 Mock，也可在有权限访问且接受该独立测试身份的现有 LAN 上运行 Python/Node 测试客户端。后者需要房主开服，当前不能作为组员独立自测的常驻服务。
 
 最终 39 项 pytest、5 项 Node 测试通过，核心 Python 行覆盖率 86.04%，生产源码 Python 占 80.65%。Ruff 与 Node 语法检查通过。Windows 实机、Microsoft 认证、真实在线 API、候选插件与真实资源命中仍待验证。
+
+## Agent Core 阶段验证（feature/agent）
+
+`feature/agent` 分支完成了第一轮架构建设与第二轮能力强化。下列结果严格区分自动化模拟测试、真实本地模型回环测试与待联调的真实 Minecraft LAN 测试：
+
+| 验证层级 | 范围与条件 | 实际结果 |
+|---|---|---|
+| **自动化模拟测试** | `pytest --cov=companion --cov-fail-under=60 -q`（Mock 游戏与协议替身技能）；`ruff check .`；`node --check`；`node --test tests/node/actions.test.cjs`；`scripts/check_paths.py lead` | 全部新旧单元测试通过，覆盖 `mcdata` 26.1 加载、`ItemGoal` 批处理求解、`ExecutionVerifier`、`ContextBuilder`、混合规划与重规划、`SurvivalMonitor` 抢占恢复、Memory v2、Persona 权限隔离与 `config.agent` 注入。 |
+| **本地真实模型回环测试** | 真实 `llama.cpp` + `Qwen3.5-4B-Q4_K_M.gguf`（`context_length=4096`），游戏端使用 `SimulatedWorld` 替身；**未调用付费 API** | 空背包石镐制作与交付 **10/10** 通过（平均 1.0 次模型调用、8.0 次技能执行、499 输入 / 61.1 输出 token、耗时 2.39s）；15 项泛化与基础能力测试 **15/15** 通过（两把木剑、16 木板、工作台、8 圆石、熔炉、半成品石镐、白桦替代、缺石探索、箱子、石斧、4 火把、3 梯子、对话/查询/跟随）。 |
+| **在线 API 与真实 26.1 LAN** | 在线 API 未经授权不调用；新增技能待 `feature/integration` 合入注册 | **待验证**。需待 `feature/integration` 的 `collect_block`、`craft_item`、`smelt_item`、`give_item`、`eat_food` 及 `feature/frontend` 审查合入后，在真实 Vanilla 26.1 LAN 环境完成最终实机验收。 |

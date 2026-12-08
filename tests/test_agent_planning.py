@@ -156,9 +156,7 @@ def build_simulated_registry(world: SimulatedWorld) -> SkillRegistry:
                 message=f"材料不足，无法合成 {params.item}。",
                 data={"missing_ingredients": True},
             )
-        has_table = (
-            world.inv.get("crafting_table", 0) > 0 or "crafting_table" in world.world_blocks
-        )
+        has_table = world.inv.get("crafting_table", 0) > 0 or "crafting_table" in world.world_blocks
         if chosen.requires_table and not has_table:
             return SkillResult(
                 status="failed",
@@ -232,9 +230,7 @@ def build_simulated_registry(world: SimulatedWorld) -> SkillRegistry:
     registry.register(
         Skill("smelt_item", "烧炼物品", SmeltParams, smelt_item, 20, True, "scheduler")
     )
-    registry.register(
-        Skill("give_item", "交付物品", GiveParams, give_item, 20, True, "scheduler")
-    )
+    registry.register(Skill("give_item", "交付物品", GiveParams, give_item, 20, True, "scheduler"))
     registry.register(
         Skill("explore_area", "探索区域", ExploreParams, explore_area, 20, True, "scheduler")
     )

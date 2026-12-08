@@ -58,9 +58,7 @@ def test_generalization_plans_for_multiple_items():
     cobble8 = plan_item_goal(data, "cobblestone", 8, {"wooden_pickaxe": 1}, ["stone"])
     assert len(cobble8.steps) == 1 and cobble8.steps[0].count == 8
 
-    furnace = plan_item_goal(
-        data, "furnace", 1, {"wooden_pickaxe": 1}, ["stone", "crafting_table"]
-    )
+    furnace = plan_item_goal(data, "furnace", 1, {"wooden_pickaxe": 1}, ["stone", "crafting_table"])
     assert [s.item for s in furnace.steps] == ["cobblestone", "furnace"]
     assert furnace.steps[0].count == 8
 

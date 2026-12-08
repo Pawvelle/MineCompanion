@@ -24,3 +24,15 @@
 沿用现有固定的 Mindcraft、Mindcraft CE、Voyager、Mineflayer 和 Pathfinder 参考。另检视 Mindcraft CE 的 `src/agent/agents/task.js` 与 Voyager 的 `voyager/agents/curriculum.py`。五个游戏插件的固定提交、依赖、实际方法及取消机制见 [开放源码集成计划](OPEN_SOURCE_PLAN.md)。本轮插件仅调研，直接复制第三方源码 0 行。可选桌面使用 [PySide6 Essentials 6.11.1](https://pypi.org/project/PySide6-Essentials/6.11.1/)，分发 Qt 库时保留适用的 Qt for Python 开源许可及通知。
 
 Phase 2 使用 Codex 执行架构调整、测试和文档交接。主要输入是 Phase 2 工程与团队交接要求。使用源代码固定提交、系统依赖、实际本地模型和自动化输出交叉核验。贡献归属按 Git 提交作者和验收记录统计。当前阶段的实现与验证由项目负责人发起，队员实际贡献待其后续提交记录。
+
+## Agent Core（feature/agent）
+
+`feature/agent` 分支的 Agent Core 开发以 Mindcraft 为智能体能力基准，并复用或移植以下 MIT 许可的成熟开源实现及数据（均在对应 Python 文件头保留来源、提交及许可证声明）：
+
+| 组件 / 项目 | 源码或版本 | 许可证 | 复用 / 移植模块与说明 |
+|---|---|---|---|
+| `minecraft-data`（本地锁定 npm 依赖） | `pc/26.1`（随 `bridge/node_modules` 锁定） | MIT | `companion/mcdata.py` 直接读取 `items.json`、`blocks.json`、`recipes.json`、`foods.json` 全量数据（1506 物品 / 1168 方块 / 887 配方 / 44 食物）。 |
+| Mindcraft | `e1c1fc3ffa481506c2445fc639e16dba504b5920`（`src/utils/mcdata.js`, `src/agent/npc/item_goal.js`, `src/agent/modes.js`, `src/agent/action_manager.js`, `src/agent/memory_bank.js`, `src/agent/history.js`） | MIT | 移植 26.1 数据查询、`ItemGoal` 递归依赖求解、`SurvivalMonitor` 主动生存与安全恢复思路、`Memory` v2 地标/偏好/摘要机制。 |
+| Mindcraft CE | `9da32467b2176eb2a91bdc90eca3e14f56e672b9`（`src/agent/agents/task.js`, `src/agent/library/skills.js`） | MIT | 移植 `TaskRunner` 预算/停滞防线、工具动态过滤、缺料诊断（`calculateLimitingResource` 思路）与结构化结果反馈。 |
+| Voyager | `55e45a880755d0c8c66ca7fb5fe7962ac8974f89`（`voyager/agents/{action,critic}.py`, `voyager/voyager.py`） | MIT | 移植 2-message 无状态紧凑上下文窗口、核心物品优先级裁剪及客观 `critique` 反馈机制。 |
+| MineDojo | `2731bc27394269643b43828d9db8ab3a364601f0`（`minedojo/sim/handlers/agent/observations/{lifestats,true_flat_inventory}.py`, `minedojo/tasks/meta/{harvest,tech_tree}.py`） | MIT | 借鉴生命/饥饿/扁平库存结构化表示及确定性库存增量成功谓词（`companion/verifier.py`）。 |
