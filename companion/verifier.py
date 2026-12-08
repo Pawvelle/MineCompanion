@@ -146,6 +146,12 @@ class ExecutionVerifier:
             kind, recoverable, critique = _classify_failure(
                 result.message or result.status, result.data
             )
+            if "craft" in tool.lower() and kind == "prerequisite_missing":
+                item_arg = _extract_item_arg(arguments)
+                if item_arg:
+                    detail = self._craft_deficit_hint(item_arg, post_inv)
+                    if detail:
+                        critique = detail
             return VerificationOutcome(
                 status="failed",
                 failure_kind=kind,
@@ -203,6 +209,33 @@ class ExecutionVerifier:
             recoverable=False,
             inventory_delta=delta,
         )
+
+    def _craft_deficit_hint(self, item_name: str, inv: Mapping[str, int]) -> str:
+        recipes = self.data.recipes_for(item_name)
+        if not recipes:
+            return ""
+        best_missing: list[str] | None = None
+        best_score = 999999
+        needs_table = False
+        for recipe in recipes:
+            missing_parts: list[str] = []
+            score = 0
+            for ing, qty in recipe.ingredients.items():
+                have = inv.get(ing, 0)
+                if have < qty:
+                    deficit = qty - have
+                    score += deficit
+                    missing_parts.append(f"{ing}还缺{deficit}(有{have}/需{qty})")
+            if score < best_score:
+                best_score = score
+                best_missing = missing_parts
+                needs_table = recipe.requires_table
+        if best_missing:
+            missing_text = "、".join(best_missing)
+            return f"合成 {item_name} 材料不足：{missing_text}，请先合成或采集所缺材料。"
+        if needs_table and inv.get("crafting_table", 0) <= 0:
+            return f"合成 {item_name} 材料已齐，但缺少工作台 crafting_table。"
+        return ""
 
     def _verify_collect(
         self,

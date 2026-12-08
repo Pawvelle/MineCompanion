@@ -244,8 +244,11 @@ class TaskRunner:
                 if not plan.delivered:
                     extra_note = (
                         f"背包已有 {plan.target_item}×{plan.target_count}，"
-                        f"下一步请交付给 {plan.deliver_to}。"
+                        f"请立即调用交付技能交给 {plan.deliver_to}（不要只回复文字）。"
                     )
+            elif goal_hint and goal_hint.steps:
+                nxt = goal_hint.steps[0]
+                extra_note = f"建议优先执行：{nxt.detail}"
 
             messages = self.context_builder.build_messages(
                 player=plan.player,
@@ -352,8 +355,22 @@ class TaskRunner:
                 )
                 plan.last_critique = verification.critique
 
+                # Check if an explicit delivery goal is still pending after crafting/collecting.
+                post_inv = self.data.normalize_inventory(post_state.inventory)
+                has_deliver_tool = any(
+                    any(k in t.lower() for k in ("give", "deliver")) for t in tools
+                )
+                pending_delivery = (
+                    plan.owner
+                    and bool(plan.deliver_to)
+                    and not plan.delivered
+                    and bool(plan.target_item)
+                    and post_inv.get(plan.target_item or "", 0) >= plan.target_count
+                    and has_deliver_tool
+                )
+
                 # Non-owner or explicit single-step completion (`continue_task=False`).
-                if not (decision.continue_task and plan.owner):
+                if not ((decision.continue_task or pending_delivery) and plan.owner):
                     plan.termination = "completed"
                     plan.final_reply = result.message or verification.evidence or "操作已完成。"
                     return plan
