@@ -56,12 +56,26 @@ def _dist(a: Mapping[str, float] | None, b: Mapping[str, float] | None) -> float
     )
 
 
+def estimate_tokens(text: str) -> int:
+    """Calibrated token estimator for mixed Chinese/English JSON prompts."""
+    cjk = sum(1 for ch in text if "\u4e00" <= ch <= "\u9fff")
+    other = len(text) - cjk
+    return math.ceil(cjk * 1.35 + other / 3.2)
+
+
 class ContextBuilder:
     """Build compact, bounded 2-message prompts compatible with 4096-ctx local models."""
 
-    def __init__(self, data: GameData, *, max_chars: int = 5200) -> None:
+    def __init__(
+        self,
+        data: GameData,
+        *,
+        max_chars: int = 5200,
+        max_tokens: int = 3200,
+    ) -> None:
         self.data = data
         self.max_chars = max_chars
+        self.max_tokens = max_tokens
 
     def compact_observation(
         self,
@@ -141,8 +155,10 @@ class ContextBuilder:
         last_result_json: str = "",
         last_critique: str = "",
         extra_note: str = "",
+        allowed_tools: Sequence[str] | None = None,
     ) -> list[dict[str, str]]:
         """Assemble a strictly bounded `[system, user]` message pair."""
+        allowed_set = set(allowed_tools) if allowed_tools is not None else None
         filtered_skills = [
             {
                 "name": s["name"],
@@ -150,7 +166,8 @@ class ContextBuilder:
                 "params": list((s.get("parameters") or {}).get("properties", {}).keys()),
             }
             for s in skills_catalog
-            if owner or not s.get("owner_only", False)
+            if (owner or not s.get("owner_only", False))
+            and (allowed_set is None or s["name"] in allowed_set)
         ]
 
         focus: list[str] = []
@@ -198,15 +215,19 @@ class ContextBuilder:
                 parts.append(json.dumps(meta, ensure_ascii=False, separators=(",", ":")))
             return "\n".join(parts)
 
+        def _within_budget(sys_txt: str, usr_txt: str) -> bool:
+            combined = sys_txt + "\n" + usr_txt
+            return len(combined) <= self.max_chars and estimate_tokens(combined) <= self.max_tokens
+
         system_content = _render_system(obs_full, memory_context)
         user_content = _render_user(list(step_history)[-6:])
-        if len(system_content) + len(user_content) > self.max_chars:
+        if not _within_budget(system_content, user_content):
             system_content = _render_system(obs_full, [])
             user_content = _render_user(list(step_history)[-4:])
-        if len(system_content) + len(user_content) > self.max_chars:
+        if not _within_budget(system_content, user_content):
             system_content = _render_system(obs_tight, [])
             user_content = _render_user(list(step_history)[-2:])
-        if len(system_content) + len(user_content) > self.max_chars:
+        if not _within_budget(system_content, user_content):
             user_content = _render_user(list(step_history)[-1:])
 
         return [

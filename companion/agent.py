@@ -45,6 +45,7 @@ class Agent:
         *,
         game_data: GameData | None = None,
         context_max_chars: int = 5200,
+        context_max_tokens: int = 3200,
         persona: PersonaConfig | None = None,
         survival: SurvivalMonitor | None = None,
     ):
@@ -57,7 +58,9 @@ class Agent:
         self.max_steps = max_steps
         self.on_chat = on_chat
         self.data = game_data or load_game_data("26.1")
-        self.context_builder = ContextBuilder(self.data, max_chars=context_max_chars)
+        self.context_builder = ContextBuilder(
+            self.data, max_chars=context_max_chars, max_tokens=context_max_tokens
+        )
         self.verifier = ExecutionVerifier(self.data)
         self.runner = TaskRunner(
             game=self.game,
@@ -150,6 +153,11 @@ class Agent:
                 if memory_reply is not None:
                     reply = memory_reply
                 else:
+                    if owner and self.active_plan is not None:
+                        await self.scheduler.preempt()
+                        if self.survival:
+                            self.survival.clear_suspended()
+                        generation = self.scheduler.generation
                     reply = await self.react(player, text, owner, generation)
             if reply:
                 await self.game.chat(reply)

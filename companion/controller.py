@@ -17,6 +17,7 @@ from .processes import bridge, model_provider
 from .scheduler import TaskScheduler
 from .schemas import SkillResult, State
 from .skills.catalog import create_registry
+from .survival import SurvivalConfig, SurvivalMonitor
 
 
 @dataclass(frozen=True)
@@ -186,7 +187,13 @@ class ApplicationController:
                     self.scheduler,
                     Memory(None if self.status.simulated else ROOT / config.memory_path),
                     config.game.owner_username,
+                    max_steps=config.agent.max_steps,
                     on_chat=lambda player, text: self.record("chat", text, player),
+                    context_max_chars=config.agent.context_max_chars,
+                    persona=config.agent.persona,
+                    survival=SurvivalMonitor(
+                        SurvivalConfig(eat_threshold=config.agent.eat_threshold)
+                    ),
                 )
                 snapshot = await game.state()
                 self.update(lifecycle="running", auth="connected", game=snapshot)

@@ -1,24 +1,24 @@
-"""Multi-step task planner, bounded executor, and failure replanner.
+"""Hybrid multi-step task planner, deterministic ItemGoal executor, and replanner.
 
-Combines Mindcraft CE's TaskAgent loop, tool/step budgets, stall protection,
-and rolling evidence (commit 9da32467, MIT License) with Voyager's rollout &
+Combines Mindcraft's `item_goal.js` deterministic dependency execution
+(commit e1c1fc3ffa, MIT License), Mindcraft CE's `TaskAgent` budget/stall/
+filtered-tool loop (commit 9da32467, MIT License), and Voyager's rollout &
 critique feedback loop (commit 55e45a88, MIT License).
 """
 
 from __future__ import annotations
 
 import json
-import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from .client import GameClient
 from .context import ContextBuilder
-from .item_goal import ItemGoalPlan, plan_item_goal
-from .mcdata import GameData
+from .item_goal import GoalStep, ItemGoalPlan, next_executable_step, plan_item_goal
+from .mcdata import GameData, parse_chinese_number
 from .models import ModelClient
-from .registry import SkillContext, SkillRegistry
+from .registry import Skill, SkillContext, SkillRegistry
 from .scheduler import TaskScheduler
 from .schemas import State
 from .verifier import ExecutionVerifier, VerificationOutcome
@@ -47,15 +47,40 @@ CRAFT_VERBS = (
     "弄",
     "搞",
     "准备",
+    "烧炼",
+    "烧",
+    "获取",
+    "拿",
     "craft",
     "make",
     "collect",
     "mine",
     "gather",
     "get",
+    "smelt",
 )
-
-ZH_NUMBERS = {"一": 1, "两": 2, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8}
+QUERY_ONLY_MARKERS = (
+    "有没有",
+    "有多少",
+    "在哪",
+    "查一下",
+    "查看",
+    "告诉我",
+    "怎么",
+    "为什么",
+    "是否",
+)
+FOLLOW_MARKERS = ("跟着", "跟随", "跟我", "follow")
+ITEM_WORKFLOW_KEYWORDS = (
+    "collect",
+    "mine",
+    "gather",
+    "craft",
+    "smelt",
+    "give",
+    "deliver",
+    "explore",
+)
 
 
 @dataclass
@@ -82,6 +107,8 @@ class TaskPlan:
     target_item: str | None = None
     target_count: int = 1
     deliver_to: str | None = None
+    generic_wood_goal: bool = False
+    generic_plank_goal: bool = False
     steps: list[TaskStep] = field(default_factory=list)
     termination: TerminationReason | None = None
     final_reply: str = ""
@@ -92,9 +119,13 @@ class TaskPlan:
     consecutive_failures: int = 0
     no_tool_turns: int = 0
     delivered: bool = False
+    model_calls: int = 0
+    skill_calls: int = 0
+    deterministic_steps: int = 0
+    replan_count: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
     seen_fingerprints: set[tuple[str, str, str]] = field(default_factory=set)
-    on_start: Callable[[TaskPlan], None] | None = None
-    on_finish: Callable[[TaskPlan], None] | None = None
 
 
 def parse_goal_intent(
@@ -105,19 +136,16 @@ def parse_goal_intent(
     has_action_intent = any(v in lowered or v in text for v in (*CRAFT_VERBS, *DELIVER_VERBS))
     if not has_action_intent:
         return None, 1, None
+    # Avoid treating pure state/inventory questions (without craft/collect verbs) as craft goals.
+    if any(q in text for q in QUERY_ONLY_MARKERS) and not any(
+        v in lowered or v in text for v in ("做", "制作", "合成", "采集", "挖", "craft", "mine")
+    ):
+        return None, 1, None
     candidates = data.resolve_item_alias(text)
     if not candidates:
         return None, 1, None
     target_item = candidates[0]
-    count = 1
-    digit_match = re.search(r"(\d{1,2})\s*(?:个|把|块|根|份|组)?", text)
-    if digit_match:
-        count = max(1, min(64, int(digit_match.group(1))))
-    else:
-        for ch, num in ZH_NUMBERS.items():
-            if re.search(rf"{ch}\s*(?:个|把|块|根|份)", text):
-                count = num
-                break
+    count = parse_chinese_number(text) or 1
     deliver_to = player if any(v in lowered or v in text for v in DELIVER_VERBS) else None
     return target_item, count, deliver_to
 
@@ -131,8 +159,55 @@ def _state_fingerprint(data: GameData, state: State) -> str:
     return f"{inv_part}|{pos_part}|{food_part}"
 
 
+def _build_skill_args(
+    skill: Skill,
+    *,
+    item_or_block: str | None = None,
+    count: int | None = None,
+    player: str | None = None,
+    target: str | None = None,
+) -> dict[str, Any]:
+    """Map semantic step arguments onto the registered Skill's strict Pydantic schema."""
+    fields = skill.parameters.model_fields
+    args: dict[str, Any] = {}
+    if item_or_block is not None:
+        for name in ("item", "block", "block_type", "target", "recipe", "name"):
+            if name in fields:
+                args[name] = item_or_block
+                break
+    if target is not None and "target" in fields and "target" not in args:
+        args["target"] = target
+    if count is not None:
+        for name in ("count", "amount", "num", "quantity"):
+            if name in fields:
+                args[name] = max(1, int(count))
+                break
+    if player is not None:
+        for name in ("player", "target_player", "username"):
+            if name in fields:
+                args[name] = player
+                break
+    return args
+
+
+def _find_skill(
+    registry: SkillRegistry, allowed: set[str], keywords: tuple[str, ...]
+) -> Skill | None:
+    for skill in registry.skills.values():
+        if skill.name in allowed and any(k in skill.name.lower() for k in keywords):
+            return skill
+    return None
+
+
+def _is_item_workflow_tool(tool_name: str | None) -> bool:
+    if not tool_name:
+        return False
+    lowered = tool_name.lower()
+    return any(k in lowered for k in ITEM_WORKFLOW_KEYWORDS)
+
+
 class TaskRunner:
-    """Execute bounded single-step or multi-step plans with verification and replanning."""
+    """Execute hybrid deterministic + LLM-guided tasks with verification and replanning."""
 
     def __init__(
         self,
@@ -143,6 +218,8 @@ class TaskRunner:
         data: GameData,
         context_builder: ContextBuilder,
         verifier: ExecutionVerifier,
+        *,
+        enable_deterministic: bool = True,
     ) -> None:
         self.game = game
         self.model = model
@@ -151,6 +228,7 @@ class TaskRunner:
         self.data = data
         self.context_builder = context_builder
         self.verifier = verifier
+        self.enable_deterministic = enable_deterministic
 
     def create_plan(
         self,
@@ -165,6 +243,12 @@ class TaskRunner:
             parse_goal_intent(self.data, goal, player) if owner else (None, 1, None)
         )
         effective_steps = max_steps if owner else min(max_steps, 2)
+        generic_wood = ("木头" in goal or "原木" in goal) and not any(
+            s in goal for s in ("橡木", "白桦", "云杉", "深色")
+        )
+        generic_plank = "木板" in goal and not any(
+            s in goal for s in ("橡木", "白桦", "云杉", "深色")
+        )
         return TaskPlan(
             goal=goal,
             player=player,
@@ -174,11 +258,32 @@ class TaskRunner:
             target_item=target_item,
             target_count=target_count,
             deliver_to=deliver_to,
+            generic_wood_goal=generic_wood,
+            generic_plank_goal=generic_plank,
         )
+
+    def _adapt_generic_wood_target(self, plan: TaskPlan, state: State) -> None:
+        if not plan.target_item:
+            return
+        nearby = {r.name for r in state.resources}
+        inv = self.data.normalize_inventory(state.inventory)
+        if plan.generic_plank_goal:
+            if inv.get("oak_log", 0) == 0 and "oak_log" not in nearby:
+                for wood in ("birch_log", "spruce_log", "dark_oak_log", "jungle_log"):
+                    if inv.get(wood, 0) > 0 or wood in nearby:
+                        plan.target_item = wood.removesuffix("_log") + "_planks"
+                        return
+        if plan.generic_wood_goal:
+            if "oak_log" not in nearby:
+                for wood in ("birch_log", "spruce_log", "dark_oak_log", "jungle_log"):
+                    if wood in nearby:
+                        plan.target_item = wood
+                        return
 
     def _build_item_goal_hint(self, plan: TaskPlan, state: State) -> ItemGoalPlan | None:
         if not plan.target_item:
             return None
+        self._adapt_generic_wood_target(plan, state)
         inv = self.data.normalize_inventory(state.inventory)
         nearby = [r.name for r in state.resources]
         return plan_item_goal(
@@ -188,6 +293,29 @@ class TaskRunner:
             inv,
             nearby,
         )
+
+    def _record_model_usage(self, plan: TaskPlan) -> None:
+        usage = getattr(self.model, "last_usage", None)
+        if isinstance(usage, Mapping):
+            plan.prompt_tokens += int(usage.get("prompt_tokens", 0) or 0)
+            plan.completion_tokens += int(usage.get("completion_tokens", 0) or 0)
+
+    def _filter_tools_for_plan(self, plan: TaskPlan, all_tools: list[str]) -> list[str]:
+        """Exclude unrelated movement/follow tools during an active item goal."""
+        if not plan.target_item:
+            return all_tools
+        if any(m in plan.goal.lower() for m in FOLLOW_MARKERS):
+            return all_tools
+        return [t for t in all_tools if t != "follow"]
+
+    def _can_run_deterministic(self, plan: TaskPlan, allowed: set[str]) -> bool:
+        if not (self.enable_deterministic and plan.owner and plan.target_item):
+            return False
+        if self.data.item_by_name(plan.target_item) is None:
+            return False
+        collect_skill = _find_skill(self.registry, allowed, ("collect", "mine", "gather"))
+        craft_skill = _find_skill(self.registry, allowed, ("craft",))
+        return collect_skill is not None or craft_skill is not None
 
     async def run_plan(
         self,
@@ -216,15 +344,22 @@ class TaskRunner:
         memory_context: Any,
         persona_prompt: str,
     ) -> TaskPlan:
-        tools = [
+        all_tools = [
             skill.name
             for skill in self.registry.skills.values()
             if plan.owner or not skill.owner_only
         ]
+        tools = self._filter_tools_for_plan(plan, all_tools)
         skills_catalog = self.registry.catalog()
         context = SkillContext(
             self.game, self.scheduler, plan.player, plan.owner, plan.generation
         )
+
+        # If resuming a deterministic item plan directly, skip Turn-1 re-intent call.
+        if plan.steps and self._can_run_deterministic(plan, set(tools)):
+            done = await self._run_deterministic_item_goal(plan, context, set(tools))
+            if done is not None:
+                return done
 
         while len(plan.steps) < plan.max_steps:
             if plan.owner and plan.generation != self.scheduler.generation:
@@ -247,8 +382,7 @@ class TaskRunner:
                         f"请立即调用交付技能交给 {plan.deliver_to}（不要只回复文字）。"
                     )
             elif goal_hint and goal_hint.steps:
-                nxt = goal_hint.steps[0]
-                extra_note = f"建议优先执行：{nxt.detail}"
+                extra_note = f"建议优先执行：{goal_hint.steps[0].detail}"
 
             messages = self.context_builder.build_messages(
                 player=plan.player,
@@ -263,9 +397,13 @@ class TaskRunner:
                 last_result_json=plan.last_result_json,
                 last_critique=plan.last_critique,
                 extra_note=extra_note,
+                allowed_tools=tools,
             )
 
             decision = await self.model.decide(messages, tools=tools)
+            plan.model_calls += 1
+            self._record_model_usage(plan)
+
             if plan.owner and plan.generation != self.scheduler.generation:
                 plan.termination = "cancelled"
                 plan.final_reply = ""
@@ -276,8 +414,6 @@ class TaskRunner:
                     plan.termination = "failed"
                     plan.final_reply = plan.last_failure
                     return plan
-                # If a clear craft+deliver goal is not yet done and model still has budget,
-                # nudge once before stopping unless no tools were used (normal chat).
                 if (
                     plan.steps
                     and plan.target_item
@@ -290,13 +426,52 @@ class TaskRunner:
                         f"目标 {plan.target_item} 尚未完成：{goal_hint.summary}，请继续执行下一步。"
                     )
                     continue
-                if plan.steps:
-                    plan.termination = "completed"
-                    plan.final_reply = decision.reply or plan.last_success or "任务已完成。"
-                else:
-                    plan.termination = "completed"
-                    plan.final_reply = decision.reply
+                plan.termination = "completed"
+                plan.final_reply = (
+                    decision.reply or plan.last_success or "任务已完成。"
+                    if plan.steps
+                    else decision.reply
+                )
                 return plan
+
+            # Infer target_item/count from Turn-1 tool arguments if natural language omitted them.
+            if plan.owner and _is_item_workflow_tool(decision.tool):
+                if plan.target_item is None:
+                    for key in ("item", "block", "target", "recipe"):
+                        cand = decision.arguments.get(key)
+                        if isinstance(cand, str) and self.data.item_by_name(cand):
+                            plan.target_item = cand
+                            cnt = decision.arguments.get("count")
+                            if isinstance(cnt, int) and cnt > 0:
+                                plan.target_count = cnt
+                            break
+                elif parse_chinese_number(plan.goal) is None:
+                    cnt = decision.arguments.get("count")
+                    target_arg = (
+                        decision.arguments.get("item")
+                        or decision.arguments.get("block")
+                        or decision.arguments.get("target")
+                    )
+                    if (
+                        isinstance(cnt, int)
+                        and 1 < cnt <= 64
+                        and isinstance(target_arg, str)
+                        and (
+                            target_arg == plan.target_item
+                            or plan.target_item in self.data.block_drops(target_arg)
+                        )
+                    ):
+                        plan.target_count = cnt
+
+            # Hand off structured item-goal execution directly to deterministic ItemGoalExecutor.
+            if (
+                not plan.steps
+                and _is_item_workflow_tool(decision.tool)
+                and self._can_run_deterministic(plan, set(tools))
+            ):
+                done = await self._run_deterministic_item_goal(plan, context, set(tools))
+                if done is not None:
+                    return done
 
             plan.no_tool_turns = 0
             canonical_args = json.dumps(decision.arguments, sort_keys=True, ensure_ascii=False)
@@ -311,6 +486,7 @@ class TaskRunner:
             plan.seen_fingerprints.add(step_key)
 
             pre_state = state
+            plan.skill_calls += 1
             result = await self.registry.run(decision.tool, decision.arguments, context)
             if plan.owner and plan.generation != self.scheduler.generation:
                 plan.termination = "cancelled"
@@ -342,7 +518,6 @@ class TaskRunner:
                 plan.final_reply = result.message or "动作正在进行。"
                 return plan
 
-            # Track explicit delivery confirmation.
             if any(k in decision.tool.lower() for k in ("give", "deliver", "toss")):
                 if verification.status == "succeeded":
                     plan.delivered = True
@@ -350,12 +525,9 @@ class TaskRunner:
             if verification.status in {"succeeded", "partial", "unverifiable"}:
                 plan.last_failure = ""
                 plan.consecutive_failures = 0
-                plan.last_success = (
-                    result.message or verification.evidence or "上一步已完成。"
-                )
+                plan.last_success = result.message or verification.evidence or "上一步已完成。"
                 plan.last_critique = verification.critique
 
-                # Check if an explicit delivery goal is still pending after crafting/collecting.
                 post_inv = self.data.normalize_inventory(post_state.inventory)
                 has_deliver_tool = any(
                     any(k in t.lower() for k in ("give", "deliver")) for t in tools
@@ -368,14 +540,13 @@ class TaskRunner:
                     and post_inv.get(plan.target_item or "", 0) >= plan.target_count
                     and has_deliver_tool
                 )
-
-                # Non-owner or explicit single-step completion (`continue_task=False`).
                 if not ((decision.continue_task or pending_delivery) and plan.owner):
                     plan.termination = "completed"
                     plan.final_reply = result.message or verification.evidence or "操作已完成。"
                     return plan
             else:
                 plan.consecutive_failures += 1
+                plan.replan_count += 1
                 plan.last_failure = result.message or verification.evidence or "技能执行失败。"
                 plan.last_critique = verification.critique
                 if not plan.owner:
@@ -398,3 +569,240 @@ class TaskRunner:
         plan.termination = "budget_exhausted"
         plan.final_reply = plan.last_failure or "已达到决策步数上限。"
         return plan
+
+    async def _run_deterministic_item_goal(
+        self,
+        plan: TaskPlan,
+        context: SkillContext,
+        allowed: set[str],
+    ) -> TaskPlan | None:
+        """Deterministically execute batched ItemGoal steps from live inventory & world state.
+
+        Returns completed/cancelled/blocked TaskPlan, or None to fall back to LLM loop.
+        """
+        collect_skill = _find_skill(self.registry, allowed, ("collect", "mine", "gather"))
+        craft_skill = _find_skill(self.registry, allowed, ("craft",))
+        smelt_skill = _find_skill(self.registry, allowed, ("smelt",))
+        deliver_skill = _find_skill(self.registry, allowed, ("give", "deliver"))
+        explore_skill = _find_skill(self.registry, allowed, ("explore",))
+
+        blocked_blocks: list[str] = []
+        explored_targets: set[str] = set()
+
+        while len(plan.steps) < plan.max_steps:
+            if plan.generation != self.scheduler.generation:
+                plan.termination = "cancelled"
+                plan.final_reply = ""
+                return plan
+
+            state = await self.game.state()
+            if not state.connected:
+                plan.termination = "cancelled"
+                plan.final_reply = "机器人当前未连接到世界。"
+                return plan
+
+            self._adapt_generic_wood_target(plan, state)
+            inv = self.data.normalize_inventory(state.inventory)
+            nearby = [r.name for r in state.resources]
+            next_step: GoalStep | None = next_executable_step(
+                self.data,
+                plan.target_item or "",
+                plan.target_count,
+                inv,
+                nearby,
+                blocked_blocks=blocked_blocks,
+            )
+
+            # Goal item satisfied: handle optional delivery or finish cleanly!
+            if next_step is None:
+                if plan.deliver_to and not plan.delivered:
+                    if deliver_skill is None:
+                        plan.termination = "blocked"
+                        plan.final_reply = (
+                            f"已准备好 {plan.target_item}×{plan.target_count}，"
+                            "但尚未注册交付技能。"
+                        )
+                        return plan
+                    args = _build_skill_args(
+                        deliver_skill,
+                        item_or_block=plan.target_item,
+                        count=plan.target_count,
+                        player=plan.deliver_to,
+                    )
+                    outcome = await self._execute_deterministic_step(
+                        plan, deliver_skill, args, context, state
+                    )
+                    if outcome is None:
+                        return plan  # cancelled
+                    if outcome.status == "succeeded":
+                        plan.delivered = True
+                        plan.termination = "completed"
+                        plan.final_reply = outcome.evidence
+                        return plan
+                    plan.replan_count += 1
+                    if plan.consecutive_failures >= 2 or not outcome.recoverable:
+                        plan.termination = "blocked"
+                        plan.final_reply = plan.last_failure
+                        return plan
+                    continue
+
+                plan.termination = "completed"
+                plan.final_reply = (
+                    plan.last_success
+                    or f"已完成 {plan.target_item}×{plan.target_count}。"
+                )
+                return plan
+
+            skill: Skill | None = None
+            args: dict[str, Any] = {}
+            chosen_block: str | None = None
+
+            if next_step.action == "collect":
+                if collect_skill is None:
+                    return None
+                available_sources = [
+                    b for b in next_step.source_blocks if b in nearby and b not in blocked_blocks
+                ]
+                if available_sources:
+                    chosen_block = available_sources[0]
+                else:
+                    primary = (
+                        next_step.source_blocks[0]
+                        if next_step.source_blocks
+                        else next_step.item
+                    )
+                    # If nearby world resources are known and none match, explore first if possible.
+                    if (
+                        nearby
+                        and explore_skill is not None
+                        and primary not in explored_targets
+                    ):
+                        explored_targets.add(primary)
+                        exp_args = _build_skill_args(explore_skill, target=primary)
+                        outcome = await self._execute_deterministic_step(
+                            plan, explore_skill, exp_args, context, state
+                        )
+                        if outcome is None:
+                            return plan
+                        continue
+                    chosen_block = primary
+                skill = collect_skill
+                args = _build_skill_args(skill, item_or_block=chosen_block, count=next_step.count)
+
+            elif next_step.action == "craft":
+                if craft_skill is None:
+                    return None
+                skill = craft_skill
+                args = _build_skill_args(
+                    skill, item_or_block=next_step.item, count=next_step.produced
+                )
+
+            elif next_step.action == "smelt":
+                if smelt_skill is None:
+                    plan.termination = "blocked"
+                    plan.final_reply = f"需要烧炼 {next_step.item}，但尚未注册烧炼技能。"
+                    return plan
+                skill = smelt_skill
+                args = _build_skill_args(skill, item_or_block=next_step.item, count=next_step.count)
+
+            else:
+                return None
+
+            fp = _state_fingerprint(self.data, state)
+            canonical_args = json.dumps(args, sort_keys=True, ensure_ascii=False)
+            step_key = (skill.name, canonical_args, fp)
+            if step_key in plan.seen_fingerprints:
+                plan.termination = "stalled"
+                plan.final_reply = plan.last_failure or "执行状态未推进，任务已中止。"
+                return plan
+            plan.seen_fingerprints.add(step_key)
+
+            outcome = await self._execute_deterministic_step(plan, skill, args, context, state)
+            if outcome is None:
+                return plan  # cancelled
+
+            if outcome.status in {"succeeded", "partial", "unverifiable"}:
+                if (
+                    next_step.action == "collect"
+                    and outcome.inventory_delta.get(next_step.item, 0) <= 0
+                    and chosen_block
+                    and chosen_block not in blocked_blocks
+                ):
+                    blocked_blocks.append(chosen_block)
+                continue
+
+            # Failure handling inside deterministic solver: switch source block or explore.
+            plan.replan_count += 1
+            if chosen_block and chosen_block not in blocked_blocks:
+                blocked_blocks.append(chosen_block)
+            if (
+                next_step.action == "collect"
+                and chosen_block
+                and explore_skill is not None
+                and chosen_block not in explored_targets
+            ):
+                explored_targets.add(chosen_block)
+                exp_args = _build_skill_args(explore_skill, target=chosen_block)
+                exp_out = await self._execute_deterministic_step(
+                    plan, explore_skill, exp_args, context, await self.game.state()
+                )
+                if exp_out is None:
+                    return plan
+                if exp_out.status == "succeeded":
+                    blocked_blocks = [b for b in blocked_blocks if b != chosen_block]
+                    continue
+
+            if not outcome.recoverable or plan.consecutive_failures >= 3:
+                plan.termination = "blocked"
+                plan.final_reply = plan.last_failure
+                return plan
+
+        plan.termination = "budget_exhausted"
+        plan.final_reply = plan.last_failure or "已达到决策步数上限。"
+        return plan
+
+    async def _execute_deterministic_step(
+        self,
+        plan: TaskPlan,
+        skill: Skill,
+        args: dict[str, Any],
+        context: SkillContext,
+        pre_state: State,
+    ) -> VerificationOutcome | None:
+        plan.skill_calls += 1
+        plan.deterministic_steps += 1
+        result = await self.registry.run(skill.name, args, context)
+        if plan.generation != self.scheduler.generation:
+            plan.termination = "cancelled"
+            plan.final_reply = ""
+            return None
+
+        post_state = await self.game.state()
+        verification = self.verifier.verify(skill.name, args, pre_state, post_state, result)
+        plan.steps.append(
+            TaskStep(
+                index=len(plan.steps) + 1,
+                tool=skill.name,
+                arguments=dict(args),
+                status=result.status,
+                message=result.message,
+                verification=verification,
+            )
+        )
+        plan.last_result_json = result.model_dump_json()
+
+        if verification.status == "cancelled" or result.status == "cancelled":
+            plan.termination = "cancelled"
+            plan.final_reply = result.message or "动作已取消。"
+            return None
+
+        if verification.status in {"succeeded", "partial", "unverifiable"}:
+            plan.last_failure = ""
+            plan.consecutive_failures = 0
+            plan.last_success = result.message or verification.evidence
+            plan.last_critique = verification.critique
+        else:
+            plan.consecutive_failures += 1
+            plan.last_failure = result.message or verification.evidence or "技能执行失败。"
+            plan.last_critique = verification.critique
+        return verification

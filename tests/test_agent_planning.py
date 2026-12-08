@@ -331,6 +331,7 @@ async def test_failure_recovery_and_replanning_after_missing_pickaxe():
         ]
     )
     agent = Agent(world, model, registry, TaskScheduler(world), Memory(None), "Steve")
+    agent.runner.enable_deterministic = False
     await agent.handle("Steve", "帮我做一把石镐", 0)
 
     assert agent.last_plan is not None
@@ -393,6 +394,7 @@ async def test_stall_and_budget_limits_prevent_infinite_loops():
         ]
     )
     agent_stall = Agent(world, model_stall, registry, TaskScheduler(world), Memory(None), "Steve")
+    agent_stall.runner.enable_deterministic = False
     await agent_stall.handle("Steve", "挖石头", 0)
     assert agent_stall.last_plan is not None
     assert agent_stall.last_plan.termination == "stalled"
@@ -408,6 +410,7 @@ async def test_stall_and_budget_limits_prevent_infinite_loops():
     agent_budget = Agent(
         world, model_budget, registry, TaskScheduler(world), Memory(None), "Steve", max_steps=2
     )
+    agent_budget.runner.enable_deterministic = False
     await agent_budget.handle("Steve", "多采点木头", 0)
     assert agent_budget.last_plan is not None
     assert agent_budget.last_plan.termination == "budget_exhausted"
