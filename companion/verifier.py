@@ -8,13 +8,16 @@ Mindcraft CE structured toolResult status semantics (MIT).
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from .mcdata import GameData
 from .schemas import SkillResult, State
+from .skills.navigation import format_block, position_in_block
 
-VerificationStatus = Literal["succeeded", "partial", "failed", "unverifiable", "cancelled"]
+VerificationStatus = Literal[
+    "succeeded", "running", "partial", "failed", "unverifiable", "cancelled"
+]
 FailureKind = Literal["none", "transient", "prerequisite_missing", "unrecoverable", "cancelled"]
 
 
@@ -26,6 +29,7 @@ class VerificationOutcome:
     critique: str
     recoverable: bool
     inventory_delta: dict[str, int]
+    acquired: dict[str, int] = field(default_factory=dict)
 
 
 def _compute_inventory_delta(pre: Mapping[str, int], post: Mapping[str, int]) -> dict[str, int]:
@@ -134,9 +138,9 @@ class ExecutionVerifier:
 
         if result.status in {"accepted", "running"}:
             return VerificationOutcome(
-                status="succeeded",
+                status="running",
                 failure_kind="none",
-                evidence=f"{tool} 已启动持续执行",
+                evidence=result.message or f"{tool} 正在执行",
                 critique="",
                 recoverable=False,
                 inventory_delta=delta,
@@ -182,20 +186,28 @@ class ExecutionVerifier:
             return self._verify_eat(pre_state, post_state, delta, result)
 
         if lowered == "navigate_to":
-            pos = result.data.get("position")
-            if not pos:
+            if not position_in_block(result.data.get("position"), arguments):
                 return VerificationOutcome(
                     status="failed",
                     failure_kind="transient",
-                    evidence="导航未返回到达坐标",
-                    critique="navigate_to 未确认到达坐标，请重试或换邻近方块。",
+                    evidence="导航结果未确认到达指定方块。",
+                    critique="请核对目标与实际到达坐标后再规划。",
+                    recoverable=True,
+                    inventory_delta=delta,
+                )
+            if not post_state.connected or not position_in_block(post_state.position, arguments):
+                return VerificationOutcome(
+                    status="unverifiable",
+                    failure_kind="transient",
+                    evidence=f"曾到达 {format_block(arguments)}，目前未确认仍在该方块。",
+                    critique="请重新核对当前位置。",
                     recoverable=True,
                     inventory_delta=delta,
                 )
             return VerificationOutcome(
                 status="succeeded",
                 failure_kind="none",
-                evidence=f"到达坐标 {pos}",
+                evidence=f"已到达 {format_block(arguments)}。",
                 critique="",
                 recoverable=False,
                 inventory_delta=delta,
@@ -255,11 +267,10 @@ class ExecutionVerifier:
             )
         expected_drops = set(self.data.block_drops(target))
         expected_drops.add(target)
-        gained = sum(max(0, delta.get(name, 0)) for name in expected_drops)
-        reported = result.data.get("collected")
-        if gained == 0 and isinstance(reported, int) and reported > 0:
-            # If item already consumed or stacked oddly, accept positive data evidence cautiously.
-            gained = reported
+        acquired = {
+            name: count for name, count in delta.items() if name in expected_drops and count > 0
+        }
+        gained = sum(acquired.values())
         if gained <= 0:
             return VerificationOutcome(
                 status="failed",
@@ -282,6 +293,7 @@ class ExecutionVerifier:
                 ),
                 recoverable=True,
                 inventory_delta=delta,
+                acquired=acquired,
             )
         return VerificationOutcome(
             status="succeeded",
@@ -290,6 +302,7 @@ class ExecutionVerifier:
             critique="",
             recoverable=False,
             inventory_delta=delta,
+            acquired=acquired,
         )
 
     def _verify_craft(
@@ -324,6 +337,7 @@ class ExecutionVerifier:
             critique="",
             recoverable=False,
             inventory_delta=delta,
+            acquired={target: gained},
         )
 
     def _verify_smelt(
@@ -358,6 +372,7 @@ class ExecutionVerifier:
             critique="",
             recoverable=False,
             inventory_delta=delta,
+            acquired={target: gained},
         )
 
     def _verify_deliver(

@@ -14,15 +14,22 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from pydantic import ValidationError
+
 from .client import GameClient, GameError
 from .context import ContextBuilder
-from .grounding import conflicting_claim, premature_arrival
+from .grounding import conflicting_claim, is_hypothetical, premature_arrival
 from .item_goal import GoalStep, ItemGoalPlan, next_executable_step, plan_item_goal
 from .mcdata import GameData, parse_chinese_number
 from .models import ModelClient, ModelError
 from .registry import Skill, SkillContext, SkillRegistry
-from .scheduler import TaskScheduler
+from .scheduler import StopReason, TaskScheduler
 from .schemas import Decision, SkillResult, State
+from .skills.navigation import (
+    format_block,
+    parse_absolute_navigation,
+    without_coordinate_references,
+)
 from .verifier import ExecutionVerifier, VerificationOutcome
 
 TerminationReason = Literal[
@@ -95,8 +102,9 @@ class TaskStep:
     verification: VerificationOutcome | None = None
 
     def summary(self) -> str:
-        ev = self.verification.evidence if self.verification else self.message
-        return f"#{self.index} {self.tool}({self.status}): {ev[:80]}"
+        status = self.verification.status if self.verification else self.status
+        evidence = self.verification.evidence if self.verification else self.message
+        return f"#{self.index} {self.tool}({status}): {evidence[:80]}"
 
 
 @dataclass
@@ -134,7 +142,8 @@ class TaskPlan:
     phase: Literal["idle", "planning", "executing"] = "idle"
     active_skill_name: str | None = None
     active_skill_cancellation: str | None = None
-    stop_reason: str | None = None
+    stop_reason: StopReason | None = None
+    navigation_target: dict[str, int] | None = None
 
 
 def parse_goal_intent(data: GameData, text: str, player: str) -> tuple[str | None, int, str | None]:
@@ -152,7 +161,7 @@ def parse_goal_intent(data: GameData, text: str, player: str) -> tuple[str | Non
     if not candidates:
         return None, 1, None
     target_item = candidates[0]
-    count = parse_chinese_number(text) or 1
+    count = parse_chinese_number(without_coordinate_references(text)) or 1
     deliver_to = player if any(v in lowered or v in text for v in DELIVER_VERBS) else None
     return target_item, count, deliver_to
 
@@ -273,6 +282,7 @@ class TaskRunner:
             deliver_to=deliver_to,
             generic_wood_goal=generic_wood,
             generic_plank_goal=generic_plank,
+            navigation_target=parse_absolute_navigation(goal) if owner else None,
         )
 
     def _adapt_generic_wood_target(self, plan: TaskPlan, state: State) -> None:
@@ -307,14 +317,6 @@ class TaskRunner:
             nearby,
         )
 
-    @staticmethod
-    def _verified_tools(plan: TaskPlan) -> set[str]:
-        return {
-            step.tool
-            for step in plan.steps
-            if step.verification is not None and step.verification.status == "succeeded"
-        }
-
     def _record_model_usage(self, plan: TaskPlan) -> None:
         usage = getattr(self.model, "last_usage", None)
         if isinstance(usage, Mapping):
@@ -322,7 +324,9 @@ class TaskRunner:
             plan.completion_tokens += int(usage.get("completion_tokens", 0) or 0)
 
     def _filter_tools_for_plan(self, plan: TaskPlan, all_tools: list[str]) -> list[str]:
-        """Exclude unrelated movement/follow tools during an active item goal."""
+        """Limit the model's tools for recognized navigation and item goals."""
+        if plan.navigation_target is not None:
+            return [tool for tool in all_tools if tool == "navigate_to"]
         if not plan.target_item:
             return all_tools
         if any(m in plan.goal.lower() for m in FOLLOW_MARKERS):
@@ -337,6 +341,19 @@ class TaskRunner:
         collect_skill = _find_skill(self.registry, allowed, ("collect", "mine", "gather"))
         craft_skill = _find_skill(self.registry, allowed, ("craft",))
         return collect_skill is not None or craft_skill is not None
+
+    def _valid_item_decision(self, decision: Decision, tools: list[str]) -> bool:
+        if (
+            decision.tool is None
+            or decision.tool not in tools
+            or not _is_item_workflow_tool(decision.tool)
+        ):
+            return False
+        try:
+            self.registry.skills[decision.tool].parameters.model_validate(decision.arguments)
+        except ValidationError:
+            return False
+        return True
 
     async def run_plan(
         self,
@@ -378,7 +395,7 @@ class TaskRunner:
 
     def _cancel_plan(self, plan: TaskPlan) -> TaskPlan:
         plan.termination = "cancelled"
-        plan.stop_reason = self.scheduler.last_stop_reason if self._is_stale(plan) else None
+        plan.stop_reason = self.scheduler.stop_reason_for(plan.generation)
         plan.final_reply = ""
         plan.reply_generation = None
         return plan
@@ -391,7 +408,10 @@ class TaskRunner:
         )
 
     async def _observe(self, plan: TaskPlan) -> State:
-        return await self.scheduler.run_for_generation(plan.generation, self.game.state())
+        state = await self.scheduler.run_for_generation(plan.generation, self.game.state())
+        if self._is_stale(plan):
+            raise asyncio.CancelledError
+        return state
 
     async def _execute_loop(
         self,
@@ -428,7 +448,9 @@ class TaskRunner:
 
             goal_hint = self._build_item_goal_hint(plan, state)
             extra_note = ""
-            if plan.target_item and plan.deliver_to and goal_hint and goal_hint.satisfied:
+            if plan.navigation_target is not None:
+                extra_note = f"单步导航目标为 {format_block(plan.navigation_target)}。"
+            elif plan.target_item and plan.deliver_to and goal_hint and goal_hint.satisfied:
                 if not plan.delivered:
                     extra_note = (
                         f"背包已有 {plan.target_item}×{plan.target_count}，"
@@ -461,43 +483,72 @@ class TaskRunner:
             if self._is_stale(plan):
                 return self._cancel_plan(plan)
 
+            if plan.navigation_target is not None and (
+                decision.tool != "navigate_to" or decision.arguments != plan.navigation_target
+            ):
+                plan.last_critique = (
+                    f"本次请求只包含导航到 {format_block(plan.navigation_target)}，"
+                    "请使用 navigate_to 和该目标的绝对坐标。"
+                )
+                if not plan.last_failure and plan.grounding_retries < 1 and tools:
+                    plan.grounding_retries += 1
+                    continue
+                plan.termination = "blocked"
+                plan.final_reply = plan.last_failure or (
+                    f"未能确认发起前往 {format_block(plan.navigation_target)} 的导航。"
+                )
+                return plan
+
+            if decision.tool == "stop" and is_hypothetical(plan.goal):
+                plan.termination = "completed"
+                plan.final_reply = "收到明确的停止指令时，我会请求停止当前动作。"
+                return plan
+
+            state = await self._observe(plan)
+            if not state.connected:
+                plan.termination = "cancelled"
+                plan.final_reply = "机器人当前未连接到世界。"
+                return plan
+
             if decision.tool is None:
                 if plan.last_failure:
                     plan.termination = "failed"
                     plan.final_reply = plan.last_failure
                     return plan
-                verified_tools = self._verified_tools(plan)
                 conflict = conflicting_claim(
                     decision.reply,
                     state,
-                    held_items=set(self.data.normalize_inventory(state.inventory)),
+                    inventory=self.data.normalize_inventory(state.inventory),
                     mentioned_items=self.data.resolve_item_alias(decision.reply),
-                    verified_tools=verified_tools,
+                    steps=plan.steps,
                 )
                 if conflict:
                     if (
-                        plan.owner
+                        conflict.critique
+                        and plan.owner
                         and plan.grounding_retries < 1
                         and plan.generation == self.scheduler.generation
                     ):
                         plan.grounding_retries += 1
                         plan.last_critique = conflict.critique
                         continue
-                    plan.termination = "completed"
+                    plan.termination = "blocked" if conflict.critique else "completed"
                     plan.final_reply = conflict.player_reply
                     return plan
-                if (
-                    plan.steps
-                    and plan.target_item
-                    and goal_hint
-                    and not goal_hint.satisfied
-                    and plan.no_tool_turns == 0
-                ):
-                    plan.no_tool_turns += 1
-                    plan.last_critique = (
-                        f"目标 {plan.target_item} 尚未完成：{goal_hint.summary}，请继续执行下一步。"
-                    )
-                    continue
+                if plan.steps and plan.target_item:
+                    goal_hint = self._build_item_goal_hint(plan, state)
+                    if goal_hint and (
+                        not goal_hint.satisfied or (plan.deliver_to and not plan.delivered)
+                    ):
+                        if plan.no_tool_turns == 0:
+                            plan.no_tool_turns += 1
+                            plan.last_critique = (
+                                f"目标 {plan.target_item} 尚未完成，请核对库存和交付要求。"
+                            )
+                            continue
+                        plan.termination = "blocked"
+                        plan.final_reply = f"还未确认完成 {plan.target_item} 的任务目标。"
+                        return plan
                 plan.termination = "completed"
                 plan.final_reply = (
                     decision.reply or plan.last_success or "任务已完成。"
@@ -506,22 +557,19 @@ class TaskRunner:
                 )
                 return plan
 
-            arrival_critique = premature_arrival(
-                decision.reply,
-                decision.tool,
-                verified_tools=self._verified_tools(plan),
-            )
+            arrival_critique = premature_arrival(decision.reply, decision.tool, state, plan.steps)
             if arrival_critique and plan.owner and plan.generation == self.scheduler.generation:
                 if plan.grounding_retries < 1:
                     plan.grounding_retries += 1
                     plan.last_critique = arrival_critique
                     continue
-                plan.termination = "completed"
-                plan.final_reply = "我还没有到达。"
+                plan.termination = "blocked"
+                plan.final_reply = "我暂时无法确认已到达目的地。"
                 return plan
 
             # Infer target_item/count from Turn-1 tool arguments if natural language omitted them.
-            if plan.owner and _is_item_workflow_tool(decision.tool):
+            item_decision = plan.owner and self._valid_item_decision(decision, tools)
+            if item_decision:
                 if plan.target_item is None:
                     for key in ("item", "block", "target", "recipe"):
                         cand = decision.arguments.get(key)
@@ -531,7 +579,7 @@ class TaskRunner:
                             if isinstance(cnt, int) and cnt > 0:
                                 plan.target_count = cnt
                             break
-                elif parse_chinese_number(plan.goal) is None:
+                elif parse_chinese_number(without_coordinate_references(plan.goal)) is None:
                     cnt = decision.arguments.get("count")
                     target_arg = (
                         decision.arguments.get("item")
@@ -550,11 +598,7 @@ class TaskRunner:
                         plan.target_count = cnt
 
             # Hand off structured item-goal execution directly to deterministic ItemGoalExecutor.
-            if (
-                not plan.steps
-                and _is_item_workflow_tool(decision.tool)
-                and self._can_run_deterministic(plan, set(tools))
-            ):
+            if not plan.steps and item_decision and self._can_run_deterministic(plan, set(tools)):
                 done = await self._run_deterministic_item_goal(plan, context, set(tools))
                 if done is not None:
                     return done
@@ -569,8 +613,6 @@ class TaskRunner:
                     plan.last_failure or "动作请求重复且状态未推进，请换个指令或补充资源。"
                 )
                 return plan
-            plan.seen_fingerprints.add(step_key)
-
             pre_state = state
             plan.skill_calls += 1
             generation_before = self.scheduler.generation
@@ -608,6 +650,7 @@ class TaskRunner:
                 verification=verification,
             )
             plan.steps.append(step)
+            plan.seen_fingerprints.add(step_key)
             plan.last_result_json = result.model_dump_json()
 
             if verification.status == "cancelled" or result.status == "cancelled":
@@ -627,8 +670,12 @@ class TaskRunner:
             if verification.status in {"succeeded", "partial", "unverifiable"}:
                 plan.last_failure = ""
                 plan.consecutive_failures = 0
-                plan.last_success = result.message or verification.evidence or "上一步已完成。"
+                plan.last_success = verification.evidence
                 plan.last_critique = verification.critique
+                if plan.navigation_target is not None and verification.status == "succeeded":
+                    plan.termination = "completed"
+                    plan.final_reply = verification.evidence
+                    return plan
 
                 post_inv = self.data.normalize_inventory(post_state.inventory)
                 has_deliver_tool = any(
@@ -643,13 +690,15 @@ class TaskRunner:
                     and has_deliver_tool
                 )
                 if not ((decision.continue_task or pending_delivery) and plan.owner):
-                    plan.termination = "completed"
-                    plan.final_reply = result.message or verification.evidence or "操作已完成。"
+                    plan.termination = (
+                        "completed" if verification.status == "succeeded" else "blocked"
+                    )
+                    plan.final_reply = verification.evidence
                     return plan
             else:
                 plan.consecutive_failures += 1
                 plan.replan_count += 1
-                plan.last_failure = result.message or verification.evidence or "技能执行失败。"
+                plan.last_failure = verification.evidence
                 plan.last_critique = verification.critique
                 if not plan.owner:
                     plan.termination = "failed"
@@ -747,7 +796,8 @@ class TaskRunner:
 
                 plan.termination = "completed"
                 plan.final_reply = (
-                    plan.last_success or f"已完成 {plan.target_item}×{plan.target_count}。"
+                    f"当前背包有 {plan.target_item}×{inv.get(plan.target_item or '', 0)}"
+                    f"（目标 {plan.target_count}）。"
                 )
                 return plan
 
@@ -810,11 +860,10 @@ class TaskRunner:
                 plan.termination = "stalled"
                 plan.final_reply = plan.last_failure or "执行状态未推进，任务已中止。"
                 return plan
-            plan.seen_fingerprints.add(step_key)
-
             outcome = await self._execute_deterministic_step(plan, skill, args, context, state)
             if outcome is None:
                 return plan  # cancelled
+            plan.seen_fingerprints.add(step_key)
 
             if outcome.status in {"succeeded", "partial", "unverifiable"}:
                 if (
@@ -864,6 +913,12 @@ class TaskRunner:
         """
         stamped = result.data.get("stop_generation")
         current = self.scheduler.generation
+        if stamped is None:
+            return (
+                result.status == "timed_out"
+                and "cancel_confirmed" in result.data
+                and current == generation_before
+            )
         if stamped != current or current != generation_before + 1:
             return False
         return tool == "stop" or result.status == "timed_out"
@@ -905,7 +960,7 @@ class TaskRunner:
         if not self._owns_single_stop(generation_before, result, tool=tool):
             return False
         self._stage_controlled_stop(plan, result)
-        plan.reply_generation = result.data.get("stop_generation")
+        plan.reply_generation = result.data.get("stop_generation", generation_before)
         plan.stop_reason = "skill_timeout" if result.status == "timed_out" else "player_stop"
         verification = self.verifier.verify(tool, arguments, pre_state, pre_state, result)
         plan.steps.append(
@@ -968,14 +1023,18 @@ class TaskRunner:
             plan.termination = "cancelled"
             plan.final_reply = result.message or "动作已取消。"
             return None
+        if verification.status == "running":
+            plan.termination = "continuous_started"
+            plan.final_reply = verification.evidence
+            return None
 
         if verification.status in {"succeeded", "partial", "unverifiable"}:
             plan.last_failure = ""
             plan.consecutive_failures = 0
-            plan.last_success = result.message or verification.evidence
+            plan.last_success = verification.evidence
             plan.last_critique = verification.critique
         else:
             plan.consecutive_failures += 1
-            plan.last_failure = result.message or verification.evidence or "技能执行失败。"
+            plan.last_failure = verification.evidence
             plan.last_critique = verification.critique
         return verification

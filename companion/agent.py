@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 
 from .client import GameClient, GameError
 from .context import ContextBuilder
+from .grounding import is_hypothetical
 from .mcdata import GameData, load_game_data
 from .memory import Memory
 from .models import ModelClient, ModelError
@@ -146,92 +147,93 @@ class Agent:
     async def handle(self, player: str, text: str, generation: int) -> None:
         owner = player == self.owner
         fast_stop = owner and bool(STOP.match(text.strip()))
+        can_command = owner and not is_hypothetical(text)
         if owner and not fast_stop and generation != self.scheduler.generation:
             return
-        if owner:
+        if can_command:
             self._owner_request += 1
         request = self._owner_request
         try:
+            if fast_stop:
+                await self._handle_stop(player, text)
+                return
             state = await self.game.state()
             if not state.connected or state.username == player:
                 return
             if self.on_chat:
                 self.on_chat(player, text)
-            if fast_stop:
-                prior_plan = self.active_plan
-                prior_phase = prior_plan.phase if prior_plan is not None else None
-                prior_skill_name = prior_plan.active_skill_name if prior_plan is not None else None
-                prior_cancel_mode = (
-                    prior_plan.active_skill_cancellation if prior_plan is not None else None
+            if generation != self.scheduler.generation or (
+                can_command and request != self._owner_request
+            ):
+                return
+            memory_reply = self._try_memory_command(player, text, owner, state)
+            if memory_reply is not None:
+                await self._send_reply(
+                    player, text, memory_reply, state.username, expected_generation=generation
                 )
-                self.active_plan = None
-                if self.survival:
-                    self.survival.clear_suspended()
-                stop_result = await self.scheduler.stop(reason="player_stop")
-                if stop_result.status in {"failed", "cancelled"}:
-                    reply = stop_result.message
-                elif prior_plan is not None and prior_phase == "planning":
-                    reply = "已取消当前任务规划。"
-                elif (
-                    prior_plan is not None
-                    and prior_phase == "executing"
-                    and prior_cancel_mode == "scheduler"
-                    and prior_skill_name != "stop"
-                ):
-                    reply = "已取消当前任务。"
-                else:
-                    reply = stop_result.message
+                return
+            if can_command and (self.active_plan is not None or self.survival.eating):
+                self.survival.clear_suspended()
+                preempted = await self.scheduler.preempt()
+                generation = preempted.data["stop_generation"]
+                if generation != self.scheduler.generation or request != self._owner_request:
+                    return
+            completed = await self._react_plan(player, text, can_command, generation)
+            if completed.final_reply:
                 await self._send_reply(
                     player,
                     text,
-                    reply,
+                    completed.final_reply,
                     state.username,
-                    expected_generation=stop_result.data["stop_generation"],
+                    expected_generation=completed.reply_generation,
                 )
-            else:
-                if generation != self.scheduler.generation or (
-                    owner and request != self._owner_request
-                ):
-                    return
-                memory_reply = self._try_memory_command(player, text, owner, state)
-                if memory_reply is not None:
-                    await self._send_reply(
-                        player, text, memory_reply, state.username, expected_generation=generation
-                    )
-                else:
-                    if owner and (self.active_plan is not None or self.survival.eating):
-                        self.survival.clear_suspended()
-                        preempted = await self.scheduler.preempt()
-                        generation = preempted.data["stop_generation"]
-                        if (
-                            generation != self.scheduler.generation
-                            or request != self._owner_request
-                        ):
-                            return
-                    completed = await self._react_plan(player, text, owner, generation)
-                    if completed.final_reply:
-                        await self._send_reply(
-                            player,
-                            text,
-                            completed.final_reply,
-                            state.username,
-                            expected_generation=completed.reply_generation,
-                        )
         except (ModelError, GameError) as exc:
             await self.report(str(exc), generation=generation)
+
+    async def _handle_stop(self, player: str, text: str) -> None:
+        prior_plan = self.active_plan
+        phase = prior_plan.phase if prior_plan is not None else None
+        scheduler_skill = (
+            prior_plan is not None
+            and prior_plan.active_skill_cancellation == "scheduler"
+            and prior_plan.active_skill_name != "stop"
+        )
+        self.active_plan = None
+        self.survival.clear_suspended()
+        if self.on_chat:
+            self.on_chat(player, text)
+        # Invalidate before any state lookup can allow an earlier queued chat to run.
+        result = await self.scheduler.stop(reason="player_stop")
+        reply = result.message
+        if result.status == "succeeded":
+            if phase == "planning":
+                reply = "已取消当前任务规划。"
+            elif phase == "executing" and scheduler_skill:
+                reply = "已取消当前任务。"
+        try:
+            bot_username = (await self.game.state()).username
+        except GameError:
+            bot_username = None
+        await self._send_reply(
+            player,
+            text,
+            reply,
+            bot_username,
+            expected_generation=result.data["stop_generation"],
+        )
 
     async def _send_reply(
         self,
         player: str,
         text: str,
         reply: str,
-        bot_username: str,
+        bot_username: str | None,
         *,
         expected_generation: int | None = None,
     ) -> bool:
         if not await self._send_chat(reply, expected_generation):
             return False
-        if self.on_chat:
+        if self.on_chat and bot_username is not None:
             self.on_chat(bot_username, reply)
         try:
             self.memory.remember(player, text, reply)

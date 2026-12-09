@@ -8,10 +8,15 @@ state or a completed tool result supports it.
 from __future__ import annotations
 
 import re
-from collections.abc import Collection
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from .schemas import ACTIVE, State
+from .skills.navigation import format_block, has_other_block_reference, position_in_block
+
+if TYPE_CHECKING:
+    from .planner import TaskStep
 
 _QUESTION = re.compile(r"[?？]\s*$")
 _HYPOTHETICAL = re.compile(r"如果|假如|要是|倘若|\bif\b", re.IGNORECASE)
@@ -48,45 +53,44 @@ def _asks_without_claiming(text: str) -> bool:
     """A trailing question does not excuse a completion claim in the same reply."""
     if not _QUESTION.search(text):
         return False
-    claimed = (
-        _STOP_DONE.search(text)
-        or _WAITING_DONE.search(text)
-        or _ARRIVED.search(text)
-        or _ACQUIRED.search(text)
-        or _DEFEATED.search(text)
-    )
-    if not claimed:
+    clauses = [clause.strip() for clause in re.split(r"[。！!？?]", text) if clause.strip()]
+    claim_patterns = (_STOP_DONE, _WAITING_DONE, _ARRIVED, _ACQUIRED, _DEFEATED)
+    if any(pattern.search(clause) for clause in clauses[:-1] for pattern in claim_patterns):
+        return False
+    if not clauses or not any(pattern.search(clauses[-1]) for pattern in claim_patterns):
         return True
     return re.search(r"(?:吗|么|没有)\s*[?？]", text) is not None
 
 
-def _has_verified_tool(verified_tools: Collection[str], keywords: tuple[str, ...]) -> bool:
-    return any(any(k in tool.lower() for k in keywords) for tool in verified_tools)
+def is_hypothetical(text: str) -> bool:
+    return _HYPOTHETICAL.match(text.lstrip()) is not None
+
+
+def _last_navigation(steps: Sequence[TaskStep]) -> TaskStep | None:
+    step = next((step for step in reversed(steps) if step.tool == "navigate_to"), None)
+    if step and step.verification and step.verification.status == "succeeded":
+        return step
+    return None
 
 
 def conflicting_claim(
     reply: str,
     state: State,
     *,
-    held_items: set[str],
-    mentioned_items: list[str],
-    verified_tools: Collection[str] = (),
+    inventory: Mapping[str, int],
+    mentioned_items: Sequence[str],
+    steps: Sequence[TaskStep] = (),
 ) -> ClaimConflict | None:
-    """Return a model critique and a truthful player reply, or None."""
+    """Resolve recognized completion claims using observations from this plan."""
     text = reply.strip()
-    if (
-        not text
-        or _asks_without_claiming(text)
-        or _HYPOTHETICAL.search(text)
-        or _NEGATED.search(text)
-    ):
-        return None
-    if _PAST_OR_PREFERENCE.search(text) and not _STOP_DONE.search(text):
+    if not text or _asks_without_claiming(text) or is_hypothetical(text):
         return None
 
     active = state.action is not None and state.action.status in ACTIVE
     action_name = state.action.name if state.action else ""
-    if active and (_STOP_DONE.search(text) or _WAITING_DONE.search(text)):
+    stop_claim = _STOP_DONE.search(text) and not _NEGATED.search(text)
+    waiting_claim = _WAITING_DONE.search(text) and not _PAST_OR_PREFERENCE.search(text)
+    if active and (stop_claim or waiting_claim):
         return ClaimConflict(
             critique=(
                 "当前动作仍在运行。若要停止必须调用 stop，"
@@ -94,55 +98,75 @@ def conflicting_claim(
             ),
             player_reply=_still_acting(action_name),
         )
-    if _ARRIVED.search(text) and not _has_verified_tool(
-        verified_tools, ("navigate", "goto", "move", "walk")
-    ):
-        arrived = "我还在跟着你，没有到达。" if action_name == "follow" else "我还没有到达。"
+    if stop_claim:
+        return ClaimConflict("", "当前没有正在执行的动作。")
+
+    if _ARRIVED.search(text):
+        step = _last_navigation(steps)
+        if step:
+            coordinates = format_block(step.arguments)
+            if position_in_block(state.position, step.arguments):
+                return ClaimConflict("", f"已到达 {coordinates}。")
+            return ClaimConflict("", f"本次曾到达 {coordinates}，目前未确认仍在该方块。")
         return ClaimConflict(
             critique="没有到达结果。不要声称已经到达；需要移动时调用导航技能。",
-            player_reply=arrived,
+            player_reply="我暂时无法确认已到达目的地。",
         )
-    missing = [name for name in mentioned_items if name not in held_items]
-    if _ACQUIRED.search(text) and missing:
-        label = missing[0]
+
+    if _ACQUIRED.search(text):
+        for step in reversed(steps):
+            if step.verification is None:
+                continue
+            acquired = step.verification.acquired
+            observed = [
+                f"{item}×{count}"
+                for item, count in acquired.items()
+                if not mentioned_items or item in mentioned_items
+            ]
+            if observed:
+                return ClaimConflict("", f"本次已确认背包增加 {'、'.join(observed)}。")
+        held = [f"{item}×{inventory[item]}" for item in mentioned_items if inventory.get(item, 0)]
+        holding = f"当前背包已有 {'、'.join(held)}，" if held else ""
         return ClaimConflict(
-            critique=f"背包中没有 {label}，也没有成功的采集或合成结果。不要声称已经获得。",
-            player_reply="我还没有拿到该物品。",
+            critique="没有本次获取物品的执行证据。请区分现有库存和本次获得的物品。",
+            player_reply=f"{holding}本次获取尚未确认。",
         )
-    if _DEFEATED.search(text) and not _has_verified_tool(
-        verified_tools, ("attack", "fight", "kill", "defeat", "combat")
-    ):
+
+    if _DEFEATED.search(text):
+        for step in reversed(steps):
+            target = step.arguments.get("target")
+            if (
+                step.tool == "attack_entity"
+                and isinstance(target, str)
+                and target
+                and step.verification
+                and step.verification.status == "succeeded"
+                and _DEFEATED.search(step.message)
+            ):
+                return ClaimConflict("", f"战斗技能结果（目标 {target}）{step.message}")
         return ClaimConflict(
-            critique="没有击败目标的执行结果。不要声称已经击败。",
-            player_reply="我还没有击败目标。",
+            critique="没有对应目标的击败结果。不要声称战斗已经完成。",
+            player_reply="我暂时无法确认击败目标。",
         )
     return None
 
 
-def premature_arrival(
-    reply: str,
-    tool: str | None,
-    *,
-    verified_tools: Collection[str] = (),
-) -> str | None:
-    """Critique a completed-arrival claim that the selected tool cannot confirm.
-
-    The tool is not executed while this critique is outstanding. A navigation
-    call may claim arrival because the skill result replaces that reply.
-    """
-    if tool == "navigate_to" or _has_verified_tool(
-        verified_tools, ("navigate", "goto", "move", "walk")
+def premature_arrival(reply: str, tool: str, state: State, steps: Sequence[TaskStep]) -> str | None:
+    """Require arrival evidence before acting on a reply that assumes arrival."""
+    text = reply.strip()
+    if tool == "navigate_to" or not _ARRIVED.search(text):
+        return None
+    if _asks_without_claiming(text) or is_hypothetical(text):
+        return None
+    step = _last_navigation(steps)
+    if (
+        step
+        and position_in_block(state.position, step.arguments)
+        and not has_other_block_reference(text, step.arguments)
     ):
         return None
-    text = reply.strip()
-    if not text or _asks_without_claiming(text) or _HYPOTHETICAL.search(text):
-        return None
-    if _PAST_OR_PREFERENCE.search(text):
-        return None
-    if not _ARRIVED.search(text):
-        return None
     return (
-        "还没有到达结果。走到具体坐标请调用 navigate_to；"
+        "还没有到达该目标的结果。走到具体坐标请调用 navigate_to；"
         "不要改成其他技能，也不要在 reply 里声称已经到达。"
     )
 

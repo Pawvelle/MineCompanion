@@ -8,6 +8,7 @@ from dataclasses import replace
 import pytest
 
 from companion.agent import Agent
+from companion.client import GameError
 from companion.memory import Memory
 from companion.mock import MockBridge, MockModel
 from companion.models import ModelError
@@ -702,5 +703,175 @@ async def test_survival_eat_timeout_releases_its_action_and_resumes_follow():
         assert world.snapshot.action is not None
         assert world.snapshot.action.name == "follow"
         assert world.snapshot.action.id != original
+    finally:
+        await scheduler.close()
+
+
+async def test_plan_history_keeps_the_reason_that_invalidated_its_generation():
+    game = MockBridge()
+    scheduler = TaskScheduler(game)
+    model = ControlledModel([decision(reply="已经完成。")], block_index=0)
+    agent = Agent(game, model, basic_registry(), scheduler, Memory(None), "Steve")
+    pending = asyncio.create_task(agent.handle("Steve", "你好", 0))
+    try:
+        await model.entered.wait()
+        await scheduler.stop()
+        await scheduler.preempt()
+        await pending
+        assert scheduler.last_stop_reason == "preempted"
+        assert agent.last_plan.stop_reason == "player_stop"
+        assert not game.replies
+    finally:
+        await scheduler.close()
+
+
+async def test_failed_bridge_chat_adds_no_memory_and_does_not_retry():
+    class RejectChat(MockBridge):
+        attempts = []
+
+        async def chat(self, text):
+            self.attempts.append(text)
+            if text == "发送失败":
+                raise GameError("Bridge 暂不可用")
+            await super().chat(text)
+
+    game = RejectChat()
+    scheduler = TaskScheduler(game)
+    model = MockModel([decision(reply="发送失败"), decision(reply="后来成功")])
+    agent = Agent(game, model, basic_registry(), scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "你好", 0)
+        assert agent.memory.context("Steve") == []
+        await agent.handle("Steve", "在吗", 0)
+        assert game.attempts == ["发送失败", "后来成功"]
+        assert game.replies == ["后来成功"]
+        assert agent.memory.context("Steve")[-1]["reply"] == "后来成功"
+    finally:
+        await scheduler.close()
+
+
+async def test_stop_event_invalidates_queued_chat_before_first_state_lookup():
+    class DelayedState(MockBridge):
+        def __init__(self):
+            super().__init__()
+            self.reading = asyncio.Event()
+            self.release = asyncio.Event()
+            self.replied = asyncio.Event()
+
+        async def state(self):
+            if not self.reading.is_set():
+                self.reading.set()
+                await self.release.wait()
+            return await super().state()
+
+        async def chat(self, text):
+            await super().chat(text)
+            self.replied.set()
+
+    game = DelayedState()
+    game.emit("chat", player="Steve", text="跟着我")
+    game.emit("chat", player="Steve", text="!stop")
+    model = MockModel([decision("follow", player="Steve")])
+    scheduler = TaskScheduler(game)
+    agent = Agent(game, model, basic_registry(), scheduler, Memory(None), "Steve")
+    running = asyncio.create_task(agent.run())
+    try:
+        await asyncio.wait_for(game.reading.wait(), 0.3)
+        assert scheduler.generation == 1
+        game.release.set()
+        await asyncio.wait_for(game.replied.wait(), 0.3)
+        assert not game.actions and not model.prompts
+        assert game.replies == ["当前没有正在执行的动作。"]
+    finally:
+        game.release.set()
+        running.cancel()
+        await asyncio.gather(running, return_exceptions=True)
+
+
+@pytest.mark.parametrize("mode", ["timeout", "exception"])
+async def test_failed_skill_without_a_submission_does_not_cancel_prior_follow(mode):
+    release = asyncio.Event()
+    tried_stop = asyncio.Event()
+    late_results = []
+
+    async def fail(context, _):
+        if mode == "exception":
+            raise RuntimeError("技能异常")
+        try:
+            await asyncio.Future()
+        except asyncio.CancelledError:
+            await release.wait()
+            late_results.append(
+                await context.scheduler.stop(expected_generation=context.generation)
+            )
+            tried_stop.set()
+            raise
+
+    game = MockBridge()
+    scheduler = TaskScheduler(game)
+    registry = basic_registry()
+    registry.register(Skill("probe", "测试失败", NoParameters, fail, 0.04, True, "scheduler"))
+    model = MockModel([decision("follow", player="Steve"), decision("probe")])
+    agent = Agent(game, model, registry, scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "跟着我", 0)
+        action_id = game.snapshot.action.id
+        await agent.handle("Steve", "执行探测", 0)
+        assert game.snapshot.action is not None and game.snapshot.action.id == action_id
+        assert scheduler.generation == 0
+        assert scheduler.active_generation == 0
+        assert agent.last_plan.termination == "failed"
+        expected = "超时" if mode == "timeout" else "技能异常"
+        assert expected in game.replies[-1]
+        if mode == "timeout":
+            release.set()
+            await asyncio.wait_for(tried_stop.wait(), 0.3)
+            assert late_results[0].status == "cancelled"
+            assert scheduler.generation == 0
+            assert game.snapshot.action is not None and game.snapshot.action.id == action_id
+    finally:
+        release.set()
+        await scheduler.close()
+
+
+async def test_survival_timeout_can_resume_interrupted_unverified_navigation():
+    class HoldFirstNavigation(MockBridge):
+        first_started = asyncio.Event()
+
+        async def submit(self, action_id, name, arguments, timeout):
+            if not self.actions:
+                action = Action(id=action_id, name=name, status="running")
+                self.actions[action_id] = action
+                self.snapshot.action = action
+                self.first_started.set()
+                return action
+            return await super().submit(action_id, name, arguments, timeout)
+
+    async def eat_timeout(context, _):
+        await asyncio.Future()
+
+    game = HoldFirstNavigation()
+    game.snapshot.food = 10
+    game.snapshot.inventory = [{"name": "bread", "count": 1}]
+    scheduler = TaskScheduler(game)
+    registry = create_registry()
+    registry.register(
+        Skill("eat_food", "测试进食", NoParameters, eat_timeout, 0.04, True, "scheduler")
+    )
+    target = {"x": 7, "y": 64, "z": -4}
+    model = MockModel([decision("navigate_to", **target), decision("navigate_to", **target)])
+    agent = Agent(game, model, registry, scheduler, Memory(None), "Steve")
+    pending = asyncio.create_task(agent.handle("Steve", "走到 X 7 Y 64 Z -4", 0))
+    try:
+        await asyncio.wait_for(game.first_started.wait(), 0.3)
+        assert await agent.survival.tick(agent)
+        await pending
+        assert [action.status for action in game.actions.values()] == ["cancelled", "succeeded"]
+        assert game.snapshot.position == target
+        assert [(p.plan_id, p.termination) for p in agent.plan_history] == [
+            (1, "cancelled"),
+            (2, "completed"),
+        ]
+        assert game.replies[-1] == "已到达 X 7 Y 64 Z -4。"
     finally:
         await scheduler.close()

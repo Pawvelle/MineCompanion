@@ -171,13 +171,15 @@ class SurvivalMonitor:
         pre_state = await agent.game.state()
         result = await agent.registry.run("eat_food", eat_args, ctx)
         resume_gen = eat_gen
-        if result.status == "timed_out" and result.data.get("cancel_confirmed"):
-            resume_gen = result.data["stop_generation"]
+        if result.status == "timed_out":
+            resume_gen = result.data.get("stop_generation", eat_gen)
         if resume_gen != scheduler.generation or result.status == "cancelled":
             return True
         post_state = await agent.game.state()
         verification = agent.verifier.verify("eat_food", eat_args, pre_state, post_state, result)
 
+        if verification.status == "running":
+            return True
         if verification.status != "succeeded":
             await self._safe_chat(
                 agent, f"尝试进食 {food_name} 未生效：{verification.evidence}", resume_gen

@@ -59,6 +59,32 @@ def test_verifier_detects_collect_success_partial_and_false_positive():
     assert out_fake.status == "failed"
     assert out_fake.failure_kind == "prerequisite_missing"
 
+    # An unbound count in the result cannot turn existing inventory into a new gain.
+    out_reported = verifier.verify(
+        "collect_block",
+        {"block": "stone", "count": 3},
+        post_ok,
+        post_ok,
+        SkillResult(status="succeeded", data={"collected": 3}),
+    )
+    assert out_reported.status == "failed"
+
+
+def test_verifier_compares_navigation_evidence_with_the_requested_block():
+    verifier = ExecutionVerifier(load_game_data("26.1"))
+    state = _state()
+    observed = {"x": 7.5, "y": 64.0, "z": -3.5}
+    result = SkillResult(status="succeeded", data={"position": observed})
+    at_target = state.model_copy(update={"position": observed})
+    assert (
+        verifier.verify("navigate_to", {"x": 7, "y": 64, "z": -4}, state, at_target, result).status
+        == "succeeded"
+    )
+    assert (
+        verifier.verify("navigate_to", {"x": 7, "y": 64, "z": -3}, state, at_target, result).status
+        == "failed"
+    )
+
 
 def test_verifier_craft_deliver_and_eat_evidence():
     data = load_game_data("26.1")

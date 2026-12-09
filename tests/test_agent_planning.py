@@ -241,6 +241,20 @@ def _d(tool: str | None = None, reply: str = "", cont: bool = False, **args) -> 
     return Decision(tool=tool, reply=reply, arguments=args, continue_task=cont)
 
 
+async def test_invalid_item_decision_cannot_start_deterministic_workflow():
+    world = SimulatedWorld(inventory={}, resources=["oak_log"])
+    registry = build_simulated_registry(world)
+    model = MockModel([_d("collect_block")])
+    agent = Agent(world, model, registry, TaskScheduler(world), Memory(None), "Steve")
+
+    await agent.handle("Steve", "采集2个橡木原木", 0)
+
+    assert not world.inv
+    assert agent.last_plan.deterministic_steps == 0
+    assert agent.last_plan.termination == "failed"
+    assert "参数无效" in world.replies[-1]
+
+
 async def test_stone_pickaxe_full_loop_from_empty_inventory():
     world = SimulatedWorld(inventory={}, resources=["oak_log", "stone"])
     registry = build_simulated_registry(world)

@@ -1,12 +1,14 @@
 import asyncio
 import json
 
+import pytest
+
 from companion.agent import Agent
 from companion.memory import Memory
 from companion.mock import MockBridge, MockModel
-from companion.registry import SkillContext
+from companion.registry import Skill, SkillContext
 from companion.scheduler import TaskScheduler
-from companion.schemas import Decision, NearbyEntity, Resource
+from companion.schemas import Decision, NearbyEntity, Resource, SkillResult, StrictModel
 from companion.skills.catalog import create_registry
 
 TARGET = {"x": 7, "y": 64, "z": -4}
@@ -70,3 +72,101 @@ async def test_successful_step_can_continue_using_actual_result_and_inventory():
     assert initial["state"]["entities"][0]["threat"] is True
     assert '"status":"succeeded"' in model.prompts[1][-1]["content"]
     assert "X 7.0" in game.replies[-1]
+
+
+async def test_verified_absolute_goal_ignores_unnecessary_continue_task():
+    game = MockBridge()
+    model = MockModel(
+        [
+            Decision(reply="", tool="navigate_to", arguments=TARGET, continue_task=True),
+            Decision(reply="", tool="follow", arguments={"player": "Steve"}),
+        ]
+    )
+    scheduler = TaskScheduler(game)
+    agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "请走到绝对方块坐标 X 7、Y 64、Z -4。", 0)
+        assert len(model.prompts) == 1
+        assert [action.name for action in game.actions.values()] == ["navigate_to"]
+        assert game.snapshot.position == TARGET
+        assert game.snapshot.action is None
+        assert game.replies == ["已到达 X 7 Y 64 Z -4。"]
+    finally:
+        await scheduler.close()
+
+
+async def test_absolute_goal_rejects_wrong_tool_and_target_without_submitting_either():
+    game = MockBridge()
+    model = MockModel(
+        [
+            Decision(reply="", tool="follow", arguments={"player": "Steve"}),
+            Decision(reply="", tool="navigate_to", arguments={**TARGET, "x": 28}),
+        ]
+    )
+    scheduler = TaskScheduler(game)
+    agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "请前往坐标 X=7, Y=64, Z=-4。", 0)
+        assert len(model.prompts) == 2
+        assert game.actions == {}
+        assert agent.last_plan.termination == "blocked"
+        assert "X 7 Y 64 Z -4" in game.replies[-1]
+    finally:
+        await scheduler.close()
+
+
+async def test_explicit_coordinates_with_a_followup_still_run_both_steps():
+    game = MockBridge()
+    model = MockModel(
+        [
+            Decision(reply="", tool="navigate_to", arguments=TARGET, continue_task=True),
+            Decision(reply="", tool="navigate_to", arguments={**TARGET, "x": 12}),
+        ]
+    )
+    scheduler = TaskScheduler(game)
+    agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "走到 X 7 Y 64 Z -4，然后再去 X 12 Y 64 Z -4。", 0)
+        assert [action.data["position"]["x"] for action in game.actions.values()] == [7, 12]
+        assert len(model.prompts) == 2
+        assert game.snapshot.action is None
+        assert game.snapshot.position == {**TARGET, "x": 12}
+    finally:
+        await scheduler.close()
+
+
+@pytest.mark.parametrize("coordinates", ["X 7 Y 64 Z -4", "7 64 -4", "(7, 64, -4)"])
+async def test_compound_navigation_then_gather_executes_verified_collection(coordinates):
+    class CollectParameters(StrictModel):
+        block: str
+        count: int
+
+    async def collect(context, parameters):
+        if (await context.game.state()).position != TARGET:
+            return SkillResult(status="failed", message="尚未到采集位置。")
+        game.snapshot.inventory = [{"name": parameters.block, "count": parameters.count}]
+        return SkillResult(status="succeeded", data={"collected": parameters.count})
+
+    game = MockBridge()
+    registry = create_registry()
+    registry.register(
+        Skill("collect_block", "测试采集", CollectParameters, collect, 5, True, "scheduler")
+    )
+    model = MockModel(
+        [
+            Decision(reply="", tool="navigate_to", arguments=TARGET, continue_task=True),
+            Decision(reply="", tool="collect_block", arguments={"block": "oak_log", "count": 2}),
+        ]
+    )
+    scheduler = TaskScheduler(game)
+    agent = Agent(game, model, registry, scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", f"走到 {coordinates}，然后采集2个橡木原木。", 0)
+        assert agent.last_plan.target_count == 2
+        assert [step.tool for step in agent.last_plan.steps] == ["navigate_to", "collect_block"]
+        assert game.snapshot.position == TARGET
+        assert game.snapshot.action is None
+        assert game.snapshot.inventory == [{"name": "oak_log", "count": 2}]
+        assert "净增 2" in game.replies[-1]
+    finally:
+        await scheduler.close()

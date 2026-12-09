@@ -2,7 +2,10 @@
 
 import asyncio
 import logging
+from collections import deque
 from collections.abc import Coroutine
+from contextvars import ContextVar, copy_context
+from dataclasses import dataclass
 from typing import Any, Literal, TypeVar
 from uuid import uuid4
 
@@ -14,6 +17,16 @@ T = TypeVar("T")
 LOGGER = logging.getLogger(__name__)
 
 
+@dataclass(eq=False)
+class ActionOwner:
+    """Authority of one skill invocation to reserve new actions."""
+
+    valid: bool = True
+
+
+_ACTION_OWNER: ContextVar[ActionOwner | None] = ContextVar("action_owner", default=None)
+
+
 class TaskScheduler:
     def __init__(self, game: GameClient, *, cancel_timeout: float = 5.0):
         self.game = game
@@ -22,8 +35,10 @@ class TaskScheduler:
         self.stop_epoch = 0
         self.active: tuple[str, str, dict] | None = None
         self.active_generation: int | None = None
+        self._active_owner: ActionOwner | None = None
         self.last_continuous: tuple[str, dict, float] | None = None
         self.last_stop_reason: StopReason | None = None
+        self._stop_reasons: deque[tuple[int, StopReason]] = deque(maxlen=64)
         self.monitor: asyncio.Task | None = None
         self._tasks: dict[int, dict[asyncio.Task, asyncio.Future]] = {}
         self._cancel_jobs: dict[str, asyncio.Task[SkillResult]] = {}
@@ -59,8 +74,13 @@ class TaskScheduler:
             if not bucket:
                 self._tasks.pop(generation, None)
 
-    async def run_for_generation(self, generation: int, work: Coroutine[Any, Any, T]) -> T:
-        task = asyncio.create_task(work)
+    async def run_for_generation(
+        self, generation: int, work: Coroutine[Any, Any, T], *, owner: ActionOwner | None = None
+    ) -> T:
+        task_context = copy_context()
+        if owner is not None:
+            task_context.run(_ACTION_OWNER.set, owner)
+        task = asyncio.create_task(work, context=task_context)
         waiter = self.register_task(generation, task)
         try:
             return await waiter
@@ -82,8 +102,15 @@ class TaskScheduler:
         if self.active is not None and self.active[0] == action_id:
             self.active = None
             self.active_generation = None
+            self._active_owner = None
             self._uncertain_action_id = None
             self.last_continuous = None
+
+    def is_current(self, expected_generation: int | None) -> bool:
+        owner = _ACTION_OWNER.get()
+        return (owner is None or owner.valid) and (
+            expected_generation is None or expected_generation == self.generation
+        )
 
     async def start(
         self,
@@ -94,13 +121,14 @@ class TaskScheduler:
         *,
         continuous: bool = False,
     ) -> SkillResult:
-        if self._closed or generation != self.generation:
+        owner = _ACTION_OWNER.get()
+        if self._closed or not self.is_current(generation):
             return self._stale()
         if self.active and (
             self.active_generation != generation or self._uncertain_action_id == self.active[0]
         ):
             cleanup = await self._cancel_action(self.active[0])
-            if self._closed or generation != self.generation:
+            if self._closed or not self.is_current(generation):
                 return self._stale()
             if not cleanup.data["cancel_confirmed"]:
                 return cleanup
@@ -118,6 +146,7 @@ class TaskScheduler:
         action_id = uuid4().hex
         self.active = (action_id, name, dict(arguments))
         self.active_generation = generation
+        self._active_owner = owner
         self.last_continuous = None
         try:
             action = await self.game.submit(action_id, name, arguments, timeout)
@@ -228,19 +257,28 @@ class TaskScheduler:
             self._cancel_jobs.pop(action_id, None)
         return SkillResult(status="failed", message=message, data={"cancel_confirmed": False})
 
-    async def cancel_active_for(self, expected_generation: int) -> SkillResult:
-        """Cancel only the action owned by the current expected generation."""
-        if expected_generation != self.generation:
+    def _owns_active(self, generation: int, owner: ActionOwner | None) -> bool:
+        return self.active_generation == generation and (
+            owner is None or self._active_owner is owner
+        )
+
+    async def cancel_active_for(
+        self, expected_generation: int, *, owner: ActionOwner | None = None
+    ) -> SkillResult:
+        """Cancel only an action owned by this generation and, if supplied, this invocation."""
+        if not self.is_current(expected_generation):
             return self._stale()
+        owner = owner or _ACTION_OWNER.get()
         action_id = (
             self.active[0]
-            if self.active and self.active_generation == expected_generation
+            if self.active and self._owns_active(expected_generation, owner)
             else None
         )
         return await self._cancel_action(action_id)
 
     def _advance(self, reason: StopReason) -> tuple[int, str | None]:
         action_id = self.active[0] if self.active else None
+        self._stop_reasons.append((self.generation, reason))
         self.generation += 1
         self.last_stop_reason = reason
         if reason in {"player_stop", "disconnect", "shutdown"}:
@@ -251,10 +289,16 @@ class TaskScheduler:
             self.monitor.cancel()
         return self.generation, action_id
 
+    def stop_reason_for(self, generation: int) -> StopReason | None:
+        return next(
+            (reason for stopped, reason in reversed(self._stop_reasons) if stopped == generation),
+            None,
+        )
+
     async def stop(
         self, *, reason: StopReason = "player_stop", expected_generation: int | None = None
     ) -> SkillResult:
-        if expected_generation is not None and expected_generation != self.generation:
+        if not self.is_current(expected_generation):
             return self._stale()
         generation, action_id = self._advance(reason)
         already_cancelling = action_id in self._cancel_jobs
@@ -269,11 +313,19 @@ class TaskScheduler:
         return await self.stop(reason=reason)
 
     async def cancel_for_timeout(
-        self, expected_generation: int, *, cancel_timeout: float | None = None
+        self,
+        expected_generation: int,
+        *,
+        cancel_timeout: float | None = None,
+        owner: ActionOwner | None = None,
     ) -> tuple[bool, SkillResult]:
-        if expected_generation != self.generation:
+        if not self.is_current(expected_generation):
             return False, self._stale()
-        owns_action = self.active_generation == expected_generation
+        owner = owner or _ACTION_OWNER.get()
+        owns_action = self._owns_active(expected_generation, owner)
+        if owner is not None and self.active is not None and not owns_action:
+            # This invocation may fail while an earlier continuous action is still running.
+            return True, await self._cancel_action(None)
         generation, action_id = self._advance("skill_timeout")
         result = await self._cancel_action(action_id if owns_action else None, cancel_timeout)
         if action_id is not None and not owns_action:
@@ -282,7 +334,7 @@ class TaskScheduler:
         return True, result
 
     async def close(self) -> None:
-        if self._closed:
+        if self._closed or not self.is_current(None):
             return
         self._closed = True
         await self.stop(reason="shutdown")

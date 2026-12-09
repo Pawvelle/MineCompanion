@@ -7,8 +7,8 @@ from companion.memory import Memory
 from companion.mock import MockBridge, MockModel
 from companion.registry import Skill, SkillContext
 from companion.scheduler import TaskScheduler
-from companion.schemas import Decision, SkillResult
-from companion.skills.basic import NoParameters, basic_registry
+from companion.schemas import Decision, SkillResult, StrictModel
+from companion.skills.basic import basic_registry
 from companion.skills.catalog import create_registry
 
 
@@ -152,14 +152,14 @@ async def test_ungrounded_arrival_item_and_defeat_claims_are_replaced():
         decision(reply="我已经到达了目的地。"),
     )
     await agent.handle("Steve", "到了吗", 0)
-    assert game.replies == ["我还没有到达。"]
+    assert game.replies == ["我暂时无法确认已到达目的地。"]
 
     agent, game, _, _ = build(
         decision(reply="我已经拿到了圆石。"),
         decision(reply="我已经拿到了圆石。"),
     )
     await agent.handle("Steve", "石头呢", 0)
-    assert game.replies == ["我还没有拿到该物品。"]
+    assert game.replies == ["本次获取尚未确认。"]
     assert game.snapshot.inventory == []
 
     agent, game, _, _ = build(
@@ -167,7 +167,7 @@ async def test_ungrounded_arrival_item_and_defeat_claims_are_replaced():
         decision(reply="我已经打败了那只苦力怕。"),
     )
     await agent.handle("Steve", "打完了吗", 0)
-    assert game.replies == ["我还没有击败目标。"]
+    assert game.replies == ["我暂时无法确认击败目标。"]
 
 
 async def test_arrival_claim_on_follow_retries_before_any_movement():
@@ -199,7 +199,7 @@ async def test_repeated_arrival_claim_does_not_start_follow():
     agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
     await agent.handle("Steve", "请走到坐标", 0)
     assert len(model.prompts) == 2
-    assert game.replies == ["我还没有到达。"]
+    assert game.replies == ["我暂时无法确认已到达目的地。"]
     assert game.snapshot.position == {"x": 2.0, "y": 64.0, "z": 3.0}
     assert game.snapshot.action is None
 
@@ -216,7 +216,7 @@ async def test_arrival_claim_with_followup_question_is_not_executed():
     scheduler = TaskScheduler(game)
     agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
     await agent.handle("Steve", "请走到坐标", 0)
-    assert game.replies == ["我还没有到达。"]
+    assert game.replies == ["我暂时无法确认已到达目的地。"]
     assert game.snapshot.action is None
 
     agent, game, _, _ = build(decision(reply="我已经到达了吗？"))
@@ -279,33 +279,137 @@ async def test_verified_navigation_step_allows_arrival_reply():
     scheduler = TaskScheduler(game)
     agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
     try:
-        await agent.handle("Steve", "走到坐标 7 64 -4", 0)
-        assert game.replies == ["我已经到达了目的地。"]
+        await agent.handle("Steve", "去路边，顺便告诉我是否到了。", 0)
+        assert len(model.prompts) == 2
+        assert game.replies == ["已到达 X 7 Y 64 Z -4。"]
         assert game.snapshot.position == {"x": 7.0, "y": 64.0, "z": -4.0}
     finally:
         await scheduler.close()
 
 
-async def test_verified_combat_step_allows_defeat_reply():
+async def test_verified_combat_step_reports_only_the_executed_target():
     registry = basic_registry()
 
-    async def attack_entity(context: SkillContext, _: NoParameters) -> SkillResult:
-        return SkillResult(status="succeeded", message="已击败僵尸")
+    class TargetParameters(StrictModel):
+        target: str
+
+    async def attack_entity(context: SkillContext, params: TargetParameters) -> SkillResult:
+        return SkillResult(status="succeeded", message=f"已击败{params.target}")
 
     registry.register(
-        Skill("attack_entity", "攻击目标", NoParameters, attack_entity, 5, True, "read-only")
+        Skill("attack_entity", "攻击目标", TargetParameters, attack_entity, 5, True, "scheduler")
     )
     game = MockBridge()
     model = MockModel(
         [
-            Decision(tool="attack_entity", reply="", arguments={}, continue_task=True),
-            decision(reply="我已经击败了那只僵尸。"),
+            Decision(
+                tool="attack_entity", reply="", arguments={"target": "僵尸"}, continue_task=True
+            ),
+            decision(reply="我已经击败了那只苦力怕。"),
         ]
     )
     scheduler = TaskScheduler(game)
     agent = Agent(game, model, registry, scheduler, Memory(None), "Steve")
     try:
         await agent.handle("Steve", "打死那只僵尸", 0)
-        assert game.replies == ["我已经击败了那只僵尸。"]
+        assert game.replies == ["战斗技能结果（目标 僵尸）已击败僵尸"]
+    finally:
+        await scheduler.close()
+
+
+async def test_navigation_to_one_block_does_not_prove_arrival_at_another():
+    game = MockBridge()
+    model = MockModel(
+        [
+            Decision(
+                tool="navigate_to",
+                reply="",
+                arguments={"x": 7, "y": 64, "z": -4},
+                continue_task=True,
+            ),
+            decision(reply="我已经到达 X 19 Y 64 Z -4。"),
+        ]
+    )
+    scheduler = TaskScheduler(game)
+    agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
+    await agent.handle("Steve", "去路边，顺便汇报你的位置。", 0)
+    assert game.snapshot.position == {"x": 7.0, "y": 64.0, "z": -4.0}
+    assert "X 7 Y 64 Z -4" in game.replies[-1]
+    assert "已经到达 X 19" not in game.replies[-1]
+
+
+async def test_arrival_becomes_historical_if_position_changes_during_inference():
+    game = MockBridge()
+
+    class ObservingModel(MockModel):
+        async def decide(self, messages, *, tools=()):
+            decision = await super().decide(messages, tools=tools)
+            if len(self.prompts) == 2:
+                game.snapshot.position = {"x": 8.0, "y": 64.0, "z": -4.0}
+            return decision
+
+    model = ObservingModel(
+        [
+            Decision(
+                tool="navigate_to",
+                reply="",
+                arguments={"x": 7, "y": 64, "z": -4},
+                continue_task=True,
+            ),
+            decision(reply="我已经到达了目的地。"),
+        ]
+    )
+    scheduler = TaskScheduler(game)
+    agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
+    await agent.handle("Steve", "去路边，顺便告诉我是否到了。", 0)
+    assert game.snapshot.position["x"] == 8.0
+    assert game.replies == ["本次曾到达 X 7 Y 64 Z -4，目前未确认仍在该方块。"]
+
+
+async def test_existing_inventory_does_not_prove_this_turn_acquired_items():
+    claim = "我已经采集到了圆石。"
+    agent, game, _, _ = build(decision(reply=claim), decision(reply=claim))
+    game.snapshot.inventory = [{"name": "cobblestone", "count": 3}]
+    await agent.handle("Steve", "这次采到了吗？", 0)
+    assert "已有" in game.replies[-1]
+    assert "尚未确认" in game.replies[-1]
+    assert not game.actions
+
+
+async def test_arrival_at_other_unlabelled_block_does_not_enable_follow():
+    game = MockBridge()
+    false_follow = decision("follow", reply="我已经到达 (19, 64, -4)。", player="Steve")
+    model = MockModel(
+        [
+            Decision(
+                tool="navigate_to",
+                reply="",
+                arguments={"x": 7, "y": 64, "z": -4},
+                continue_task=True,
+            ),
+            false_follow,
+            false_follow,
+        ]
+    )
+    scheduler = TaskScheduler(game)
+    agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "先到路边，再走到另一个坐标，然后跟上我。", 0)
+        assert [action.name for action in game.actions.values()] == ["navigate_to"]
+        assert game.snapshot.position == {"x": 7.0, "y": 64.0, "z": -4.0}
+        assert game.snapshot.action is None
+    finally:
+        await scheduler.close()
+
+
+async def test_hypothetical_stop_does_not_cancel_follow_even_if_model_selects_stop():
+    agent, game, _, scheduler = build(decision("follow", player="Steve"), decision("stop"))
+    try:
+        await agent.handle("Steve", "跟着我", 0)
+        action_id = game.snapshot.action.id
+        await agent.handle("Steve", "如果我让你停下，你会怎么做？", 0)
+        assert scheduler.stop_epoch == 0
+        assert game.snapshot.action.id == action_id
+        assert "动作已停止" not in game.replies[-1]
     finally:
         await scheduler.close()
