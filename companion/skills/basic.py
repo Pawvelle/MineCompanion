@@ -71,7 +71,16 @@ def basic_registry() -> SkillRegistry:
         )
     )
     registry.register(
-        Skill("stop", "立即停止动作并留在原地", NoParameters, stop, 15, True, "scheduler")
+        Skill(
+            "stop",
+            "停止当前跟随或移动并留在原地。玩家要求停下、等待、休息或结束当前动作时使用；"
+            "询问和假设时不要使用",
+            NoParameters,
+            stop,
+            15,
+            True,
+            "scheduler",
+        )
     )
     registry.register(
         Skill(

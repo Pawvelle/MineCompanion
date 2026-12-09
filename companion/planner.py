@@ -15,6 +15,7 @@ from typing import Any, Literal
 
 from .client import GameClient
 from .context import ContextBuilder
+from .grounding import conflicting_claim, premature_arrival
 from .item_goal import GoalStep, ItemGoalPlan, next_executable_step, plan_item_goal
 from .mcdata import GameData, parse_chinese_number
 from .models import ModelClient
@@ -123,6 +124,7 @@ class TaskPlan:
     skill_calls: int = 0
     deterministic_steps: int = 0
     replan_count: int = 0
+    grounding_retries: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
     seen_fingerprints: set[tuple[str, str, str]] = field(default_factory=set)
@@ -298,6 +300,14 @@ class TaskRunner:
             nearby,
         )
 
+    @staticmethod
+    def _verified_tools(plan: TaskPlan) -> set[str]:
+        return {
+            step.tool
+            for step in plan.steps
+            if step.verification is not None and step.verification.status == "succeeded"
+        }
+
     def _record_model_usage(self, plan: TaskPlan) -> None:
         usage = getattr(self.model, "last_usage", None)
         if isinstance(usage, Mapping):
@@ -416,6 +426,26 @@ class TaskRunner:
                     plan.termination = "failed"
                     plan.final_reply = plan.last_failure
                     return plan
+                verified_tools = self._verified_tools(plan)
+                conflict = conflicting_claim(
+                    decision.reply,
+                    state,
+                    held_items=set(self.data.normalize_inventory(state.inventory)),
+                    mentioned_items=self.data.resolve_item_alias(decision.reply),
+                    verified_tools=verified_tools,
+                )
+                if conflict:
+                    if (
+                        plan.owner
+                        and plan.grounding_retries < 1
+                        and plan.generation == self.scheduler.generation
+                    ):
+                        plan.grounding_retries += 1
+                        plan.last_critique = conflict.critique
+                        continue
+                    plan.termination = "completed"
+                    plan.final_reply = conflict.player_reply
+                    return plan
                 if (
                     plan.steps
                     and plan.target_item
@@ -434,6 +464,24 @@ class TaskRunner:
                     if plan.steps
                     else decision.reply
                 )
+                return plan
+
+            arrival_critique = premature_arrival(
+                decision.reply,
+                decision.tool,
+                verified_tools=self._verified_tools(plan),
+            )
+            if (
+                arrival_critique
+                and plan.owner
+                and plan.generation == self.scheduler.generation
+            ):
+                if plan.grounding_retries < 1:
+                    plan.grounding_retries += 1
+                    plan.last_critique = arrival_critique
+                    continue
+                plan.termination = "completed"
+                plan.final_reply = "我还没有到达。"
                 return plan
 
             # Infer target_item/count from Turn-1 tool arguments if natural language omitted them.
