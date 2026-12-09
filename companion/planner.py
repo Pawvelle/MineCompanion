@@ -20,7 +20,7 @@ from .mcdata import GameData, parse_chinese_number
 from .models import ModelClient
 from .registry import Skill, SkillContext, SkillRegistry
 from .scheduler import TaskScheduler
-from .schemas import State
+from .schemas import SkillResult, State
 from .verifier import ExecutionVerifier, VerificationOutcome
 
 TerminationReason = Literal[
@@ -489,7 +489,17 @@ class TaskRunner:
 
             pre_state = state
             plan.skill_calls += 1
+            generation_before = self.scheduler.generation
             result = await self.registry.run(decision.tool, decision.arguments, context)
+            if await self._finish_owned_stop(
+                plan,
+                decision.tool,
+                dict(decision.arguments),
+                pre_state,
+                result,
+                generation_before,
+            ):
+                return plan
             if plan.owner and plan.generation != self.scheduler.generation:
                 plan.termination = "cancelled"
                 plan.final_reply = ""
@@ -758,6 +768,81 @@ class TaskRunner:
         plan.final_reply = plan.last_failure or "已达到决策步数上限。"
         return plan
 
+    def _owns_single_stop(self, generation_before: int, result: SkillResult, *, tool: str) -> bool:
+        """True when this result is the only generation bump and still current.
+
+        ``stop`` and a scheduler-backed timeout each call ``scheduler.stop()`` once
+        and stamp ``stop_generation`` only if nothing else advanced generation
+        during that call. A later preempt or external stop makes the stamp stale.
+        """
+        stamped = result.data.get("stop_generation")
+        current = self.scheduler.generation
+        if stamped != current or current != generation_before + 1:
+            return False
+        return tool == "stop" or result.status == "timed_out"
+
+    @staticmethod
+    def _controlled_stop_message(result: SkillResult) -> str:
+        if result.message:
+            return result.message
+        if result.status == "timed_out":
+            return "技能执行超时。"
+        if result.status == "failed":
+            return "游戏端尚未确认停止。"
+        if result.status == "cancelled":
+            return "动作已取消。"
+        return "当前没有正在执行的动作。"
+
+    def _stage_controlled_stop(self, plan: TaskPlan, result: SkillResult) -> None:
+        message = self._controlled_stop_message(result)
+        plan.final_reply = message
+        if result.status == "cancelled":
+            plan.termination = "cancelled"
+            return
+        if result.status in {"failed", "timed_out"}:
+            plan.termination = "failed"
+            plan.last_failure = message
+            return
+        plan.termination = "completed"
+
+    async def _finish_owned_stop(
+        self,
+        plan: TaskPlan,
+        tool: str,
+        arguments: dict[str, Any],
+        pre_state: State,
+        result: SkillResult,
+        generation_before: int,
+    ) -> bool:
+        """Record a self-inflicted stop or timeout. Return whether it was consumed.
+
+        The player message is staged before the state read. If generation moves
+        while that read yields, the staged reply is discarded.
+        """
+        if not self._owns_single_stop(generation_before, result, tool=tool):
+            return False
+        self._stage_controlled_stop(plan, result)
+        post_state = await self.game.state()
+        if not self._owns_single_stop(generation_before, result, tool=tool):
+            plan.termination = "cancelled"
+            plan.final_reply = ""
+            return True
+        verification = self.verifier.verify(tool, arguments, pre_state, post_state, result)
+        plan.steps.append(
+            TaskStep(
+                index=len(plan.steps) + 1,
+                tool=tool,
+                arguments=dict(arguments),
+                status=result.status,
+                message=result.message,
+                verification=verification,
+            )
+        )
+        plan.last_result_json = result.model_dump_json()
+        if result.status in {"failed", "timed_out"}:
+            plan.last_critique = verification.critique
+        return True
+
     async def _execute_deterministic_step(
         self,
         plan: TaskPlan,
@@ -768,7 +853,12 @@ class TaskRunner:
     ) -> VerificationOutcome | None:
         plan.skill_calls += 1
         plan.deterministic_steps += 1
+        generation_before = self.scheduler.generation
         result = await self.registry.run(skill.name, args, context)
+        if await self._finish_owned_stop(
+            plan, skill.name, dict(args), pre_state, result, generation_before
+        ):
+            return None
         if plan.generation != self.scheduler.generation:
             plan.termination = "cancelled"
             plan.final_reply = ""

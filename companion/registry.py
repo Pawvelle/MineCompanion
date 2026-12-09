@@ -67,8 +67,12 @@ class SkillRegistry:
             async with asyncio.timeout(skill.timeout):
                 return SkillResult.model_validate(await skill.execute(context, parameters))
         except TimeoutError:
+            data: dict = {}
             if skill.cancellation == "scheduler":
+                generation_before = context.scheduler.generation
                 await context.scheduler.stop()
-            return SkillResult(status="timed_out", message="技能执行超时。")
+                if context.scheduler.generation == generation_before + 1:
+                    data["stop_generation"] = context.scheduler.generation
+            return SkillResult(status="timed_out", message="技能执行超时。", data=data)
         except GameError as exc:
             return SkillResult(status="failed", message=str(exc))

@@ -28,7 +28,13 @@ async def follow(context: SkillContext, parameters: FollowParameters) -> SkillRe
 
 
 async def stop(context: SkillContext, _: NoParameters) -> SkillResult:
-    return await context.scheduler.stop()
+    generation_before = context.scheduler.generation
+    result = await context.scheduler.stop()
+    # Stamp only the stop that solely advanced generation. A concurrent external
+    # stop or preempt leaves the result unmarked so the planner drops it.
+    if context.scheduler.generation == generation_before + 1:
+        result.data["stop_generation"] = context.scheduler.generation
+    return result
 
 
 async def get_state(context: SkillContext, _: NoParameters) -> SkillResult:
