@@ -50,6 +50,7 @@ class SurvivalMonitor:
     def __init__(self, config: SurvivalConfig | None = None) -> None:
         self.config = config or SurvivalConfig()
         self.suspended: SuspendedTask | None = None
+        self.eating = False
         self._busy = False
         self._last_eat_at = -9999.0
         self._last_danger_at = -9999.0
@@ -66,12 +67,15 @@ class SurvivalMonitor:
             return False
         self._busy = True
         try:
+            generation = agent.scheduler.generation
             state = await agent.game.state()
             if not state.connected:
                 self.clear_suspended()
                 return False
             now = time.monotonic()
-            await self._check_danger(agent, state, now)
+            await self._check_danger(agent, state, now, generation)
+            if generation != agent.scheduler.generation:
+                return False
             self._check_unstuck(state)
             return await self._check_auto_eat(agent, state, now)
         except GameError:
@@ -84,7 +88,7 @@ class SurvivalMonitor:
         finally:
             self._busy = False
 
-    async def _check_danger(self, agent: Agent, state: State, now: float) -> None:
+    async def _check_danger(self, agent: Agent, state: State, now: float, generation: int) -> None:
         if now - self._last_danger_at < self.config.danger_cooldown:
             return
         nearby_threats = [
@@ -99,7 +103,7 @@ class SurvivalMonitor:
             msg = f"注意安全，附近 {nearest.distance:.1f} 格有 {nearest.name}！"
         else:
             msg = f"当前生命值偏低（{state.health:.0f}/20），请注意周围危险。"
-        await self._safe_chat(agent, msg)
+        await self._safe_chat(agent, msg, generation)
 
     def _check_unstuck(self, state: State) -> None:
         if not state.action or not state.position:
@@ -138,16 +142,25 @@ class SurvivalMonitor:
         if "eat_food" not in agent.registry.skills:
             return False
 
-        food_name, _ = best_food
         self._last_eat_at = now
-        suspended = self._capture_suspended(agent)
-        self.suspended = suspended
+        self.eating = True
+        try:
+            return await self._eat_and_resume(agent, best_food[0])
+        finally:
+            self.eating = False
+            self.clear_suspended()
 
-        if suspended is not None or agent.scheduler.active is not None:
-            await agent.scheduler.preempt()
-
+    async def _eat_and_resume(self, agent: Agent, food_name: str) -> bool:
+        scheduler = agent.scheduler
+        self.suspended = self._capture_suspended(agent)
         eat_gen = agent.scheduler.generation
-        ctx = SkillContext(agent.game, agent.scheduler, agent.owner, True, eat_gen)
+        if self.suspended is not None or scheduler.active is not None:
+            preempted = await scheduler.preempt()
+            eat_gen = preempted.data["stop_generation"]
+            if not preempted.data["cancel_confirmed"] or eat_gen != scheduler.generation:
+                return False
+
+        ctx = SkillContext(agent.game, scheduler, agent.owner, True, eat_gen)
         eat_skill = agent.registry.skills["eat_food"]
         eat_fields = eat_skill.parameters.model_fields
         eat_args: dict[str, Any] = {}
@@ -157,34 +170,29 @@ class SurvivalMonitor:
                 break
         pre_state = await agent.game.state()
         result = await agent.registry.run("eat_food", eat_args, ctx)
+        resume_gen = eat_gen
+        if result.status == "timed_out" and result.data.get("cancel_confirmed"):
+            resume_gen = result.data["stop_generation"]
+        if resume_gen != scheduler.generation or result.status == "cancelled":
+            return True
         post_state = await agent.game.state()
         verification = agent.verifier.verify("eat_food", eat_args, pre_state, post_state, result)
 
         if verification.status != "succeeded":
-            if result.status != "cancelled":
-                await self._safe_chat(
-                    agent, f"尝试进食 {food_name} 未生效：{verification.evidence}"
-                )
-            # Do not resume if cancelled by player stop; otherwise check stop_epoch below.
-            if self.suspended is None or agent.scheduler.stop_epoch != (
-                suspended.stop_epoch if suspended else agent.scheduler.stop_epoch
-            ):
-                self.clear_suspended()
+            await self._safe_chat(
+                agent, f"尝试进食 {food_name} 未生效：{verification.evidence}", resume_gen
+            )
+            if result.status == "timed_out" and result.data.get("cancel_confirmed") is False:
                 return True
 
-        # Resume previously suspended task only if no player stop, preempt, or disconnect occurred.
         active_suspended = self.suspended
-        self.clear_suspended()
-        if active_suspended is None:
-            return True
-        if not post_state.connected:
-            return True
-        if agent.scheduler.stop_epoch != active_suspended.stop_epoch:
-            return True
-        if agent.scheduler.generation != eat_gen:
-            return True
-
-        await self._resume_suspended(agent, active_suspended)
+        if (
+            active_suspended is not None
+            and post_state.connected
+            and scheduler.stop_epoch == active_suspended.stop_epoch
+            and scheduler.generation == resume_gen
+        ):
+            await self._resume_suspended(agent, active_suspended, resume_gen)
         return True
 
     def _capture_suspended(self, agent: Agent) -> SuspendedTask | None:
@@ -202,23 +210,25 @@ class SurvivalMonitor:
             )
         return None
 
-    async def _resume_suspended(self, agent: Agent, suspended: SuspendedTask) -> None:
-        fresh_gen = agent.scheduler.generation
+    async def _resume_suspended(
+        self, agent: Agent, suspended: SuspendedTask, generation: int
+    ) -> None:
         if suspended.kind == "continuous" and suspended.action_name:
-            await self._safe_chat(agent, "已补充体力，继续之前的操作。")
-            ctx = SkillContext(agent.game, agent.scheduler, agent.owner, True, fresh_gen)
-            await agent.registry.run(suspended.action_name, suspended.action_args or {}, ctx)
+            ctx = SkillContext(agent.game, agent.scheduler, agent.owner, True, generation)
+            result = await agent.registry.run(
+                suspended.action_name, suspended.action_args or {}, ctx
+            )
+            if result.status == "running":
+                await self._safe_chat(agent, "已恢复之前的操作。", generation)
         elif suspended.kind == "plan" and suspended.plan is not None:
-            await self._safe_chat(agent, "已补充体力，继续刚才的任务。")
-            reply = await agent.resume_plan(suspended.plan, fresh_gen)
-            if reply:
-                await self._safe_chat(agent, reply)
+            completed = await agent._resume_task_plan(suspended.plan, generation)
+            if completed.reply_generation is not None:
+                await self._safe_chat(agent, completed.final_reply, completed.reply_generation)
 
     @staticmethod
-    async def _safe_chat(agent: Agent, text: str) -> None:
+    async def _safe_chat(agent: Agent, text: str, generation: int | None = None) -> None:
         try:
-            await agent.game.chat(text)
-            if agent.on_chat:
+            if await agent._send_chat(text, generation) and agent.on_chat:
                 st = await agent.game.state()
                 agent.on_chat(st.username, text)
         except GameError:

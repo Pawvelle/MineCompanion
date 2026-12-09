@@ -5,7 +5,9 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+from collections import deque
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from .client import GameClient, GameError
@@ -75,6 +77,14 @@ class Agent:
         self.survival = survival if survival is not None else SurvivalMonitor()
         self.active_plan: TaskPlan | None = None
         self.last_plan: TaskPlan | None = None
+        self.plan_history: deque[TaskPlan] = deque(maxlen=20)
+        self._plan_seq = 0
+        self._latest_owner_plan_id = 0
+        self._owner_request = 0
+
+    def _next_plan_id(self) -> int:
+        self._plan_seq += 1
+        return self._plan_seq
 
     async def prompt(self, player: str, text: str, owner: bool) -> list[dict[str, str]]:
         state = await self.game.state()
@@ -135,40 +145,99 @@ class Agent:
 
     async def handle(self, player: str, text: str, generation: int) -> None:
         owner = player == self.owner
+        fast_stop = owner and bool(STOP.match(text.strip()))
+        if owner and not fast_stop and generation != self.scheduler.generation:
+            return
+        if owner:
+            self._owner_request += 1
+        request = self._owner_request
         try:
             state = await self.game.state()
             if not state.connected or state.username == player:
                 return
             if self.on_chat:
                 self.on_chat(player, text)
-            if owner and STOP.match(text.strip()):
+            if fast_stop:
+                prior_plan = self.active_plan
+                prior_phase = prior_plan.phase if prior_plan is not None else None
+                prior_skill_name = prior_plan.active_skill_name if prior_plan is not None else None
+                prior_cancel_mode = (
+                    prior_plan.active_skill_cancellation if prior_plan is not None else None
+                )
                 self.active_plan = None
                 if self.survival:
                     self.survival.clear_suspended()
-                reply = (await self.scheduler.stop()).message
+                stop_result = await self.scheduler.stop(reason="player_stop")
+                if stop_result.status in {"failed", "cancelled"}:
+                    reply = stop_result.message
+                elif prior_plan is not None and prior_phase == "planning":
+                    reply = "已取消当前任务规划。"
+                elif (
+                    prior_plan is not None
+                    and prior_phase == "executing"
+                    and prior_cancel_mode == "scheduler"
+                    and prior_skill_name != "stop"
+                ):
+                    reply = "已取消当前任务。"
+                else:
+                    reply = stop_result.message
+                await self._send_reply(
+                    player,
+                    text,
+                    reply,
+                    state.username,
+                    expected_generation=stop_result.data["stop_generation"],
+                )
             else:
+                if generation != self.scheduler.generation or (
+                    owner and request != self._owner_request
+                ):
+                    return
                 memory_reply = self._try_memory_command(player, text, owner, state)
                 if memory_reply is not None:
-                    reply = memory_reply
+                    await self._send_reply(
+                        player, text, memory_reply, state.username, expected_generation=generation
+                    )
                 else:
-                    if owner and self.active_plan is not None:
-                        await self.scheduler.preempt()
-                        if self.survival:
-                            self.survival.clear_suspended()
-                        generation = self.scheduler.generation
-                    reply = await self.react(player, text, owner, generation)
-            if reply:
-                await self.game.chat(reply)
-                if self.on_chat:
-                    self.on_chat(state.username, reply)
-                try:
-                    self.memory.remember(player, text, reply)
-                except OSError:
-                    LOGGER.warning("无法保存本地对话记忆")
-        except ModelError as exc:
-            await self.report(str(exc))
-        except GameError as exc:
-            await self.report(str(exc))
+                    if owner and (self.active_plan is not None or self.survival.eating):
+                        self.survival.clear_suspended()
+                        preempted = await self.scheduler.preempt()
+                        generation = preempted.data["stop_generation"]
+                        if (
+                            generation != self.scheduler.generation
+                            or request != self._owner_request
+                        ):
+                            return
+                    completed = await self._react_plan(player, text, owner, generation)
+                    if completed.final_reply:
+                        await self._send_reply(
+                            player,
+                            text,
+                            completed.final_reply,
+                            state.username,
+                            expected_generation=completed.reply_generation,
+                        )
+        except (ModelError, GameError) as exc:
+            await self.report(str(exc), generation=generation)
+
+    async def _send_reply(
+        self,
+        player: str,
+        text: str,
+        reply: str,
+        bot_username: str,
+        *,
+        expected_generation: int | None = None,
+    ) -> bool:
+        if not await self._send_chat(reply, expected_generation):
+            return False
+        if self.on_chat:
+            self.on_chat(bot_username, reply)
+        try:
+            self.memory.remember(player, text, reply)
+        except OSError:
+            LOGGER.warning("无法保存本地对话记忆")
+        return True
 
     def _try_memory_command(self, player: str, text: str, owner: bool, state: State) -> str | None:
         """Handle explicit Chinese landmark save/query and owner title preferences."""
@@ -208,7 +277,7 @@ class Agent:
 
         return None
 
-    async def react(self, player: str, text: str, owner: bool, generation: int) -> str:
+    async def _react_plan(self, player: str, text: str, owner: bool, generation: int) -> TaskPlan:
         plan = self.runner.create_plan(
             goal=text,
             player=player,
@@ -218,21 +287,47 @@ class Agent:
         )
         return await self._run_task_plan(plan)
 
+    async def react(self, player: str, text: str, owner: bool, generation: int) -> str:
+        return (await self._react_plan(player, text, owner, generation)).final_reply
+
     async def resume_plan(self, plan: TaskPlan, generation: int) -> str:
         """Resume a suspended TaskPlan under a fresh scheduler generation."""
-        plan.generation = generation
-        plan.termination = None
-        plan.last_critique = "已从短暂生存动作恢复，请继续检查当前状态并完成剩余步骤。"
-        return await self._run_task_plan(plan)
+        return (await self._resume_task_plan(plan, generation)).final_reply
 
-    async def _run_task_plan(self, plan: TaskPlan) -> str:
+    async def _resume_task_plan(self, plan: TaskPlan, generation: int) -> TaskPlan:
+        resumed = replace(
+            plan,
+            plan_id=0,
+            generation=generation,
+            steps=list(plan.steps),
+            seen_fingerprints=set(plan.seen_fingerprints),
+            termination=None,
+            final_reply="",
+            stop_reason=None,
+            last_critique="已从短暂生存动作恢复，请继续检查当前状态并完成剩余步骤。",
+        )
+        return await self._run_task_plan(resumed)
+
+    async def _run_task_plan(self, plan: TaskPlan) -> TaskPlan:
+        if plan.plan_id == 0:
+            plan.plan_id = self._next_plan_id()
+        if plan.owner and plan.plan_id > self._latest_owner_plan_id:
+            self._latest_owner_plan_id = plan.plan_id
+
         def _on_start(active: TaskPlan) -> None:
-            self.active_plan = active
+            if (
+                active.owner
+                and active.generation == self.scheduler.generation
+                and active.plan_id >= self._latest_owner_plan_id
+            ):
+                self.active_plan = active
 
         def _on_finish(finished: TaskPlan) -> None:
             if self.active_plan is finished:
                 self.active_plan = None
-            self.last_plan = finished
+            self.plan_history.append(finished)
+            if finished.owner and finished.plan_id == self._latest_owner_plan_id:
+                self.last_plan = finished
 
         mem_ctx = (
             self.memory.snapshot_for(plan.player, plan.goal)
@@ -246,7 +341,7 @@ class Agent:
             on_start=_on_start,
             on_finish=_on_finish,
         )
-        if completed.steps and hasattr(self.memory, "record_task"):
+        if completed.owner and completed.steps and hasattr(self.memory, "record_task"):
             try:
                 self.memory.record_task(
                     completed.goal,
@@ -261,13 +356,18 @@ class Agent:
                     self.memory.record_failure_lesson(completed.goal, completed.last_critique)
             except OSError:
                 LOGGER.warning("无法写入任务摘要记忆")
-        return completed.final_reply
+        return completed
 
-    async def report(self, message: str) -> None:
+    async def _send_chat(self, message: str, generation: int | None = None) -> bool:
+        expected = self.scheduler.generation if generation is None else generation
         try:
-            await self.game.chat(message)
-        except GameError:
-            LOGGER.warning("暂时无法通过游戏聊天报告错误：%s", message)
+            return await self.scheduler.send_chat(message, expected)
+        except (GameError, TimeoutError):
+            LOGGER.warning("游戏聊天发送未获得确认")
+            return False
+
+    async def report(self, message: str, *, generation: int | None = None) -> None:
+        await self._send_chat(message, generation)
 
     async def run(self) -> None:
         cursor = 0
@@ -310,7 +410,7 @@ class Agent:
                                 )
                             )
                             tasks.add(task)
-                            task.add_done_callback(tasks.discard)
+                            task.add_done_callback(lambda done: self._chat_done(tasks, done))
                 now = loop.time()
                 if self.survival and now - last_survival_at >= 1.0:
                     last_survival_at = now
@@ -322,8 +422,17 @@ class Agent:
         finally:
             for task in tasks:
                 task.cancel()
-            await asyncio.gather(*tasks, return_exceptions=True)
+            if tasks:
+                _, pending = await asyncio.wait(tasks, timeout=self.scheduler.cancel_timeout)
+                if pending:
+                    LOGGER.warning("%d 个消息处理协程在关闭期限内未退出", len(pending))
             await self.scheduler.close()
+
+    @staticmethod
+    def _chat_done(tasks: set[asyncio.Task], task: asyncio.Task) -> None:
+        tasks.discard(task)
+        if not task.cancelled() and (error := task.exception()) is not None:
+            LOGGER.error("后台消息处理失败", exc_info=error)
 
     def _is_stop(self, event: Event) -> bool:
         return event.data["player"] == self.owner and bool(STOP.match(event.data["text"].strip()))
@@ -333,6 +442,6 @@ class Agent:
         if self.survival:
             self.survival.clear_suspended()
         try:
-            await self.scheduler.stop()
+            await self.scheduler.stop(reason="disconnect")
         except GameError:
             LOGGER.warning("连接中断，等待 Bridge 恢复")

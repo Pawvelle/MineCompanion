@@ -8,20 +8,21 @@ critique feedback loop (commit 55e45a88, MIT License).
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-from .client import GameClient
+from .client import GameClient, GameError
 from .context import ContextBuilder
 from .grounding import conflicting_claim, premature_arrival
 from .item_goal import GoalStep, ItemGoalPlan, next_executable_step, plan_item_goal
 from .mcdata import GameData, parse_chinese_number
-from .models import ModelClient
+from .models import ModelClient, ModelError
 from .registry import Skill, SkillContext, SkillRegistry
 from .scheduler import TaskScheduler
-from .schemas import SkillResult, State
+from .schemas import Decision, SkillResult, State
 from .verifier import ExecutionVerifier, VerificationOutcome
 
 TerminationReason = Literal[
@@ -128,6 +129,12 @@ class TaskPlan:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     seen_fingerprints: set[tuple[str, str, str]] = field(default_factory=set)
+    plan_id: int = 0
+    reply_generation: int | None = None
+    phase: Literal["idle", "planning", "executing"] = "idle"
+    active_skill_name: str | None = None
+    active_skill_cancellation: str | None = None
+    stop_reason: str | None = None
 
 
 def parse_goal_intent(data: GameData, text: str, player: str) -> tuple[str | None, int, str | None]:
@@ -347,9 +354,44 @@ class TaskRunner:
             return await self._execute_loop(
                 plan, memory_context=memory_context, persona_prompt=persona_prompt
             )
+        except asyncio.CancelledError:
+            self._cancel_plan(plan)
+            caller = asyncio.current_task()
+            if caller is not None and not caller.cancelling() and self._is_stale(plan):
+                return plan
+            raise
+        except (GameError, ModelError) as exc:
+            if self._is_stale(plan):
+                return self._cancel_plan(plan)
+            plan.termination = "failed"
+            plan.final_reply = str(exc)
+            raise
         finally:
+            plan.phase = "idle"
+            plan.active_skill_name = None
+            plan.active_skill_cancellation = None
             if on_finish:
                 on_finish(plan)
+
+    def _is_stale(self, plan: TaskPlan) -> bool:
+        return plan.generation != self.scheduler.generation
+
+    def _cancel_plan(self, plan: TaskPlan) -> TaskPlan:
+        plan.termination = "cancelled"
+        plan.stop_reason = self.scheduler.last_stop_reason if self._is_stale(plan) else None
+        plan.final_reply = ""
+        plan.reply_generation = None
+        return plan
+
+    async def _decide_cancellable(
+        self, plan: TaskPlan, messages: list[dict[str, str]], tools: list[str]
+    ) -> Decision:
+        return await self.scheduler.run_for_generation(
+            plan.generation, self.model.decide(messages, tools=tools)
+        )
+
+    async def _observe(self, plan: TaskPlan) -> State:
+        return await self.scheduler.run_for_generation(plan.generation, self.game.state())
 
     async def _execute_loop(
         self,
@@ -358,6 +400,7 @@ class TaskRunner:
         memory_context: Any,
         persona_prompt: str,
     ) -> TaskPlan:
+        plan.reply_generation = plan.generation
         all_tools = [
             skill.name
             for skill in self.registry.skills.values()
@@ -374,12 +417,10 @@ class TaskRunner:
                 return done
 
         while len(plan.steps) < plan.max_steps:
-            if plan.owner and plan.generation != self.scheduler.generation:
-                plan.termination = "cancelled"
-                plan.final_reply = ""
-                return plan
+            if self._is_stale(plan):
+                return self._cancel_plan(plan)
 
-            state = await self.game.state()
+            state = await self._observe(plan)
             if not state.connected:
                 plan.termination = "cancelled"
                 plan.final_reply = "机器人当前未连接到世界。"
@@ -412,14 +453,13 @@ class TaskRunner:
                 allowed_tools=tools,
             )
 
-            decision = await self.model.decide(messages, tools=tools)
+            plan.phase = "planning"
+            decision = await self._decide_cancellable(plan, messages, tools)
             plan.model_calls += 1
             self._record_model_usage(plan)
 
-            if plan.owner and plan.generation != self.scheduler.generation:
-                plan.termination = "cancelled"
-                plan.final_reply = ""
-                return plan
+            if self._is_stale(plan):
+                return self._cancel_plan(plan)
 
             if decision.tool is None:
                 if plan.last_failure:
@@ -471,11 +511,7 @@ class TaskRunner:
                 decision.tool,
                 verified_tools=self._verified_tools(plan),
             )
-            if (
-                arrival_critique
-                and plan.owner
-                and plan.generation == self.scheduler.generation
-            ):
+            if arrival_critique and plan.owner and plan.generation == self.scheduler.generation:
                 if plan.grounding_retries < 1:
                     plan.grounding_retries += 1
                     plan.last_critique = arrival_critique
@@ -538,8 +574,16 @@ class TaskRunner:
             pre_state = state
             plan.skill_calls += 1
             generation_before = self.scheduler.generation
-            result = await self.registry.run(decision.tool, decision.arguments, context)
-            if await self._finish_owned_stop(
+            skill_obj = self.registry.skills.get(decision.tool)
+            plan.phase = "executing"
+            plan.active_skill_name = decision.tool
+            plan.active_skill_cancellation = skill_obj.cancellation if skill_obj else None
+            try:
+                result = await self.registry.run(decision.tool, decision.arguments, context)
+            finally:
+                plan.active_skill_name = None
+                plan.active_skill_cancellation = None
+            if self._finish_owned_stop(
                 plan,
                 decision.tool,
                 dict(decision.arguments),
@@ -548,12 +592,10 @@ class TaskRunner:
                 generation_before,
             ):
                 return plan
-            if plan.owner and plan.generation != self.scheduler.generation:
-                plan.termination = "cancelled"
-                plan.final_reply = ""
-                return plan
+            if self._is_stale(plan):
+                return self._cancel_plan(plan)
 
-            post_state = await self.game.state()
+            post_state = await self._observe(plan)
             verification = self.verifier.verify(
                 decision.tool, decision.arguments, pre_state, post_state, result
             )
@@ -650,12 +692,10 @@ class TaskRunner:
         explored_targets: set[str] = set()
 
         while len(plan.steps) < plan.max_steps:
-            if plan.generation != self.scheduler.generation:
-                plan.termination = "cancelled"
-                plan.final_reply = ""
-                return plan
+            if self._is_stale(plan):
+                return self._cancel_plan(plan)
 
-            state = await self.game.state()
+            state = await self._observe(plan)
             if not state.connected:
                 plan.termination = "cancelled"
                 plan.final_reply = "机器人当前未连接到世界。"
@@ -799,7 +839,7 @@ class TaskRunner:
                 explored_targets.add(chosen_block)
                 exp_args = _build_skill_args(explore_skill, target=chosen_block)
                 exp_out = await self._execute_deterministic_step(
-                    plan, explore_skill, exp_args, context, await self.game.state()
+                    plan, explore_skill, exp_args, context, await self._observe(plan)
                 )
                 if exp_out is None:
                     return plan
@@ -819,9 +859,8 @@ class TaskRunner:
     def _owns_single_stop(self, generation_before: int, result: SkillResult, *, tool: str) -> bool:
         """True when this result is the only generation bump and still current.
 
-        ``stop`` and a scheduler-backed timeout each call ``scheduler.stop()`` once
-        and stamp ``stop_generation`` only if nothing else advanced generation
-        during that call. A later preempt or external stop makes the stamp stale.
+        The scheduler stamps the generation advanced by this request. A later
+        preempt or external stop makes the stamp stale.
         """
         stamped = result.data.get("stop_generation")
         current = self.scheduler.generation
@@ -853,7 +892,7 @@ class TaskRunner:
             return
         plan.termination = "completed"
 
-    async def _finish_owned_stop(
+    def _finish_owned_stop(
         self,
         plan: TaskPlan,
         tool: str,
@@ -862,20 +901,13 @@ class TaskRunner:
         result: SkillResult,
         generation_before: int,
     ) -> bool:
-        """Record a self-inflicted stop or timeout. Return whether it was consumed.
-
-        The player message is staged before the state read. If generation moves
-        while that read yields, the staged reply is discarded.
-        """
+        """Record a stop using its cancellation acknowledgement."""
         if not self._owns_single_stop(generation_before, result, tool=tool):
             return False
         self._stage_controlled_stop(plan, result)
-        post_state = await self.game.state()
-        if not self._owns_single_stop(generation_before, result, tool=tool):
-            plan.termination = "cancelled"
-            plan.final_reply = ""
-            return True
-        verification = self.verifier.verify(tool, arguments, pre_state, post_state, result)
+        plan.reply_generation = result.data.get("stop_generation")
+        plan.stop_reason = "skill_timeout" if result.status == "timed_out" else "player_stop"
+        verification = self.verifier.verify(tool, arguments, pre_state, pre_state, result)
         plan.steps.append(
             TaskStep(
                 index=len(plan.steps) + 1,
@@ -902,17 +934,23 @@ class TaskRunner:
         plan.skill_calls += 1
         plan.deterministic_steps += 1
         generation_before = self.scheduler.generation
-        result = await self.registry.run(skill.name, args, context)
-        if await self._finish_owned_stop(
+        plan.phase = "executing"
+        plan.active_skill_name = skill.name
+        plan.active_skill_cancellation = skill.cancellation
+        try:
+            result = await self.registry.run(skill.name, args, context)
+        finally:
+            plan.active_skill_name = None
+            plan.active_skill_cancellation = None
+        if self._finish_owned_stop(
             plan, skill.name, dict(args), pre_state, result, generation_before
         ):
             return None
-        if plan.generation != self.scheduler.generation:
-            plan.termination = "cancelled"
-            plan.final_reply = ""
+        if self._is_stale(plan):
+            self._cancel_plan(plan)
             return None
 
-        post_state = await self.game.state()
+        post_state = await self._observe(plan)
         verification = self.verifier.verify(skill.name, args, pre_state, post_state, result)
         plan.steps.append(
             TaskStep(

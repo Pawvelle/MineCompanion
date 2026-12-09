@@ -1,6 +1,7 @@
 """Register allowlisted skills and validate parameters at the execution boundary."""
 
 import asyncio
+import logging
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
@@ -10,6 +11,8 @@ from .client import GameClient, GameError
 from .scheduler import TaskScheduler
 from .schemas import SkillResult, StrictModel
 
+LOGGER = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True)
 class SkillContext:
@@ -18,6 +21,13 @@ class SkillContext:
     player: str
     owner: bool
     generation: int
+
+    def is_cancelled(self) -> bool:
+        return self.generation != self.scheduler.generation
+
+    def check_cancelled(self) -> None:
+        if self.is_cancelled():
+            raise asyncio.CancelledError("任务代际已失效")
 
 
 @dataclass(frozen=True)
@@ -63,16 +73,48 @@ class SkillRegistry:
             parameters = skill.parameters.model_validate(arguments)
         except ValidationError:
             return SkillResult(status="failed", message="技能参数无效。")
+
+        scheduler = context.scheduler
         try:
             async with asyncio.timeout(skill.timeout):
-                return SkillResult.model_validate(await skill.execute(context, parameters))
+                result = SkillResult.model_validate(
+                    await scheduler.run_for_generation(
+                        context.generation, skill.execute(context, parameters)
+                    )
+                )
+            if context.is_cancelled() and not (
+                name == "stop" and result.data.get("stop_generation") == scheduler.generation
+            ):
+                return SkillResult(status="cancelled", message="指令已失效。")
+            return result
         except TimeoutError:
-            data: dict = {}
-            if skill.cancellation == "scheduler":
-                generation_before = context.scheduler.generation
-                await context.scheduler.stop()
-                if context.scheduler.generation == generation_before + 1:
-                    data["stop_generation"] = context.scheduler.generation
-            return SkillResult(status="timed_out", message="技能执行超时。", data=data)
-        except GameError as exc:
-            return SkillResult(status="failed", message=str(exc))
+            if context.is_cancelled():
+                return SkillResult(status="cancelled", message="指令已失效。")
+            if skill.cancellation != "scheduler":
+                return SkillResult(status="timed_out", message="技能执行超时。")
+            applied, cancel_result = await scheduler.cancel_for_timeout(context.generation)
+            if not applied:
+                return SkillResult(status="cancelled", message="指令已失效。")
+            message = "技能执行超时。"
+            if not cancel_result.data["cancel_confirmed"]:
+                message = "技能执行超时，但游戏端尚未确认动作停止。"
+            return SkillResult(status="timed_out", message=message, data=cancel_result.data)
+        except asyncio.CancelledError:
+            caller = asyncio.current_task()
+            if context.is_cancelled() and caller is not None and not caller.cancelling():
+                return SkillResult(status="cancelled", message="指令已失效。")
+            raise
+        except Exception as exc:
+            if isinstance(exc, GameError):
+                message = str(exc)
+            else:
+                LOGGER.exception("技能 %s 执行异常", name)
+                message = f"技能执行异常：{exc}"
+            if (
+                skill.cancellation == "scheduler"
+                and scheduler.active_generation == context.generation
+            ):
+                cleanup = await scheduler.cancel_active_for(context.generation)
+                if not cleanup.data.get("cancel_confirmed") and not context.is_cancelled():
+                    message += " 游戏端尚未确认动作停止。"
+            return SkillResult(status="failed", message=message)
