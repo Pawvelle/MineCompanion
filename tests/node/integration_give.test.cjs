@@ -83,7 +83,7 @@ test('give_item distinguishes dropped_unconfirmed and rejects self-pickup', asyn
     (...r) => res1.push(r),
     () => {}
   )
-  await new Promise(resolve => setTimeout(resolve, 2300))
+  await new Promise(resolve => setTimeout(resolve, 3600))
   assert.equal(res1[0][0], 'succeeded')
   assert.equal(res1[0][2].dropped_count, 4)
   assert.equal(res1[0][2].confirmed_received, false)
@@ -105,7 +105,7 @@ test('give_item distinguishes dropped_unconfirmed and rejects self-pickup', asyn
     (...r) => res2.push(r),
     () => {}
   )
-  await new Promise(resolve => setTimeout(resolve, 2300))
+  await new Promise(resolve => setTimeout(resolve, 3600))
   assert.equal(res2[0][0], 'failed')
   assert.equal(res2[0][2].delivery_status, 'failed')
 })
@@ -123,4 +123,43 @@ test('give_item fails immediately when player missing or inventory insufficient'
   await tick()
   assert.equal(res[0][0], 'failed')
   assert.equal(res[0][2].dropped_count, 0)
+})
+
+test('give_item uses aimed block_dig drop when _client.write and equip are available', async () => {
+  const packets = []
+  const equipped = []
+  const target = { id: 42, username: 'Steve', position: new Vec3(5, 64, 0) }
+  const { bot, items } = createGiveBot({
+    inventory: [{ type: 924, name: 'stone_pickaxe', count: 1 }],
+    playerEntity: target
+  })
+  bot.equip = async entry => {
+    equipped.push(entry.name)
+    bot.heldItem = entry
+  }
+  bot._client = {
+    write(name, body) {
+      packets.push({ name, body })
+      if (name === 'block_dig' && body.status === 4) {
+        items.length = 0
+        setTimeout(() => bot.emit('playerCollect', target, { name: 'item' }), 50)
+      }
+    }
+  }
+  const outcomes = []
+  give.start(
+    bot,
+    { item: 'stone_pickaxe', player: 'Steve', count: 1 },
+    new AbortController().signal,
+    (...r) => outcomes.push(r),
+    () => {}
+  )
+  await new Promise(resolve => setTimeout(resolve, 700))
+  assert.deepEqual(equipped, ['stone_pickaxe'])
+  assert.equal(packets.length, 1)
+  assert.equal(packets[0].name, 'block_dig')
+  assert.equal(packets[0].body.status, 4)
+  assert.equal(outcomes[0][0], 'succeeded')
+  assert.equal(outcomes[0][2].confirmed_received, true)
+  assert.equal(outcomes[0][2].delivery_status, 'confirmed_picked_up')
 })

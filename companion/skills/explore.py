@@ -12,7 +12,7 @@ _ID_PATTERN = r"^[a-z][a-z0-9_]{1,63}$"
 
 class ExploreAreaParameters(StrictModel):
     target: str | None = Field(default=None, pattern=_ID_PATTERN)
-    distance: int = Field(default=16, ge=4, le=48)
+    distance: int = Field(default=16, ge=4, le=64)
 
 
 async def explore_area(context: SkillContext, params: ExploreAreaParameters) -> SkillResult:

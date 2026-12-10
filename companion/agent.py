@@ -28,8 +28,8 @@ if TYPE_CHECKING:
 
 LOGGER = logging.getLogger(__name__)
 STOP = re.compile(
-    r"^(?:!stop\b|停止(?:跟随|动作|任务)?|停下|别跟了|先别跟了|原地等我)"
-    r"(?:[，。！,.!\s]|$)",
+    r"^(?:!stop\b|停止(?:(?:当前|现在|目前|所有|一切)?(?:跟随|动作|任务))?"
+    r"|停下|别跟了|先别跟了|原地等我)(?:[，。！,.!\s]|$)",
     re.IGNORECASE,
 )
 

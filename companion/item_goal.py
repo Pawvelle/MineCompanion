@@ -53,7 +53,10 @@ def _preferred_blocks(
     candidates = [b for b in source_blocks if b not in blocked] or list(source_blocks)
     ordered = sorted(
         candidates,
-        key=lambda b: (0 if b in nearby else 1, source_blocks.index(b)),
+        key=lambda b: (
+            0 if b in nearby else (2 if b == "cobblestone" and "stone" in candidates else 1),
+            source_blocks.index(b),
+        ),
     )
     return tuple(ordered[:6])
 
@@ -77,10 +80,15 @@ def _score_recipe(
             nearby_bonus -= 2
         if ing.startswith("bamboo") and recipe.output == "stick":
             penalized += 10
-        if ing in {"blackstone", "cobbled_deepslate"} and (
-            "stone" in nearby or "cobblestone" in nearby
+        if ing == "blackstone" and ing not in nearby and have == 0:
+            penalized += 20
+        elif (
+            ing == "cobbled_deepslate"
+            and ing not in nearby
+            and "deepslate" not in nearby
+            and have == 0
         ):
-            penalized += 5
+            penalized += 8
         if ing.endswith("_log") and ing in nearby and ing not in blocked:
             nearby_bonus -= 4
         if ing.endswith("_planks"):
@@ -121,8 +129,12 @@ def plan_item_goal(
     blocked = set(blocked_blocks)
     steps: list[GoalStep] = []
     missing_raw: dict[str, int] = {}
-    planned_table = inv.get("crafting_table", 0) > 0 or "crafting_table" in nearby
-    planned_furnace = inv.get("furnace", 0) > 0 or "furnace" in nearby
+    planned_table = inv.get("crafting_table", 0) > 0 or (
+        "crafting_table" in nearby and "crafting_table" not in blocked
+    )
+    planned_furnace = inv.get("furnace", 0) > 0 or (
+        "furnace" in nearby and "furnace" not in blocked
+    )
     needs_table_any = False
 
     def _ensure_tool_for_block(block_name: str, depth: int, visiting: frozenset[str]) -> str | None:

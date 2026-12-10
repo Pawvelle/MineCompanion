@@ -90,6 +90,7 @@ function connect() {
     moves.scafoldingBlocks = []
     moves.allow1by1towers = false
     moves.canOpenDoors = false
+    moves.maxDropDown = 1
     current.pathfinder.setMovements(moves)
     connected = true
     failure = null

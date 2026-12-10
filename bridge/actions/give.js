@@ -1,15 +1,36 @@
 'use strict'
 
+const { Vec3 } = require('vec3')
 const { goals } = require('mineflayer-pathfinder')
 const {
   countInventory,
   delay,
+  inventoryItems,
   safeGoto,
   stopMovement,
   validCount,
   validIdentifier,
   validPlayerName
 } = require('./helpers')
+
+async function backoffFromTarget(bot, target, signal) {
+  const dx = bot.entity.position.x - target.position.x
+  const dz = bot.entity.position.z - target.position.z
+  const horiz = Math.hypot(dx, dz)
+  const ux = horiz > 0.05 ? dx / horiz : 1
+  const uz = horiz > 0.05 ? dz / horiz : 0
+  await safeGoto(
+    bot,
+    new goals.GoalNear(
+      target.position.x + ux * 2.0,
+      target.position.y,
+      target.position.z + uz * 2.0,
+      1
+    ),
+    signal,
+    3000
+  )
+}
 
 module.exports = {
   name: 'give_item',
@@ -79,8 +100,12 @@ module.exports = {
           target.position.y - bot.entity.position.y,
           target.position.z - bot.entity.position.z
         )
-        if (dist <= 2.8) break
+        if (dist <= 2.4 && dist >= 1.3) break
         try {
+          if (dist < 1.3) {
+            await backoffFromTarget(bot, target, signal)
+            break
+          }
           await safeGoto(
             bot,
             new goals.GoalNear(target.position.x, target.position.y, target.position.z, 2),
@@ -108,11 +133,24 @@ module.exports = {
         return
       }
 
-      const finalDist = Math.hypot(
+      let finalDist = Math.hypot(
         target.position.x - bot.entity.position.x,
         target.position.y - bot.entity.position.y,
         target.position.z - bot.entity.position.z
       )
+      if (finalDist < 1.3) {
+        try {
+          await backoffFromTarget(bot, target, signal)
+        } catch {
+          // Proceed from current spot if backoff space is blocked.
+        }
+        if (signal.aborted) return
+        finalDist = Math.hypot(
+          target.position.x - bot.entity.position.x,
+          target.position.y - bot.entity.position.y,
+          target.position.z - bot.entity.position.z
+        )
+      }
       if (finalDist > 4.5) {
         complete('failed', `未能走到玩家 ${player} 身边（当前距离 ${finalDist.toFixed(1)} 格）。`, {
           dropped_count: 0,
@@ -124,9 +162,10 @@ module.exports = {
 
       if (typeof bot.lookAt === 'function') {
         const aim = target.position.offset
-          ? target.position.offset(0, 1.2, 0)
-          : { x: target.position.x, y: target.position.y + 1.2, z: target.position.z }
+          ? target.position.offset(0, 0.2, 0)
+          : { x: target.position.x, y: target.position.y + 0.2, z: target.position.z }
         await bot.lookAt(aim, true)
+        await delay(100, signal)
       }
       if (signal.aborted) return
 
@@ -146,7 +185,35 @@ module.exports = {
 
       const preCount = countInventory(bot, itemName)
       try {
-        await bot.toss(itemDef.id, null, count)
+        if (typeof bot._client?.write === 'function' && typeof bot.equip === 'function') {
+          for (let i = 0; i < count && !signal.aborted; i++) {
+            const entry = inventoryItems(bot).find(
+              item => item.name === itemName || item.type === itemDef.id
+            )
+            if (!entry) break
+            if (bot.heldItem?.slot !== entry.slot) {
+              await bot.equip(entry, 'hand')
+              await delay(60, signal)
+              if (signal.aborted) return
+            }
+            bot._client.write('block_dig', {
+              status: 4,
+              location: new Vec3(0, 0, 0),
+              face: 0,
+              sequence: 0
+            })
+            await delay(80, signal)
+          }
+          await delay(150, signal)
+          if (signal.aborted) return
+          if (countInventory(bot, itemName) >= preCount && typeof bot.toss === 'function') {
+            await bot.toss(itemDef.id, null, count)
+            await delay(150, signal)
+          }
+        } else {
+          await bot.toss(itemDef.id, null, count)
+          await delay(150, signal)
+        }
       } catch (error) {
         cleanup()
         if (!signal.aborted) {
@@ -159,7 +226,6 @@ module.exports = {
         return
       }
 
-      await delay(150, signal)
       if (signal.aborted) return
       const afterDropCount = countInventory(bot, itemName)
       const droppedCount = Math.max(0, preCount - afterDropCount)
@@ -173,7 +239,7 @@ module.exports = {
         return
       }
 
-      for (let step = 0; step < 20 && !confirmedReceived && !signal.aborted; step++) {
+      for (let step = 0; step < 32 && !confirmedReceived && !signal.aborted; step++) {
         await delay(100, signal)
       }
       cleanup()

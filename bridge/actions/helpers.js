@@ -246,6 +246,15 @@ async function safeGoto(bot, goal, signal, timeoutMs = 10000) {
     if (timedOut && !signal?.aborted) {
       throw new Error('寻路超时。')
     }
+    if (!signal?.aborted && typeof goal?.isEnd === 'function' && bot.entity?.position) {
+      const pos = bot.entity.position
+      const floored = pos.floored
+        ? pos.floored()
+        : new Vec3(Math.floor(pos.x), Math.floor(pos.y), Math.floor(pos.z))
+      if (!goal.isEnd(floored)) {
+        throw new Error('未能到达目标位置。')
+      }
+    }
   } finally {
     if (timer) clearTimeout(timer)
     signal?.removeEventListener('abort', onAbort)

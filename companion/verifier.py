@@ -80,7 +80,13 @@ def _classify_failure(message: str, data: Mapping[str, Any]) -> tuple[FailureKin
         )
     ):
         return ("prerequisite_missing", True, f"缺少前置条件：{message}。请先补齐前置再重试。")
-    if data.get("missing_tool") or data.get("requires_table") or data.get("missing_ingredients"):
+    if (
+        data.get("missing_tool")
+        or data.get("requires_table")
+        or data.get("requires_furnace")
+        or data.get("missing_fuel")
+        or data.get("missing_ingredients")
+    ):
         return ("prerequisite_missing", True, f"缺少前置条件：{message}。")
     if any(
         kw in text

@@ -530,6 +530,7 @@ def test_filter_tools_excludes_navigate_on_pure_item_goal_but_keeps_compound():
     filtered_pure = agent.runner._filter_tools_for_plan(pure_item_plan, all_tools)
     assert "navigate_to" not in filtered_pure
     assert "follow" not in filtered_pure
+    assert "get_state" not in filtered_pure
     assert "collect_block" in filtered_pure
 
     compound_plan = agent.runner.create_plan(
@@ -542,3 +543,92 @@ def test_filter_tools_excludes_navigate_on_pure_item_goal_but_keeps_compound():
     filtered_compound = agent.runner._filter_tools_for_plan(compound_plan, all_tools)
     assert "navigate_to" in filtered_compound
     assert "collect_block" in filtered_compound
+
+
+async def test_planner_crafts_portable_crafting_table_when_nearby_table_unreachable():
+    class UnreachableTableBridge(FakeBridge):
+        def __init__(self) -> None:
+            super().__init__(
+                inventory={"oak_planks": 4, "cobblestone": 8},
+                resources=["crafting_table"],
+            )
+            self.craft_calls: list[str] = []
+
+        def _execute(self, name: str, args: dict) -> tuple[str, str | None, dict]:
+            if name == "craft_item":
+                self.craft_calls.append(args["item"])
+                if (
+                    args["item"] == "furnace"
+                    and not self._placed_table
+                    and self.inv.get("crafting_table", 0) <= 0
+                ):
+                    return (
+                        "failed",
+                        "合成 furnace 需要工作台，附近和背包均无 crafting_table。",
+                        {"crafted": 0, "requires_table": True},
+                    )
+                if args["item"] == "furnace" and self.inv.get("crafting_table", 0) > 0:
+                    self.inv["crafting_table"] -= 1
+                    if self.inv["crafting_table"] <= 0:
+                        del self.inv["crafting_table"]
+                    self._placed_table = True
+            return super()._execute(name, args)
+
+    game = UnreachableTableBridge()
+    scheduler = TaskScheduler(game)
+    model = MockModel(
+        [
+            Decision(
+                reply="",
+                tool="craft_item",
+                arguments={"item": "furnace", "count": 1},
+                continue_task=True,
+            )
+        ]
+    )
+    agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "制作一个熔炉", 0)
+        assert agent.last_plan is not None
+        assert agent.last_plan.termination == "completed"
+        assert game.inv.get("furnace", 0) >= 1
+        assert "crafting_table" in game.craft_calls
+    finally:
+        await scheduler.close()
+
+
+async def test_fast_stop_phrase_cancels_active_task_without_llm():
+    game = FakeBridge(inventory={}, resources=["oak_log"], action_delay=2.0)
+    scheduler = TaskScheduler(game)
+    model = MockModel(
+        [
+            Decision(
+                reply="",
+                tool="collect_block",
+                arguments={"block": "oak_log", "count": 4},
+                continue_task=True,
+            )
+        ]
+    )
+    agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
+    task = asyncio.create_task(agent.handle("Steve", "帮我采集 4 个原木。", 0))
+    try:
+        while game.active_action is None:
+            await asyncio.sleep(0.01)
+        await agent.handle("Steve", "停止当前动作。", scheduler.generation)
+        await task
+        assert any(a.status == "cancelled" for a in game.actions.values())
+        assert any(kw in game.replies[-1] for kw in ("已停止", "已取消"))
+        assert "当前没有正在执行的动作" not in game.replies[-1]
+    finally:
+        await scheduler.close()
+
+
+def test_item_goal_prefers_cobblestone_over_nether_blackstone_when_nearby_empty():
+    from companion.item_goal import plan_item_goal
+
+    data = load_game_data("26.1")
+    plan = plan_item_goal(data, "furnace", 1, inventory={}, nearby_blocks=[])
+    collect_blocks = [b for s in plan.steps if s.action == "collect" for b in s.source_blocks]
+    assert "cobblestone" in collect_blocks or "stone" in collect_blocks
+    assert "blackstone" not in collect_blocks

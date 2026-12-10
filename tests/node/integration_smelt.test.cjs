@@ -135,7 +135,7 @@ test('smelt_item loads input and fuel, waits for output, and collects ingots', a
     (...res) => outcomes.push(res),
     () => {}
   )
-  await new Promise(resolve => setTimeout(resolve, 600))
+  await new Promise(resolve => setTimeout(resolve, 800))
   assert.equal(outcomes[0][0], 'succeeded')
   assert.equal(outcomes[0][2].smelted, 3)
   assert.equal(items.find(i => i.name === 'iron_ingot').count, 3)
@@ -164,4 +164,48 @@ test('smelt_item fails clearly when fuel or furnace is missing', async () => {
   await tick()
   assert.equal(res2[0][0], 'failed')
   assert.equal(res2[0][2].requires_furnace, true)
+})
+
+test('smelt_item counts smelted output synced after furnace close', async () => {
+  const { bot, items } = createSmeltBot({
+    inventory: [
+      { type: 817, name: 'raw_iron', count: 2 },
+      { type: 897, name: 'coal', count: 1 }
+    ]
+  })
+  const origOpenFurnace = bot.openFurnace.bind(bot)
+  bot.openFurnace = async () => {
+    const f = await origOpenFurnace()
+    let pendingCount = 0
+    f.takeOutput = async () => {
+      const slot = f.outputItem()
+      pendingCount += slot?.count || 0
+      // Simulate Mineflayer 26.1 deferring bot.inventory sync until furnace window closes.
+      const itemsIdx = items.findIndex(i => i.name === 'iron_ingot')
+      if (itemsIdx >= 0) items.splice(itemsIdx, 1)
+      f.inputItem = () => null
+      const savedClose = f.close
+      f.close = () => {
+        savedClose()
+        if (pendingCount > 0) {
+          items.push({ slot: 45, name: 'iron_ingot', type: 819, count: pendingCount })
+          pendingCount = 0
+        }
+      }
+      f.outputItem = () => null
+    }
+    return f
+  }
+  const outcomes = []
+  smelt.start(
+    bot,
+    { input: 'raw_iron', output: 'iron_ingot', count: 2 },
+    new AbortController().signal,
+    (...res) => outcomes.push(res),
+    () => {}
+  )
+  await new Promise(resolve => setTimeout(resolve, 850))
+  assert.equal(outcomes[0][0], 'succeeded')
+  assert.equal(outcomes[0][2].smelted, 2)
+  assert.equal(bot.furnaceClosed, true)
 })

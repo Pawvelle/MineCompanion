@@ -127,9 +127,11 @@ module.exports = {
         }
       }
 
+      let takenOutput = 0
       let gained = Math.max(0, countInventory(bot, output) - initialOutput)
       let lastError = null
       let lastProgressAt = Date.now()
+      let lastFuelLoadAt = Date.now()
       let lastSignature = ''
 
       while (!signal.aborted && gained < toSmelt) {
@@ -140,9 +142,10 @@ module.exports = {
         if (outItem && outItem.type === outputDef.id) {
           const remaining = toSmelt - gained
           if (outItem.count >= remaining || !furnace.inputItem() || outItem.count >= 1) {
-            await furnace.takeOutput()
+            const taken = await furnace.takeOutput()
+            takenOutput += taken?.count || outItem.count || 1
             await delay(50, signal)
-            gained = Math.max(0, countInventory(bot, output) - initialOutput)
+            gained = Math.max(takenOutput, countInventory(bot, output) - initialOutput)
             lastProgressAt = Date.now()
             if (gained >= toSmelt) break
           }
@@ -150,7 +153,7 @@ module.exports = {
 
         const inItem = furnace.inputItem()
         const fuelItemNow = furnace.fuelItem()
-        const sig = `${inItem?.count ?? 0}:${furnace.outputItem()?.count ?? 0}:${furnace.progress ?? 0}:${gained}`
+        const sig = `${inItem?.count ?? 0}:${furnace.outputItem()?.count ?? 0}:${furnace.progress ?? 0}:${furnace.fuel ?? 0}:${gained}`
         if (sig !== lastSignature) {
           lastSignature = sig
           lastProgressAt = Date.now()
@@ -160,18 +163,26 @@ module.exports = {
           break
         }
 
-        if (!fuelItemNow && !(furnace.fuel > 0)) {
+        if (
+          !fuelItemNow &&
+          !(furnace.fuel > 0) &&
+          !(furnace.progress > 0) &&
+          Date.now() - lastFuelLoadAt > 2500
+        ) {
           const refill = selectFuelItem(bot, fuel)
           if (refill) {
             const perUnit = Math.max(0.25, itemsPerFuel(refill.name))
             const remainingItems = Math.max(1, toSmelt - gained)
             const needed = Math.max(1, Math.min(refill.count, Math.ceil(remainingItems / perUnit)))
             await furnace.putFuel(refill.type, null, needed)
+            lastFuelLoadAt = Date.now()
             lastProgressAt = Date.now()
           } else {
-            if (furnace.outputItem() && furnace.outputItem().type === outputDef.id) {
-              await furnace.takeOutput()
-              gained = Math.max(0, countInventory(bot, output) - initialOutput)
+            const out = furnace.outputItem()
+            if (out && out.type === outputDef.id) {
+              const taken = await furnace.takeOutput()
+              takenOutput += taken?.count || out.count || 1
+              gained = Math.max(takenOutput, countInventory(bot, output) - initialOutput)
             }
             lastError = '缺少熔炉燃料（如煤炭、木炭或木板）。'
             break
@@ -184,21 +195,24 @@ module.exports = {
         }
       }
 
-      if (!signal.aborted && furnace?.outputItem()?.type === outputDef.id && gained < toSmelt) {
+      const finalOut = furnace?.outputItem()
+      if (!signal.aborted && finalOut?.type === outputDef.id && gained < toSmelt) {
         try {
-          await furnace.takeOutput()
-          gained = Math.max(0, countInventory(bot, output) - initialOutput)
+          const taken = await furnace.takeOutput()
+          takenOutput += taken?.count || finalOut.count || 1
         } catch {}
       }
 
       closeFurnace()
+      await delay(150, signal)
       if (signal.aborted) return
 
-      if (gained > 0) {
+      const verifiedGained = Math.max(0, countInventory(bot, output) - initialOutput)
+      if (verifiedGained > 0) {
         complete('succeeded', null, {
           input,
           output,
-          smelted: gained,
+          smelted: verifiedGained,
           requested: count,
           placed_furnace: furnaceOutcome.placed
         })

@@ -348,7 +348,9 @@ class TaskRunner:
         return [
             t
             for t in all_tools
-            if (allow_follow or t != "follow") and (allow_navigate or t != "navigate_to")
+            if (allow_follow or t != "follow")
+            and (allow_navigate or t != "navigate_to")
+            and t != "get_state"
         ]
 
     def _can_run_deterministic(self, plan: TaskPlan, allowed: set[str]) -> bool:
@@ -893,8 +895,24 @@ class TaskRunner:
                     blocked_blocks.append(chosen_block)
                 continue
 
-            # Failure handling inside deterministic solver: switch source block or explore.
+            # Failure handling inside deterministic solver: fallback or explore.
             plan.replan_count += 1
+            failure_text = plan.last_failure or ""
+            if (
+                next_step.action == "craft"
+                and next_step.requires_table
+                and "crafting_table" not in blocked_blocks
+                and ("crafting_table" in failure_text or "工作台" in failure_text)
+            ):
+                blocked_blocks.append("crafting_table")
+                continue
+            if (
+                next_step.action == "smelt"
+                and "furnace" not in blocked_blocks
+                and ("furnace" in failure_text or "熔炉" in failure_text)
+            ):
+                blocked_blocks.append("furnace")
+                continue
             if chosen_block and chosen_block not in blocked_blocks:
                 blocked_blocks.append(chosen_block)
             if (
