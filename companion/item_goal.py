@@ -252,7 +252,17 @@ def plan_item_goal(
                 _expand("furnace", 1, depth + 1, next_visiting)
                 planned_furnace = True
             _expand(raw_input, input_qty * deficit, depth + 1, next_visiting)
-            if inv.get("coal", 0) == 0 and inv.get("charcoal", 0) == 0:
+            has_usable_fuel = (
+                inv.get("coal", 0) > 0
+                or inv.get("charcoal", 0) > 0
+                or inv.get("coal_block", 0) > 0
+                or sum(v for k, v in inv.items() if k.endswith(("_planks", "_log"))) >= 2
+            )
+            if not has_usable_fuel or (
+                inv.get("coal", 0) == 0
+                and inv.get("charcoal", 0) == 0
+                and ("coal_ore" in nearby or "deepslate_coal_ore" in nearby)
+            ):
                 _expand("coal", 1, depth + 1, next_visiting)
             steps.append(
                 GoalStep(

@@ -64,6 +64,22 @@ SMELTING_RECIPES: dict[str, tuple[str, int]] = {
     "dried_kelp": ("kelp", 1),
 }
 
+SMELTING_INPUT_VARIANTS: dict[str, tuple[str, ...]] = {
+    "iron_ingot": ("raw_iron", "iron_ore", "deepslate_iron_ore"),
+    "gold_ingot": ("raw_gold", "gold_ore", "deepslate_gold_ore"),
+    "copper_ingot": ("raw_copper", "copper_ore", "deepslate_copper_ore"),
+    "charcoal": (
+        "oak_log",
+        "birch_log",
+        "spruce_log",
+        "dark_oak_log",
+        "jungle_log",
+        "acacia_log",
+        "mangrove_log",
+        "cherry_log",
+    ),
+}
+
 # Bilingual Chinese <-> Minecraft item IDs for open-ended goal recognition.
 ITEM_ALIASES_ZH: dict[str, tuple[str, ...]] = {
     "石镐": ("stone_pickaxe",),
@@ -101,11 +117,15 @@ ITEM_ALIASES_ZH: dict[str, tuple[str, ...]] = {
     "石头": ("cobblestone", "stone"),
     "煤炭": ("coal",),
     "煤": ("coal",),
+    "铁矿石": ("raw_iron", "iron_ore"),
     "铁矿": ("raw_iron", "iron_ore"),
     "粗铁": ("raw_iron",),
     "铁锭": ("iron_ingot",),
+    "金矿石": ("raw_gold", "gold_ore"),
     "金锭": ("gold_ingot",),
+    "铜矿石": ("raw_copper", "copper_ore"),
     "铜锭": ("copper_ingot",),
+    "木炭": ("charcoal",),
     "钻石": ("diamond",),
     "面包": ("bread",),
     "苹果": ("apple",),
@@ -414,6 +434,21 @@ class GameData:
 
     def smelting_source(self, item_name: str) -> tuple[str, int] | None:
         return SMELTING_RECIPES.get(item_name)
+
+    def smelting_inputs_for(self, output_item: str) -> list[str]:
+        if output_item in SMELTING_INPUT_VARIANTS:
+            return list(SMELTING_INPUT_VARIANTS[output_item])
+        spec = SMELTING_RECIPES.get(output_item)
+        return [spec[0]] if spec else []
+
+    def smelting_output_for(self, input_item: str) -> str | None:
+        for output_item, inputs in SMELTING_INPUT_VARIANTS.items():
+            if input_item in inputs:
+                return output_item
+        for output_item, (src, _) in SMELTING_RECIPES.items():
+            if src == input_item:
+                return output_item
+        return None
 
     def food_info(self, item_name: str) -> FoodSpec | None:
         return self.foods_by_name.get(item_name)

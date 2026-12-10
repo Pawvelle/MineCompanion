@@ -346,7 +346,10 @@ class ExecutionVerifier:
         delta: dict[str, int],
         result: SkillResult,
     ) -> VerificationOutcome:
-        if not target:
+        raw_output = result.data.get("output")
+        output_name = raw_output if isinstance(raw_output, str) else None
+        resolved_target = output_name or target
+        if not resolved_target:
             return VerificationOutcome(
                 status="unverifiable",
                 failure_kind="none",
@@ -355,24 +358,24 @@ class ExecutionVerifier:
                 recoverable=True,
                 inventory_delta=delta,
             )
-        gained = delta.get(target, 0)
+        gained = delta.get(resolved_target, 0)
         if gained <= 0:
             return VerificationOutcome(
                 status="failed",
                 failure_kind="prerequisite_missing",
-                evidence=f"烧炼 {target} 后背包未增加（delta={delta}）",
-                critique=f"烧炼 {target} 未产生产物，请核对熔炉、原料与燃料。",
+                evidence=f"烧炼 {resolved_target} 后背包未增加（delta={delta}）",
+                critique=f"烧炼 {resolved_target} 未产生产物，请核对熔炉、原料与燃料。",
                 recoverable=True,
                 inventory_delta=delta,
             )
         return VerificationOutcome(
             status="succeeded",
             failure_kind="none",
-            evidence=f"成功烧炼 {target}×{gained}",
+            evidence=f"成功烧炼 {resolved_target}×{gained}",
             critique="",
             recoverable=False,
             inventory_delta=delta,
-            acquired={target: gained},
+            acquired={resolved_target: gained},
         )
 
     def _verify_deliver(
@@ -397,8 +400,10 @@ class ExecutionVerifier:
             qty = removed if removed > 0 else int(dropped)
         else:
             qty = int(dropped) if isinstance(dropped, int) else 0
-        if confirmed is True or (isinstance(confirmed, int) and confirmed > 0):
-            evidence = f"已交出 {target or '物品'}×{qty}，且玩家已确认拾取（{confirmed}）"
+        if confirmed is True:
+            evidence = f"已交出 {target or '物品'}×{qty}，且玩家已确认拾取"
+        elif isinstance(confirmed, int) and confirmed > 0:
+            evidence = f"已交出 {target or '物品'}×{qty}，且玩家已确认拾取×{confirmed}"
         else:
             evidence = f"已向玩家位置丢出 {target or '物品'}×{qty}，玩家是否拾取暂未确认"
         return VerificationOutcome(

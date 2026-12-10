@@ -41,7 +41,7 @@ class ModelSettings(StrictModel):
 
 
 class AgentSettings(StrictModel):
-    max_steps: int = Field(default=10, ge=1, le=20)
+    max_steps: int = Field(default=15, ge=1, le=30)
     context_max_chars: int = Field(default=5200, ge=1500, le=32000)
     eat_threshold: float = Field(default=12.0, ge=1.0, le=19.0)
     persona: PersonaConfig = Field(default_factory=PersonaConfig)

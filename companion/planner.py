@@ -80,6 +80,8 @@ QUERY_ONLY_MARKERS = (
     "是否",
 )
 FOLLOW_MARKERS = ("跟着", "跟随", "跟我", "follow")
+EAT_VERBS = ("吃", "进食", "eat")
+SMELT_VERBS = ("烧炼", "熔炼", "冶炼", "烧", "烤", "smelt", "cook")
 ITEM_WORKFLOW_KEYWORDS = (
     "collect",
     "mine",
@@ -152,6 +154,10 @@ def parse_goal_intent(data: GameData, text: str, player: str) -> tuple[str | Non
     has_action_intent = any(v in lowered or v in text for v in (*CRAFT_VERBS, *DELIVER_VERBS))
     if not has_action_intent:
         return None, 1, None
+    if any(v in lowered or v in text for v in EAT_VERBS) and not any(
+        v in lowered or v in text for v in (*CRAFT_VERBS, *DELIVER_VERBS)
+    ):
+        return None, 1, None
     # Avoid treating pure state/inventory questions (without craft/collect verbs) as craft goals.
     if any(q in text for q in QUERY_ONLY_MARKERS) and not any(
         v in lowered or v in text for v in ("做", "制作", "合成", "采集", "挖", "craft", "mine")
@@ -161,6 +167,12 @@ def parse_goal_intent(data: GameData, text: str, player: str) -> tuple[str | Non
     if not candidates:
         return None, 1, None
     target_item = candidates[0]
+    if any(v in lowered or v in text for v in SMELT_VERBS) and not any(
+        v in lowered or v in text for v in ("采集", "收集", "挖", "采", "collect", "mine", "gather")
+    ):
+        smelt_out = data.smelting_output_for(target_item)
+        if smelt_out is not None:
+            target_item = smelt_out
     count = parse_chinese_number(without_coordinate_references(text)) or 1
     deliver_to = player if any(v in lowered or v in text for v in DELIVER_VERBS) else None
     return target_item, count, deliver_to
@@ -329,9 +341,15 @@ class TaskRunner:
             return [tool for tool in all_tools if tool == "navigate_to"]
         if not plan.target_item:
             return all_tools
-        if any(m in plan.goal.lower() for m in FOLLOW_MARKERS):
-            return all_tools
-        return [t for t in all_tools if t != "follow"]
+        allow_follow = any(m in plan.goal.lower() for m in FOLLOW_MARKERS)
+        allow_navigate = without_coordinate_references(plan.goal) != plan.goal or any(
+            m in plan.goal for m in ("坐标", "走到", "前往", "导航到", "移动到")
+        )
+        return [
+            t
+            for t in all_tools
+            if (allow_follow or t != "follow") and (allow_navigate or t != "navigate_to")
+        ]
 
     def _can_run_deterministic(self, plan: TaskPlan, allowed: set[str]) -> bool:
         if not (self.enable_deterministic and plan.owner and plan.target_item):
