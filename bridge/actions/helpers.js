@@ -243,6 +243,7 @@ async function safeGoto(bot, goal, signal, timeoutMs = 10000) {
   }, timeoutMs) : null
   try {
     await bot.pathfinder.goto(goal)
+    signal?.throwIfAborted()
     if (timedOut && !signal?.aborted) {
       throw new Error('寻路超时。')
     }
@@ -258,6 +259,7 @@ async function safeGoto(bot, goal, signal, timeoutMs = 10000) {
   } finally {
     if (timer) clearTimeout(timer)
     signal?.removeEventListener('abort', onAbort)
+    stopMovement(bot)
   }
 }
 
@@ -355,7 +357,8 @@ async function findOrPlaceUtilityBlock(bot, blockName, signal, maxDistance = 16)
     matching: blockDef.id,
     point: origin,
     maxDistance,
-    count: 8
+    count: 8,
+    ...(bot.canSeeBlock ? { useExtraInfo: block => bot.canSeeBlock(block) } : {})
   }) || []
 
   const sorted = [...foundPositions].sort((a, b) => {
@@ -375,7 +378,7 @@ async function findOrPlaceUtilityBlock(bot, blockName, signal, maxDistance = 16)
       }
     }
     const block = bot.blockAt?.(pos)
-    if (block && block.name === blockName) {
+    if (block && block.name === blockName && bot.canSeeBlock?.(block) !== false) {
       return { block, placed: false }
     }
   }

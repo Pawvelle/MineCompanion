@@ -43,3 +43,9 @@ Python 启动 Bridge 后从 stdout 的 `BRIDGE_READY <port>` 读到临时端口�
 | `explore_area` | 可选 `target`（可空标识符）、`distance`（4..48） | 返回 `position`, `found_target`, `target_position` 及探索移动距离 `moved` | 停止寻路目标与移动控制 |
 
 `bridge/perception.js` 保持 12 格资源采样与 16 格实体采样，并在位置移动 >= 2 格时使 1 秒缓存失效；当世界中存在 `crafting_table` 或 `furnace` 时额外保留 16 格内最多 4 处功能方块，避免被周围矿石/石头挤出观测窗口。
+
+## v2 有限地形动作
+
+默认移动只沿可通行路线，不挖矿、不放置支撑和不开门。有限 `navigate_to` 可以在步行路线失败后尝试近距离脚手架和向上阶梯。脚手架仅使用指定可用材料，计划最多六处放置，执行逐项复查。阶梯每次只向水平方向相邻的格子升降一级，检查支持、落脚空间、危险液体、重力方块和工具。到点回执新增 `movement`，其值为 `walk`、`scaffold` 或 `staircase`。取消仍通过同一动作互斥与 drain 路径处理。
+
+`explore_area` 的可选 `strategy` 取 `surface` 或 `stairs`。后者从当前位置按可选 `heading` 开辟最多四级下降阶梯，heading 0–3 分别为 +X、+Z、−X、−Z。回执可附带实际踏过的 `trail`。目标只能通过当前视线发现。探索与采集不会向未观察矿物的坐标移动。采集找不到可见目标时返回 `data.code=resource_unseen`。

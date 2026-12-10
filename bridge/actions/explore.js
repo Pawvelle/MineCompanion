@@ -1,182 +1,96 @@
 'use strict'
 
-const { Vec3 } = require('vec3')
 const { goals } = require('mineflayer-pathfinder')
-const { hasExposedFace, safeGoto, stopMovement, validIdentifier } = require('./helpers')
+const { safeGoto, stopMovement, validIdentifier } = require('./helpers')
+const { directions, staircaseStep, visibleBlock } = require('./terrain')
 
-const ALLOWED_KEYS = new Set(['target', 'distance'])
-const DIRECTIONS = [
-  [1, 0],
-  [0, 1],
-  [-1, 0],
-  [0, -1],
-  [1, 1],
-  [-1, 1]
-]
-let dirCursor = 0
+const allowed = new Set(['target', 'distance', 'strategy', 'heading'])
+const explorations = new WeakMap()
+const point = ({ x, y, z }) => ({ x, y, z })
 
-function isWaterDest(bot, tx, baseY, tz) {
-  if (typeof bot.blockAt !== 'function') return false
-  const y0 = Math.floor(baseY)
-  for (let dy = 2; dy >= -4; dy--) {
-    const blk = bot.blockAt(new Vec3(tx, y0 + dy, tz))
-    if (blk?.name?.includes('water')) return true
+function inspect(bot, target) {
+  const id = target && bot.registry.blocksByName[target]?.id
+  if (!Number.isInteger(id)) return null
+  const [pos] = bot.findBlocks({
+    matching: id, maxDistance: 16, count: 1,
+    useExtraInfo: block => visibleBlock(bot, block)
+  })
+  return pos && visibleBlock(bot, bot.blockAt(pos)) ? point(pos) : null
+}
+
+async function explore(bot, { target, distance = 16, strategy = 'surface', heading }, signal) {
+  const start = bot.entity.position.clone()
+  const position = () => point(bot.entity.position)
+  const metrics = found => ({
+    position: position(), moved: bot.entity.position.distanceTo(start),
+    found_target: Boolean(found), target_position: found
+  })
+  const initial = inspect(bot, target)
+  if (initial) return { ...metrics(initial), strategy }
+
+  const last = explorations.get(bot) ?? 0
+  const first = heading ?? last
+  explorations.set(bot, (first + 1) % directions.length)
+  const ranked = directions.slice(first).concat(directions.slice(0, first))
+  if (strategy === 'stairs') {
+    const steps = Math.min(distance, 4)
+    const trail = [point(start.floored())]
+    const deadline = Date.now() + 18000
+    for (const direction of ranked) {
+      for (let i = 0; i < steps && Date.now() < deadline; i++) {
+        signal.throwIfAborted()
+        if (!await staircaseStep(bot, direction, -1, signal)) break
+        trail.push(point(bot.entity.position.floored()))
+        const found = inspect(bot, target)
+        if (found) return { ...metrics(found), strategy, trail }
+      }
+      if (trail.length > 1) return { ...metrics(null), strategy, trail }
+    }
+    return null
   }
-  return false
+  const deadline = Date.now() + 21000
+  for (const [dx, dz] of ranked) {
+    signal.throwIfAborted()
+    if (Date.now() >= deadline) break
+    const tx = Math.floor(start.x) + dx * Math.min(distance, 24)
+    const tz = Math.floor(start.z) + dz * Math.min(distance, 24)
+    try {
+      await safeGoto(bot, new goals.GoalXZ(tx, tz), signal, 4500)
+    } catch {
+      signal.throwIfAborted()
+    }
+    const result = metrics(inspect(bot, target))
+    if (result.found_target || result.moved >= 4) return { ...result, strategy }
+  }
+  return null
 }
 
 module.exports = {
   name: 'explore_area',
   continuous: false,
   validate(args) {
-    const keys = Object.keys(args)
-    if (!keys.every(key => ALLOWED_KEYS.has(key))) return false
-    if (Object.hasOwn(args, 'target') && args.target !== null && !validIdentifier(args.target)) {
-      return false
-    }
-    if (
-      Object.hasOwn(args, 'distance') &&
-      (!Number.isSafeInteger(args.distance) || args.distance < 4 || args.distance > 64)
-    ) {
-      return false
-    }
-    return true
+    return Object.keys(args).every(key => allowed.has(key)) &&
+      (args.target === undefined || args.target === null || validIdentifier(args.target)) &&
+      (args.distance === undefined ||
+        (Number.isSafeInteger(args.distance) && args.distance >= 4 && args.distance <= 64)) &&
+      (args.strategy === undefined || ['surface', 'stairs'].includes(args.strategy)) &&
+      (args.heading === undefined ||
+        (Number.isSafeInteger(args.heading) && args.heading >= 0 && args.heading <= 3))
   },
-  start(bot, { target = null, distance = 16 }, signal, complete, registerDrain) {
-    const cleanup = () => stopMovement(bot)
+  start(bot, args, signal, complete, registerDrain) {
+    const cleanup = () => {
+      stopMovement(bot)
+      if (bot.targetDigBlock) bot.stopDigging()
+    }
     signal.addEventListener('abort', cleanup, { once: true })
-    registerDrain(async () => cleanup())
-
-    ;(async () => {
-      const softDeadlineAt = Date.now() + 22000
-      const startPos = {
-        x: bot.entity.position.x,
-        y: bot.entity.position.y,
-        z: bot.entity.position.z
-      }
-      const targetDef = target ? bot.registry?.blocksByName?.[target] : null
-
-      if (targetDef && typeof bot.findBlocks === 'function') {
-        const minY = Math.floor(startPos.y) - 6
-        const maxY = Math.floor(startPos.y) + 6
-        const hasBlockAt = typeof bot.blockAt === 'function'
-        const distant = bot.findBlocks({
-          matching: targetDef.id,
-          point: bot.entity.position,
-          maxDistance: 40,
-          count: 64,
-          ...(hasBlockAt
-            ? {
-                useExtraInfo: block => {
-                  if (!block?.position) return false
-                  if (block.position.y < minY || block.position.y > maxY) return false
-                  const dist = Math.hypot(
-                    block.position.x - startPos.x,
-                    block.position.y - startPos.y,
-                    block.position.z - startPos.z
-                  )
-                  if (dist <= 12) return false
-                  const above = bot.blockAt(new Vec3(block.position.x, block.position.y + 1, block.position.z))
-                  if (above?.name?.includes('water')) return false
-                  return hasExposedFace(bot, block.position)
-                }
-              }
-            : {})
-        })
-        const farTargets = distant
-          .filter(pos => {
-            const dist = Math.hypot(pos.x - startPos.x, pos.y - startPos.y, pos.z - startPos.z)
-            if (dist <= 12) return false
-            if (!hasBlockAt) return true
-            if (pos.y < minY || pos.y > maxY) return false
-            const above = bot.blockAt(new Vec3(pos.x, pos.y + 1, pos.z))
-            if (above?.name?.includes('water')) return false
-            return hasExposedFace(bot, pos)
-          })
-          .sort((a, b) => {
-            const da = Math.hypot(a.x - startPos.x, a.y - startPos.y, a.z - startPos.z)
-            const db = Math.hypot(b.x - startPos.x, b.y - startPos.y, b.z - startPos.z)
-            return da - db
-          })
-        for (const pos of farTargets.slice(0, 3)) {
-          if (signal.aborted || Date.now() >= softDeadlineAt) break
-          try {
-            await safeGoto(bot, new goals.GoalNear(pos.x, pos.y, pos.z, 5), signal, 6000)
-            if (signal.aborted) return
-            const cur = bot.entity.position
-            const moved = Math.hypot(cur.x - startPos.x, cur.z - startPos.z)
-            if (moved >= 4) {
-              complete('succeeded', null, {
-                position: { x: cur.x, y: cur.y, z: cur.z },
-                moved: Number(moved.toFixed(1)),
-                found_target: true,
-                target_position: { x: pos.x, y: pos.y, z: pos.z }
-              })
-              return
-            }
-          } catch {
-            if (signal.aborted) return
-          }
-        }
-      }
-
-      let movedMax = 0
-      const stepDist = Math.min(distance, 24)
-      const rotatedDirs = DIRECTIONS.slice(dirCursor).concat(DIRECTIONS.slice(0, dirCursor))
-      dirCursor = (dirCursor + 1) % DIRECTIONS.length
-      const triedDirs = new Set()
-      for (const preferDry of [true, false]) {
-        for (const [dx, dz] of rotatedDirs) {
-          if (signal.aborted || Date.now() >= softDeadlineAt) break
-          const dirKey = `${dx},${dz}`
-          if (triedDirs.has(dirKey)) continue
-          const norm = Math.hypot(dx, dz) || 1
-          const tx = Math.round(startPos.x + (dx / norm) * stepDist)
-          const tz = Math.round(startPos.z + (dz / norm) * stepDist)
-          if (preferDry && isWaterDest(bot, tx, startPos.y, tz)) continue
-          triedDirs.add(dirKey)
-          try {
-            await safeGoto(bot, new goals.GoalXZ(tx, tz), signal, 6000)
-          } catch {
-            if (signal.aborted) return
-            continue
-          }
-          const cur = bot.entity.position
-          const distMoved = Math.hypot(cur.x - startPos.x, cur.z - startPos.z)
-          movedMax = Math.max(movedMax, distMoved)
-          if (distMoved >= 4) {
-            let targetPos = null
-            if (targetDef && typeof bot.findBlocks === 'function') {
-              const found = bot.findBlocks({
-                matching: targetDef.id,
-                point: cur,
-                maxDistance: 16,
-                count: 4
-              })
-              if (found.length > 0) {
-                targetPos = { x: found[0].x, y: found[0].y, z: found[0].z }
-              }
-            }
-            complete('succeeded', null, {
-              position: { x: cur.x, y: cur.y, z: cur.z },
-              moved: Number(distMoved.toFixed(1)),
-              found_target: Boolean(targetPos),
-              target_position: targetPos
-            })
-            return
-          }
-        }
-      }
-
+    const active = explore(bot, args, signal)
+    registerDrain(() => active.catch(() => {}))
+    active.then(result => {
       if (signal.aborted) return
-      complete('failed', '周围方向均被阻挡，无法继续探索。', {
-        moved: Number(movedMax.toFixed(1)),
-        found_target: false
-      })
-    })().catch(error => {
-      if (!signal.aborted) {
-        complete('failed', error?.message || '探索移动失败。', { found_target: false })
-      }
+      if (result) complete('succeeded', null, result)
+      else complete('failed', '周围没有可安全继续的路线。', { code: 'no_safe_route' })
+    }, () => {
+      if (!signal.aborted) complete('failed', '探索移动受阻。', { code: 'route_interrupted' })
     })
   }
 }

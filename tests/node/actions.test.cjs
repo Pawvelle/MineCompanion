@@ -47,7 +47,7 @@ test('navigation verifies arrival before returning the observed position', async
   operations.get('navigate_to').start(bot, { x: 8, y: 64, z: 0 },
     new AbortController().signal, (...result) => outcomes.push(result))
   await tick()
-  assert.deepEqual(outcomes, [['succeeded', null, { position: { x: 8, y: 64, z: 0 } }]])
+  assert.deepEqual(outcomes, [['succeeded', null, { position: { x: 8, y: 64, z: 0 }, movement: 'walk' }]])
 })
 
 test('navigation clears input and ignores a late result after cancellation', async () => {
@@ -79,6 +79,7 @@ test('perception samples real block ids and flags nearby threats in the snapshot
       distant: { name: 'creeper', position: point(40, 64, 0) }
     },
     registry: { blocksByName: { iron_ore: { id: 22 } } },
+    canSeeBlock: () => true,
     findBlocks(options) {
       assert.deepEqual(options.matching, [22])
       assert.equal(options.maxDistance, 12)

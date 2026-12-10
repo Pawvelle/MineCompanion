@@ -34,7 +34,7 @@ function observe(bot) {
   const resources = bot.findBlocks({
     matching: [...resourceNames].map(name => bot.registry.blocksByName[name]?.id)
       .filter(Number.isInteger),
-    point: origin, maxDistance: 12, count: 12
+    point: origin, maxDistance: 12, count: 12, useExtraInfo: block => bot.canSeeBlock(block)
   }).flatMap(position => {
     const block = bot.blockAt(position)
     return block ? [{ name: block.name, position: point(position) }] : []
@@ -44,7 +44,8 @@ function observe(bot) {
     .filter(Number.isInteger)
   if (utilityIds.length > 0) {
     const seen = new Set(resources.map(r => `${r.position.x},${r.position.y},${r.position.z}`))
-    for (const position of bot.findBlocks({ matching: utilityIds, point: origin, maxDistance: 16, count: 4 })) {
+    for (const position of bot.findBlocks({ matching: utilityIds, point: origin, maxDistance: 16, count: 4,
+      useExtraInfo: block => bot.canSeeBlock(block) })) {
       const key = `${position.x},${position.y},${position.z}`
       if (seen.has(key)) continue
       const block = bot.blockAt(position)

@@ -4,9 +4,10 @@ const http = require('node:http')
 const { randomUUID } = require('node:crypto')
 const { isDeepStrictEqual } = require('node:util')
 const mineflayer = require('mineflayer')
-const { pathfinder, Movements } = require('mineflayer-pathfinder')
+const { pathfinder } = require('mineflayer-pathfinder')
 const { operations } = require('./actions')
 const { observe } = require('./perception')
+const { walkMovements } = require('./actions/terrain')
 
 const config = JSON.parse(process.env.MC_GAME)
 const token = process.env.MC_BRIDGE_TOKEN
@@ -85,13 +86,7 @@ function connect() {
   current.loadPlugin(pathfinder)
   current.on('spawn', () => {
     clearTimeout(connectTimer)
-    const moves = new Movements(current)
-    moves.canDig = false
-    moves.scafoldingBlocks = []
-    moves.allow1by1towers = false
-    moves.canOpenDoors = false
-    moves.maxDropDown = 1
-    current.pathfinder.setMovements(moves)
+    current.pathfinder.setMovements(walkMovements(current))
     connected = true
     failure = null
     publish('connection', { connected, version: current.version })

@@ -49,6 +49,10 @@ function createCollectBot({
       if (exposedKeys.has(key)) return { name: 'air', boundingBox: 'empty' }
       return { name: 'dirt', boundingBox: 'block' }
     },
+    canSeeBlock(block) {
+      const p = block.position
+      return exposedKeys.has(`${p.x},${p.y + 1},${p.z}`)
+    },
     pathfinder: {
       setGoal(goal) { bot.lastGoal = goal },
       async goto(goal) {
@@ -219,7 +223,7 @@ test('collect_block skips unreachable blocks and aborts cleanly via drain', asyn
   assert.equal(abortOutcomes.length, 0)
 })
 
-test('collect_block excavates shallow soft overburden when no exposed stone exists', async () => {
+test('collect_block never digs toward an unobserved target', async () => {
   const blocks = [
     { id: 1, name: 'stone', position: new Vec3(2, 62, 0), x: 2, y: 62, z: 0, harvestTools: { 914: true } },
     { id: 3, name: 'dirt', position: new Vec3(2, 63, 0), x: 2, y: 63, z: 0, boundingBox: 'block' },
@@ -246,7 +250,8 @@ test('collect_block excavates shallow soft overburden when no exposed stone exis
     () => {}
   )
   await new Promise(resolve => setTimeout(resolve, 420))
-  assert.equal(outcomes[0][0], 'succeeded')
-  assert.deepEqual(dug, ['grass_block', 'dirt', 'stone'])
-  assert.equal(items.find(i => i.name === 'cobblestone').count, 1)
+  assert.equal(outcomes[0][0], 'failed')
+  assert.equal(outcomes[0][2].code, 'resource_unseen')
+  assert.deepEqual(dug, [])
+  assert.equal(items.some(i => i.name === 'cobblestone'), false)
 })

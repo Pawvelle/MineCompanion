@@ -1,6 +1,8 @@
 'use strict'
 
 const { goals } = require('mineflayer-pathfinder')
+const { stopMovement } = require('./helpers')
+const { navigate } = require('./terrain')
 
 module.exports = {
   name: 'navigate_to',
@@ -9,29 +11,27 @@ module.exports = {
     return Object.keys(args).length === 3 && ['x', 'y', 'z'].every(axis =>
       Number.isSafeInteger(args[axis]) && Math.abs(args[axis]) <= 30000000)
   },
-  start(bot, { x, y, z }, signal, complete) {
+  start(bot, { x, y, z }, signal, complete, registerDrain) {
     const goal = new goals.GoalBlock(x, y, z)
-    const position = () => {
+    const finish = movement => {
       const { x, y, z } = bot.entity.position
-      return { x, y, z }
+      complete('succeeded', null, { position: { x, y, z }, movement })
     }
     if (goal.isEnd(bot.entity.position.floored())) {
-      complete('succeeded', null, { position: position() })
+      finish('walk')
       return
     }
-    signal.addEventListener('abort', () => {
-      bot.pathfinder.setGoal(null)
-      bot.clearControlStates()
-    }, { once: true })
-    bot.pathfinder.goto(goal).then(() => {
-      if (signal.aborted) return
-      if (goal.isEnd(bot.entity.position.floored())) {
-        complete('succeeded', null, { position: position() })
-      } else {
-        complete('failed', '位置尚未达到目标。')
-      }
+    const cleanup = () => {
+      stopMovement(bot)
+      if (bot.targetDigBlock) bot.stopDigging()
+    }
+    signal.addEventListener('abort', cleanup, { once: true })
+    const active = navigate(bot, goal, signal)
+    registerDrain?.(() => active.catch(() => {}))
+    active.then(movement => {
+      if (!signal.aborted) finish(movement)
     }, () => {
-      if (!signal.aborted) complete('failed', '无法抵达目标位置。')
+      if (!signal.aborted) complete('failed', '无法抵达目标位置。', { code: 'no_safe_route' })
     })
   }
 }
