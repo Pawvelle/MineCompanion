@@ -15,5 +15,14 @@ function registerActions(modules) {
 
 module.exports = {
   registerActions,
-  operations: registerActions([require('./follow'), require('./navigate')])
+  operations: registerActions([
+    require('./follow'),
+    require('./navigate'),
+    require('./collect'),
+    require('./craft'),
+    require('./smelt'),
+    require('./give'),
+    require('./eat'),
+    require('./explore')
+  ])
 }

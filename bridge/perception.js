@@ -19,7 +19,10 @@ const point = ({ x, y, z }) => ({ x, y, z })
 function observe(bot) {
   const origin = bot.entity.position
   const previous = cache.get(bot)
-  if (previous && Date.now() - previous.at < 1000) return previous.value
+  const moved = previous
+    ? Math.hypot(origin.x - previous.origin.x, origin.y - previous.origin.y, origin.z - previous.origin.z)
+    : Infinity
+  if (previous && Date.now() - previous.at < 1000 && moved < 2) return previous.value
   const entities = Object.values(bot.entities)
     .filter(entity => entity !== bot.entity && typeof entity.name === 'string' &&
       entity.position.distanceTo(origin) <= 16)
@@ -36,8 +39,23 @@ function observe(bot) {
     const block = bot.blockAt(position)
     return block ? [{ name: block.name, position: point(position) }] : []
   })
+  const utilityIds = ['crafting_table', 'furnace']
+    .map(name => bot.registry.blocksByName[name]?.id)
+    .filter(Number.isInteger)
+  if (utilityIds.length > 0) {
+    const seen = new Set(resources.map(r => `${r.position.x},${r.position.y},${r.position.z}`))
+    for (const position of bot.findBlocks({ matching: utilityIds, point: origin, maxDistance: 16, count: 4 })) {
+      const key = `${position.x},${position.y},${position.z}`
+      if (seen.has(key)) continue
+      const block = bot.blockAt(position)
+      if (block) {
+        seen.add(key)
+        resources.push({ name: block.name, position: point(position) })
+      }
+    }
+  }
   const value = { entities, resources }
-  cache.set(bot, { value, at: Date.now() })
+  cache.set(bot, { value, at: Date.now(), origin: point(origin) })
   return value
 }
 

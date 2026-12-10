@@ -1,0 +1,210 @@
+'use strict'
+
+const { goals } = require('mineflayer-pathfinder')
+const {
+  countInventory,
+  delay,
+  safeGoto,
+  stopMovement,
+  validCount,
+  validIdentifier,
+  validPlayerName
+} = require('./helpers')
+
+module.exports = {
+  name: 'give_item',
+  continuous: false,
+  validate(args) {
+    const keys = Object.keys(args)
+    return keys.length === 3 && keys.includes('item') && keys.includes('player') &&
+      keys.includes('count') && validIdentifier(args.item) &&
+      validPlayerName(args.player) && validCount(args.count)
+  },
+  start(bot, { item: itemName, player, count }, signal, complete, registerDrain) {
+    let collectListener = null
+    const cleanup = () => {
+      stopMovement(bot)
+      if (collectListener) {
+        bot.off?.('playerCollect', collectListener)
+        collectListener = null
+      }
+    }
+    signal.addEventListener('abort', cleanup, { once: true })
+    registerDrain(async () => cleanup())
+
+    ;(async () => {
+      const itemDef = bot.registry?.itemsByName?.[itemName]
+      if (!itemDef) {
+        complete('failed', `未知物品 ${itemName}。`, {
+          dropped_count: 0,
+          confirmed_received: false,
+          delivery_status: 'failed'
+        })
+        return
+      }
+
+      const heldTotal = countInventory(bot, itemName)
+      if (heldTotal < count) {
+        complete('failed', `背包中 ${itemName} 数量不足（有 ${heldTotal}/需 ${count}）。`, {
+          dropped_count: 0,
+          confirmed_received: false,
+          delivery_status: 'failed'
+        })
+        return
+      }
+
+      const getTarget = () => (Object.hasOwn(bot.players || {}, player) ? bot.players[player].entity : null)
+      let target = getTarget()
+      if (!target || player === bot.username) {
+        complete('failed', `找不到指定玩家 ${player}。`, {
+          dropped_count: 0,
+          confirmed_received: false,
+          delivery_status: 'failed'
+        })
+        return
+      }
+
+      for (let hop = 0; hop < 2; hop++) {
+        target = getTarget()
+        if (!target) {
+          complete('failed', `玩家 ${player} 离开了可见范围。`, {
+            dropped_count: 0,
+            confirmed_received: false,
+            delivery_status: 'failed'
+          })
+          return
+        }
+        const dist = Math.hypot(
+          target.position.x - bot.entity.position.x,
+          target.position.y - bot.entity.position.y,
+          target.position.z - bot.entity.position.z
+        )
+        if (dist <= 2.8) break
+        try {
+          await safeGoto(
+            bot,
+            new goals.GoalNear(target.position.x, target.position.y, target.position.z, 2),
+            signal
+          )
+        } catch {
+          if (signal.aborted) return
+          complete('failed', `无法接近玩家 ${player}。`, {
+            dropped_count: 0,
+            confirmed_received: false,
+            delivery_status: 'failed'
+          })
+          return
+        }
+      }
+
+      if (signal.aborted) return
+      target = getTarget()
+      if (!target) {
+        complete('failed', `玩家 ${player} 离开了可见范围。`, {
+          dropped_count: 0,
+          confirmed_received: false,
+          delivery_status: 'failed'
+        })
+        return
+      }
+
+      const finalDist = Math.hypot(
+        target.position.x - bot.entity.position.x,
+        target.position.y - bot.entity.position.y,
+        target.position.z - bot.entity.position.z
+      )
+      if (finalDist > 4.5) {
+        complete('failed', `未能走到玩家 ${player} 身边（当前距离 ${finalDist.toFixed(1)} 格）。`, {
+          dropped_count: 0,
+          confirmed_received: false,
+          delivery_status: 'failed'
+        })
+        return
+      }
+
+      if (typeof bot.lookAt === 'function') {
+        const aim = target.position.offset
+          ? target.position.offset(0, 1.2, 0)
+          : { x: target.position.x, y: target.position.y + 1.2, z: target.position.z }
+        await bot.lookAt(aim, true)
+      }
+      if (signal.aborted) return
+
+      let confirmedReceived = false
+      collectListener = (collector, collected) => {
+        if (!collector || !target) return
+        if (collector.id !== undefined && target.id !== undefined && collector.id === target.id) {
+          confirmedReceived = true
+        } else if (collector === target || collector.username === player) {
+          confirmedReceived = true
+        }
+        if (collected?.name && collected.name !== 'item' && collected.name !== itemName) {
+          // Keep confirmedReceived true if target picked up item entity or matching item.
+        }
+      }
+      bot.on?.('playerCollect', collectListener)
+
+      const preCount = countInventory(bot, itemName)
+      try {
+        await bot.toss(itemDef.id, null, count)
+      } catch (error) {
+        cleanup()
+        if (!signal.aborted) {
+          complete('failed', error?.message || `丢出 ${itemName} 失败。`, {
+            dropped_count: 0,
+            confirmed_received: false,
+            delivery_status: 'failed'
+          })
+        }
+        return
+      }
+
+      await delay(150, signal)
+      if (signal.aborted) return
+      const afterDropCount = countInventory(bot, itemName)
+      const droppedCount = Math.max(0, preCount - afterDropCount)
+      if (droppedCount <= 0) {
+        cleanup()
+        complete('failed', `未能从背包丢出 ${itemName}。`, {
+          dropped_count: 0,
+          confirmed_received: false,
+          delivery_status: 'failed'
+        })
+        return
+      }
+
+      for (let step = 0; step < 20 && !confirmedReceived && !signal.aborted; step++) {
+        await delay(100, signal)
+      }
+      cleanup()
+      if (signal.aborted) return
+
+      const postCount = countInventory(bot, itemName)
+      if (!confirmedReceived && postCount >= preCount) {
+        complete('failed', `丢出的 ${itemName} 被机器人自己拾回，未完成交付。`, {
+          dropped_count: 0,
+          confirmed_received: false,
+          delivery_status: 'failed'
+        })
+        return
+      }
+
+      complete('succeeded', null, {
+        item: itemName,
+        player,
+        dropped_count: droppedCount,
+        confirmed_received: confirmedReceived,
+        delivery_status: confirmedReceived ? 'confirmed_picked_up' : 'dropped_unconfirmed'
+      })
+    })().catch(error => {
+      cleanup()
+      if (!signal.aborted) {
+        complete('failed', error?.message || `交付 ${itemName} 失败。`, {
+          dropped_count: 0,
+          confirmed_received: false,
+          delivery_status: 'failed'
+        })
+      }
+    })
+  }
+}
