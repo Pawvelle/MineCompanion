@@ -28,3 +28,18 @@ Python 启动 Bridge 后从 stdout 的 `BRIDGE_READY <port>` 读到临时端口�
 `GET /state` 增加 `resources` 和 `entities`。资源是已加载区块内约 12 格范围内的有限白名单样本，每项为 name 和 position。实体是 16 格内最近的最多 12 项，包含 name、position、distance 和 threat。threat 只表示已知危险类型，不能作为完整安全判断。断线返回空数组。快照最多缓存约一秒。旧数据缺字段时 Python 默认为空。
 
 在 `bridge/actions/` 新建独立模块，导出 name、continuous、validate(args)、start(bot, args, signal, complete, registerDrain)。validate 应同步返回布尔值。start 可以注册同步 abort 监听以停止底层输入，用 complete(status, reason, data) 报告终态；长动作可在 Promise 完成后回报。操作需要等异步清理时，在启动时用 registerDrain(fn) 注册清理确认，Bridge 释放互斥前最多等两秒，失败时会断开自己的机器人。完成、取消、死亡、断线和超时都进入同一个收尾路径。动作模块由负责人加入 `bridge/actions/index.js` 的显式 allowlist，无需修改路由。长期插件不得在空闲时擅自移动、采集、战斗或进食。
+
+## Phase 4 动作扩展
+
+`GET /capabilities` 现列出 8 项显式注册动作：`follow`（持续）以及 `navigate_to`、`collect_block`、`craft_item`、`smelt_item`、`give_item`、`eat_food`、`explore_area`（有限）。共享辅助函数位于 `bridge/actions/helpers.js`（不作为动作注册）。
+
+| 动作 | `arguments` 严格校验 | 结构化 `data` 输出与失败语义 | `registerDrain` 清理 |
+|---|---|---|---|
+| `collect_block` | `block`（小写标识符）、`count`（1..64） | 返回 `block`, `collected`, `requested`, `mined_blocks`；缺工具返回 `missing_tool: true`；工具中途损坏但已采集部分方块时返回 `succeeded` 与 `tool_broken: true` | 中止 `bot.stopDigging()` 并清理寻路目标 |
+| `craft_item` | `item`（小写标识符）、`count`（1..64） | 返回 `item`, `crafted`, `requested`, `used_table`, `placed_table`；缺台返回 `requires_table: true`；缺料返回 `missing_ingredients: true` | 停止移动并关闭 `bot.currentWindow` |
+| `smelt_item` | `input`、`output`、`count`（1..64）、可选 `fuel` | 返回 `input`, `output`, `smelted`, `requested`, `placed_furnace`；缺料/缺熔炉/缺燃料分别返回 `missing_ingredients` / `requires_furnace` / `missing_fuel` | 停止移动并关闭已打开的熔炉窗口 |
+| `give_item` | `item`、`player`（1..16 合法用户名）、`count`（1..64） | 显式区分 `dropped_count`、`confirmed_received` 与 `delivery_status`（`confirmed_picked_up` / `dropped_unconfirmed` / `failed`）；机器人自捡回时判定失败 | 停止移动并注销 `playerCollect` 监听 |
+| `eat_food` | `{}` 或可选 `food`（可空标识符） | 返回 `food`, `food_before`, `food_after`, `health_before`, `health_after`, `consumed`；自动跳过危险食物（优先安全高饱食度食物），满饥饿失败 | 调用 `bot.deactivateItem()` 并停止移动 |
+| `explore_area` | 可选 `target`（可空标识符）、`distance`（4..48） | 返回 `position`, `found_target`, `target_position` 及探索移动距离 `moved` | 停止寻路目标与移动控制 |
+
+`bridge/perception.js` 保持 12 格资源采样与 16 格实体采样，并在位置移动 >= 2 格时使 1 秒缓存失效；当世界中存在 `crafting_table` 或 `furnace` 时额外保留 16 格内最多 4 处功能方块，避免被周围矿石/石头挤出观测窗口。

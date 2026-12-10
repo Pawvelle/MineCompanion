@@ -35,3 +35,20 @@ registry.register(Skill(
 每个技能模块提供 `register(registry)`。负责人在 `companion/skills/catalog.py` 集中注册获审查的模块。现有基础技能组装保持可用。
 
 模型 Decision 增加可选布尔字段 `continue_task`，默认 false。目标来自玩家消息，下一步是已注册技能和严格参数。成功后，仅当授权用户且指定继续时，将实际 SkillResult 与刷新后的状态交给模型做下一步。失败允许授权用户在剩余步数内调整方案，重复的动作与参数会中止。持续动作启动后返回并由后台监控，取消立即结束本轮并使旧 generation 失效。没有下一步、到达决策上限或发生不可恢复失败也会终止。更完整的目标拆分和成功判据由后续规划层负责。
+
+## Phase 4 生产技能清单（`companion/skills/catalog.py`）
+
+`create_registry()` 集中注册以下 10 项技能（全部使用 `StrictModel` 严格校验与 generation 隔离）：
+
+| 技能名 | 模块 | 参数字段 | 时限（Python / Bridge） | `owner_only` / `cancellation` | 说明 |
+|---|---|---|---|---|---|
+| `follow` | `basic.py` | `player` | 15s / 1800s | `True` / `scheduler` | 持续跟随指定玩家 |
+| `stop` | `basic.py` | 无 | 15s / - | `True` / `scheduler` | 递增 generation 并取消当前动作 |
+| `get_state` | `basic.py` | 无 | 10s / - | `False` / `read-only` | 读取坐标、生命、饥饿、库存与任务 |
+| `navigate_to` | `navigation.py` | `x`, `y`, `z` | 35s / 30s | `True` / `scheduler` | 绝对方块坐标寻路并校验到点 |
+| `collect_block` | `collect.py` | `block`, `count` | 120s / 45–115s | `True` / `scheduler` | 搜索、近路/浅层清理、选工具挖掘并拾取 |
+| `craft_item` | `craft.py` | `item`, `count` | 35s / 30s | `True` / `scheduler` | 校验配方、2×2/3×3 合成与工作台放置 |
+| `smelt_item` | `smelt.py` | `item`, `count`, `fuel?` | 180s / 45–170s | `True` / `scheduler` | 映射原料与产物、管理熔炉燃料与产物取回 |
+| `give_item` | `give.py` | `item`, `player`, `count` | 35s / 30s | `True` / `scheduler` | 接近目标玩家丢出物品并区分拾取确认 |
+| `eat_food` | `eat.py` | `food?` | 15s / 10s | `True` / `scheduler` | 选择安全食物进食并供 `SurvivalMonitor` 抢占调用 |
+| `explore_area` | `explore.py` | `target?`, `distance` | 35s / 30s | `True` / `scheduler` | 附近缺失目标时向周围探索移动 |

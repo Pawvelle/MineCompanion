@@ -21,17 +21,17 @@ python -m desktop.app --mock
 
 ```text
 python -m ruff check .
-python -m ruff format --check .
-python -m pytest --cov=companion --cov-fail-under=60
-node --check bridge/index.js
+python -m ruff format --check companion/ tests/
+MC_TEST_BRIDGE=1 python -m pytest --cov=companion --cov=main --cov-fail-under=60
+node --check bridge/index.js bridge/perception.js bridge/actions/*.js
 node --test tests/node/*.test.cjs
 python scripts/code_stats.py
-python scripts/check_paths.py frontend --base develop --head HEAD
+python scripts/check_paths.py lead --base develop --head HEAD
 ```
 
-Windows CMD 可用 `node --test tests/node/actions.test.cjs`，直接传文件名，避免依赖 shell 对通配符的支持。跑真实 Node Bridge 的断线协议测试需先用 npm 安装依赖。macOS 可为 pytest 命令加 `MC_TEST_BRIDGE=1`，PowerShell 可运行 `$env:MC_TEST_BRIDGE = "1"`。无显示服务器时设置 `QT_QPA_PLATFORM=offscreen` 测桌面按钮和退出。API 测试用本地 HTTP 替身，真实本地模型冒烟用 `python -m scripts.check_local_model`。
+Windows CMD 可用 `node --test tests/node/actions.test.cjs tests/node/integration_collect.test.cjs` 等逐个传文件名，避免依赖 shell 对通配符的支持。跑真实 Node Bridge 的断线协议测试需先用 npm 安装依赖。macOS 可为 pytest 命令加 `MC_TEST_BRIDGE=1`，PowerShell 可运行 `$env:MC_TEST_BRIDGE = "1"`。无显示服务器时设置 `QT_QPA_PLATFORM=offscreen` 测桌面按钮和退出。API 测试用本地 HTTP 替身，真实本地模型冒烟用 `python -m scripts.check_local_model`。
 
-新增技能从 `companion/skills/navigation.py` 模板开始。底层动作位于 `bridge/actions/`，现有 Navigator 返回目标证据；新模块通过负责人批准的显式组装启用。先做参数、权限、取消、超时的 Mock 测试，再用真实 26.1 验证结果。
+Phase 4 全部 6 项新游戏技能位于 `companion/skills/`（`collect.py`、`craft.py`、`smelt.py`、`give.py`、`eat.py`、`explore.py`），对应的 Mineflayer 底层动作位于 `bridge/actions/`（共享辅助位于 `bridge/actions/helpers.js`），并已在 `companion/skills/catalog.py` 与 `bridge/actions/index.js` 显式注册。独立 Node 动作测试位于 `tests/node/integration_*.test.cjs`，Python 技能与闭环测试位于 `tests/test_integration_skills.py`。
 
 无游戏客户端的成员可直接运行 Mock。真实联调已验证只运行 Python/Node 测试客户端即可访问负责人开放且允许该独立测试身份的 LAN。先确认可以在受控网络访问房主地址和端口，再由负责人提供连接与身份配置。需要认证的服务端仍须使用正常的授权账号。
 

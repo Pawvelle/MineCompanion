@@ -93,3 +93,16 @@ Phase 2 在本地 `feature/architecture` 开发，使用 macOS ARM64、Python 3.
 | **自动化模拟测试** | `pytest --cov=companion --cov-fail-under=60 -q`（Mock 游戏与协议替身技能）；`ruff check .`；`node --check`；`node --test tests/node/actions.test.cjs`；`scripts/check_paths.py lead` | 全部新旧单元测试通过，覆盖 `mcdata` 26.1 加载、`ItemGoal` 批处理求解、`ExecutionVerifier`、`ContextBuilder`、混合规划与重规划、`SurvivalMonitor` 抢占恢复、Memory v2、Persona 权限隔离与 `config.agent` 注入。 |
 | **本地真实模型回环测试** | 真实 `llama.cpp` + `Qwen3.5-4B-Q4_K_M.gguf`（`context_length=4096`），游戏端使用 `SimulatedWorld` 替身；**未调用付费 API** | 空背包石镐制作与交付 **10/10** 通过（平均 1.0 次模型调用、8.0 次技能执行、499 输入 / 61.1 输出 token、耗时 2.39s）；15 项泛化与基础能力测试 **15/15** 通过（两把木剑、16 木板、工作台、8 圆石、熔炉、半成品石镐、白桦替代、缺石探索、箱子、石斧、4 火把、3 梯子、对话/查询/跟随）。 |
 | **在线 API 与真实 26.1 LAN** | 在线 API 未经授权不调用；新增技能待 `feature/integration` 合入注册 | **待验证**。需待 `feature/integration` 的 `collect_block`、`craft_item`、`smelt_item`、`give_item`、`eat_food` 及 `feature/frontend` 审查合入后，在真实 Vanilla 26.1 LAN 环境完成最终实机验收。 |
+
+## Phase 4 后端全面集成验证（feature/core-integration）
+
+在 Apple Silicon macOS（Python 3.12.16、Node.js 22.23.5、Mineflayer 4.39.0、Pathfinder 2.4.5、`minecraft-data` 3.119.0）完成 Phase 4 全部后端技能集成，严格区分自动化测试、真实 Bridge 协议、本地模型与真实 Vanilla 26.1 LAN 结果，**未调用任何付费 API**。
+
+| 验证层级 | 命令与范围 | 实测结果 |
+|---|---|---|
+| **Python + 真实 Node Bridge 协议** | `MC_TEST_BRIDGE=1 pytest --cov=companion --cov=main --cov-fail-under=60 -q` | **154 passed**（核心覆盖率 **84.54%**），含 `test_real_bridge_disconnected_contract` 对 8 项真实 Bridge `/capabilities`、400 参数拒绝与断线失败返回校验，以及 `test_integration_skills.py` 对 10 项生产技能的权限、取消、超时、generation 隔离、探索/坏镐重规划与生存抢占恢复校验。 |
+| **Node.js 动作单元测试** | `node --check bridge/index.js bridge/perception.js bridge/actions/*.js` 与 `node --test tests/node/*.test.cjs` | **26/26 passed**（原 5 项 + 21 项新动作测试，覆盖 `collect_block`、`craft_item`、`smelt_item`、`give_item`、`eat_food`、`explore_area` 的参数校验、工具选择、浅层挖土、工作台放置、熔炉燃料/产物、拾取确认与 `registerDrain`）。 |
+| **代码规范与占比** | `ruff check .`、`ruff format --check`（修改文件）、`python scripts/code_stats.py` | 全部检查通过；生产源码 Python **5,570** 行、JavaScript **1,854** 行（Python 占 **75.03%**），全部源码 Python **9,699** 行、JavaScript **2,811** 行（Python 占 **77.53%**）。 |
+| **本地真实模型回归** | `python -m scripts.check_local_model`（真实 `Qwen3.5-4B-Q4_K_M.gguf` + 10 项生产技能） | **7/7 passed**（聊天、跟随、状态、停止、恢复、坐标导航在注册全部 10 项技能后无回归）。 |
+| **本地真实模型 Level 1–4 评估** | `.local/phase4/local_model_eval.py`（真实 `Qwen3.5-4B-Q4_K_M.gguf` + `create_registry()` + `FakeBridge`） | **13/13 passed**（平均耗时 **3.66s**、输入 **676.2** / 输出 **55.3** token；「从零做石镐并交付」1 次模型调用 + 8 个确定性步骤，耗时 5.4s）。 |
+| **真实 Vanilla 26.1 LAN 实测** | 连接本机 Prism Vanilla 26.1 生存世界（`127.0.0.1:25565`，`auth: offline`，配对测试客户端 `MineLANTester` + 本地 `Qwen3.5-4B`） | **已实测通过部分**：Level 1 全部 5 项（聊天、跟随真实位移 6.43m–18.49m、状态查询、停止漂移 0.0m、恢复跟随）；`collect_block(oak_log)`（2/3/4 个真实入包）；`craft_item` 2×2（木板×8/×12、木棍×4、工作台×1）与 3×3 自动放置/复用工作台制作木镐；`collect_block(stone)` 清理浅层泥土并采得圆石（×3、×7）；`explore_area` 实际探索移动 16 格；`SurvivalMonitor` 真实僵尸预警（`注意安全，附近 5.6 格有 zombie！`）及紧急停止回归闲置。<br>**受世界昼夜/资源条件限制待补测项**：夜间僵尸击杀测试机器人（`机器人已死亡`）导致石镐成品合成、交付拾取确认（`give_item`）与熔炉（`furnace`）未能走完端到端闭环；生铁矿烧炼（`smelt_item`）、低饥饿度真实进食/抢占恢复（`eat_food`）、工具损毁重做与断线重连待在白天安全生存世界补测。 |
