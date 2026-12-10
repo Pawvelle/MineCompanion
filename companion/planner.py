@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -31,6 +32,7 @@ from .skills.navigation import (
     without_coordinate_references,
 )
 from .verifier import ExecutionVerifier, VerificationOutcome
+from .world import SpatialMemory, block_cell
 
 TerminationReason = Literal[
     "completed",
@@ -146,6 +148,8 @@ class TaskPlan:
     active_skill_cancellation: str | None = None
     stop_reason: StopReason | None = None
     navigation_target: dict[str, int] | None = None
+    space: SpatialMemory = field(default_factory=SpatialMemory)
+    deadline: float = field(default_factory=lambda: time.monotonic() + 480)
 
 
 def parse_goal_intent(data: GameData, text: str, player: str) -> tuple[str | None, int, str | None]:
@@ -431,6 +435,7 @@ class TaskRunner:
         state = await self.scheduler.run_for_generation(plan.generation, self.game.state())
         if self._is_stale(plan):
             raise asyncio.CancelledError
+        plan.space.observe(state)
         return state
 
     async def _execute_loop(
@@ -456,7 +461,7 @@ class TaskRunner:
             if done is not None:
                 return done
 
-        while len(plan.steps) < plan.max_steps:
+        while len(plan.steps) < plan.max_steps and time.monotonic() < plan.deadline:
             if self._is_stale(plan):
                 return self._cancel_plan(plan)
 
@@ -758,9 +763,10 @@ class TaskRunner:
         explore_skill = _find_skill(self.registry, allowed, ("explore",))
 
         blocked_blocks: list[str] = []
-        explored_targets: set[str] = set()
+        navigation = self.registry.skills.get("navigate_to")
+        region = None
 
-        while len(plan.steps) < plan.max_steps:
+        while len(plan.steps) < plan.max_steps and time.monotonic() < plan.deadline:
             if self._is_stale(plan):
                 return self._cancel_plan(plan)
 
@@ -771,19 +777,44 @@ class TaskRunner:
                 return plan
 
             self._adapt_generic_wood_target(plan, state)
+            if (cell := block_cell(state.position)) is not None:
+                current_region = plan.space.region(cell)
+                if region != current_region:
+                    blocked_blocks = [
+                        block for block in blocked_blocks if block in {"crafting_table", "furnace"}
+                    ]
+                    region = current_region
             inv = self.data.normalize_inventory(state.inventory)
+            ready_inventory = dict(inv)
+            for item in state.inventory:
+                name, remaining = item.get("name"), item.get("durability_remaining")
+                if name != plan.target_item and type(remaining) is int and remaining <= 4:
+                    ready_inventory[name] = max(0, ready_inventory.get(name, 0) - item["count"])
             nearby = [r.name for r in state.resources]
             next_step: GoalStep | None = next_executable_step(
                 self.data,
                 plan.target_item or "",
                 plan.target_count,
-                inv,
+                ready_inventory,
                 nearby,
                 blocked_blocks=blocked_blocks,
             )
 
+            if (
+                plan.space.shaft_entry is not None
+                and (next_step is None or next_step.action != "collect")
+                and navigation is not None
+            ):
+                if not await self._return_from_shaft(plan, context, navigation):
+                    return plan
+                continue
+
             # Goal item satisfied: handle optional delivery or finish cleanly!
             if next_step is None:
+                if inv.get(plan.target_item or "", 0) < plan.target_count:
+                    plan.termination = "blocked"
+                    plan.final_reply = "我还缺少完成任务所需的条件。"
+                    return plan
                 if plan.deliver_to and not plan.delivered:
                     if deliver_skill is None:
                         plan.termination = "blocked"
@@ -837,16 +868,17 @@ class TaskRunner:
                     primary = (
                         next_step.source_blocks[0] if next_step.source_blocks else next_step.item
                     )
-                    # If nearby world resources are known and none match, explore first if possible.
-                    if nearby and explore_skill is not None and primary not in explored_targets:
-                        explored_targets.add(primary)
-                        exp_args = _build_skill_args(explore_skill, target=primary)
-                        outcome = await self._execute_deterministic_step(
-                            plan, explore_skill, exp_args, context, state
+                    if explore_skill is not None and (nearby or state.game_session):
+                        search = plan.space.search(
+                            primary, state, underground=bool(next_step.required_tool)
                         )
-                        if outcome is None:
-                            return plan
-                        continue
+                        if search is not None:
+                            outcome = await self._explore_goal(
+                                plan, context, state, explore_skill, primary, search
+                            )
+                            if outcome is None:
+                                return plan
+                            continue
                     chosen_block = primary
                 skill = collect_skill
                 args = _build_skill_args(skill, item_or_block=chosen_block, count=next_step.count)
@@ -915,31 +947,83 @@ class TaskRunner:
                 continue
             if chosen_block and chosen_block not in blocked_blocks:
                 blocked_blocks.append(chosen_block)
-            if (
-                next_step.action == "collect"
-                and chosen_block
-                and explore_skill is not None
-                and chosen_block not in explored_targets
-            ):
-                explored_targets.add(chosen_block)
-                exp_args = _build_skill_args(explore_skill, target=chosen_block)
-                exp_out = await self._execute_deterministic_step(
-                    plan, explore_skill, exp_args, context, await self._observe(plan)
+            if next_step.action == "collect" and chosen_block and explore_skill is not None:
+                search = plan.space.search(
+                    chosen_block, state, underground=bool(next_step.required_tool)
                 )
-                if exp_out is None:
-                    return plan
-                if exp_out.status == "succeeded":
-                    blocked_blocks = [b for b in blocked_blocks if b != chosen_block]
+                if search is not None:
+                    exp_out = await self._explore_goal(
+                        plan,
+                        context,
+                        await self._observe(plan),
+                        explore_skill,
+                        chosen_block,
+                        search,
+                    )
+                    if exp_out is None:
+                        return plan
+                    if exp_out.status == "succeeded":
+                        blocked_blocks = [b for b in blocked_blocks if b != chosen_block]
                     continue
+
+            if plan.space.shaft_entry is not None and navigation is not None:
+                if not await self._return_from_shaft(plan, context, navigation):
+                    return plan
 
             if not outcome.recoverable or plan.consecutive_failures >= 3:
                 plan.termination = "blocked"
                 plan.final_reply = plan.last_failure
                 return plan
 
+        if plan.space.shaft_entry is not None and navigation is not None:
+            if not await self._return_from_shaft(plan, context, navigation):
+                return plan
         plan.termination = "budget_exhausted"
         plan.final_reply = plan.last_failure or "已达到决策步数上限。"
         return plan
+
+    async def _explore_goal(
+        self,
+        plan: TaskPlan,
+        context: SkillContext,
+        state: State,
+        skill: Skill,
+        material: str,
+        search: tuple[Literal["surface", "stairs"], int],
+    ) -> VerificationOutcome | None:
+        strategy, heading = search
+        args = _build_skill_args(skill, target=material)
+        if "strategy" in skill.parameters.model_fields:
+            args["strategy"] = strategy
+        if "heading" in skill.parameters.model_fields:
+            args["heading"] = heading
+        outcome = await self._execute_deterministic_step(plan, skill, args, context, state)
+        if outcome is not None and strategy == "stairs":
+            result = SkillResult.model_validate_json(plan.last_result_json)
+            plan.space.record_stairs(result.data.get("trail", []), heading)
+        return outcome
+
+    async def _return_from_shaft(
+        self, plan: TaskPlan, context: SkillContext, navigation: Skill
+    ) -> bool:
+        entry = plan.space.shaft_entry
+        if entry is None:
+            return True
+        current = await self._observe(plan)
+        if plan.space.shaft_entry != entry:
+            return True
+        args: dict[str, Any] = dict(zip("xyz", entry, strict=True))
+        if "walk_only" in navigation.parameters.model_fields:
+            args["walk_only"] = True
+        outcome = await self._execute_deterministic_step(plan, navigation, args, context, current)
+        if outcome is None:
+            return False
+        if outcome.status != "succeeded":
+            plan.termination = "blocked"
+            plan.final_reply = "我现在没能沿来路安全返回。"
+            return False
+        plan.space.shaft_entry = plan.space.shaft_heading = None
+        return True
 
     def _owns_single_stop(self, generation_before: int, result: SkillResult, *, tool: str) -> bool:
         """True when this result is the only generation bump and still current.

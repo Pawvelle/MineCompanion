@@ -32,6 +32,7 @@ class NavigationParameters(StrictModel):
     x: Coordinate
     y: Coordinate
     z: Coordinate
+    walk_only: bool = False
 
 
 def parse_absolute_navigation(text: str) -> dict[str, int] | None:
@@ -48,7 +49,7 @@ def parse_absolute_navigation(text: str) -> dict[str, int] | None:
     try:
         return NavigationParameters.model_validate(
             dict(zip(_AXES, map(int, match.groups()), strict=True))
-        ).model_dump()
+        ).model_dump(exclude_defaults=True)
     except ValidationError:
         return None
 
@@ -86,7 +87,7 @@ def without_coordinate_references(text: str) -> str:
 
 
 async def navigate(context: SkillContext, params: NavigationParameters) -> SkillResult:
-    target = params.model_dump()
+    target = params.model_dump(exclude_defaults=True)
     result = await context.scheduler.start("navigate_to", target, 30, context.generation)
     if result.status == "succeeded":
         if not position_in_block(result.data.get("position"), target):

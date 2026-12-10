@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import Field
 
 from ..registry import Skill, SkillContext, SkillRegistry
@@ -13,13 +15,13 @@ _ID_PATTERN = r"^[a-z][a-z0-9_]{1,63}$"
 class ExploreAreaParameters(StrictModel):
     target: str | None = Field(default=None, pattern=_ID_PATTERN)
     distance: int = Field(default=16, ge=4, le=64)
+    strategy: Literal["surface", "stairs"] | None = None
+    heading: int | None = Field(default=None, ge=0, le=3)
 
 
 async def explore_area(context: SkillContext, params: ExploreAreaParameters) -> SkillResult:
     """Move outward to search nearby terrain for a target resource or clear area."""
-    payload: dict[str, object] = {"distance": params.distance}
-    if params.target is not None:
-        payload["target"] = params.target
+    payload = params.model_dump(exclude_none=True)
     result = await context.scheduler.start(
         "explore_area",
         payload,

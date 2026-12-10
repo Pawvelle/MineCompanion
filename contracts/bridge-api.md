@@ -49,3 +49,5 @@ Python 启动 Bridge 后从 stdout 的 `BRIDGE_READY <port>` 读到临时端口�
 默认移动只沿可通行路线，不挖矿、不放置支撑和不开门。有限 `navigate_to` 可以在步行路线失败后尝试近距离脚手架和向上阶梯。脚手架仅使用指定可用材料，计划最多六处放置，执行逐项复查。阶梯每次只向水平方向相邻的格子升降一级，检查支持、落脚空间、危险液体、重力方块和工具。到点回执新增 `movement`，其值为 `walk`、`scaffold` 或 `staircase`。取消仍通过同一动作互斥与 drain 路径处理。
 
 `explore_area` 的可选 `strategy` 取 `surface` 或 `stairs`。后者从当前位置按可选 `heading` 开辟最多四级下降阶梯，heading 0–3 分别为 +X、+Z、−X、−Z。回执可附带实际踏过的 `trail`。目标只能通过当前视线发现。探索与采集不会向未观察矿物的坐标移动。采集找不到可见目标时返回 `data.code=resource_unseen`。
+
+`navigate_to` 可带布尔值 `walk_only`，为 true 时禁止地形改动。Python 的返程和生存退避使用该选项。状态快照新增 `game_session`、`dimension` 和 `equipment`。库存和装备各槽可带 `durability_remaining`。只在有真实耐久数据时提供此值，旧快照仍可读取。

@@ -118,6 +118,15 @@ function connect() {
   })
 }
 
+function stack({ name, count, maxDurability, durabilityUsed }) {
+  return {
+    name, count,
+    ...(Number.isInteger(maxDurability) && Number.isInteger(durabilityUsed)
+      ? { durability_remaining: Math.max(0, maxDurability - durabilityUsed) }
+      : {})
+  }
+}
+
 function state() {
   const position = connected ? bot.entity?.position : null
   return {
@@ -125,7 +134,14 @@ function state() {
     position: position ? { x: position.x, y: position.y, z: position.z } : null,
     health: connected ? bot.health ?? null : null,
     food: connected ? bot.food ?? null : null,
-    inventory: connected ? bot.inventory.items().map(({ name, count }) => ({ name, count })) : [],
+    game_session: session,
+    dimension: connected ? bot.game?.dimension ?? null : null,
+    inventory: connected ? bot.inventory.items().map(stack) : [],
+    equipment: connected ? Object.fromEntries(['hand', 'off-hand', 'head', 'torso', 'legs', 'feet']
+      .flatMap(slot => {
+        const item = bot.inventory.slots[bot.getEquipmentDestSlot(slot)]
+        return item ? [[slot, stack(item)]] : []
+      })) : {},
     players: connected ? Object.values(bot.players).filter(player => player.entity)
       .map(player => player.username).filter(name => name !== bot.username) : [],
     action: active ? snapshot(active) : null,

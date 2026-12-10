@@ -43,6 +43,11 @@ def _compute_inventory_delta(pre: Mapping[str, int], post: Mapping[str, int]) ->
 
 
 def _classify_failure(message: str, data: Mapping[str, Any]) -> tuple[FailureKind, bool, str]:
+    match data.get("code"):
+        case "resource_unseen":
+            return ("transient", True, "在当前位置未观察到目标资源，可换区域探索。")
+        case "no_safe_route" | "route_interrupted" | "return_blocked":
+            return ("transient", True, "当前路线受阻，可重新观察并寻找安全路线。")
     text = message.lower()
     if any(
         kw in text

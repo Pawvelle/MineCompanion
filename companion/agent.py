@@ -19,8 +19,8 @@ from .models import ModelClient, ModelError
 from .planner import TaskPlan, TaskRunner, parse_goal_intent
 from .registry import SkillRegistry
 from .scheduler import TaskScheduler
-from .schemas import Event, State
-from .survival import SurvivalMonitor
+from .schemas import Event, SkillResult, State
+from .survival import SurvivalMonitor, SuspendedTask
 from .verifier import ExecutionVerifier
 
 if TYPE_CHECKING:
@@ -77,6 +77,7 @@ class Agent:
         self.persona = persona
         self.survival = survival if survival is not None else SurvivalMonitor()
         self.active_plan: TaskPlan | None = None
+        self.paused_task: SuspendedTask | None = None
         self.last_plan: TaskPlan | None = None
         self.plan_history: deque[TaskPlan] = deque(maxlen=20)
         self._plan_seq = 0
@@ -178,6 +179,8 @@ class Agent:
                 generation = preempted.data["stop_generation"]
                 if generation != self.scheduler.generation or request != self._owner_request:
                     return
+            if can_command:
+                self.paused_task = None
             completed = await self._react_plan(player, text, can_command, generation)
             if completed.final_reply:
                 await self._send_reply(
@@ -198,12 +201,10 @@ class Agent:
             and prior_plan.active_skill_cancellation == "scheduler"
             and prior_plan.active_skill_name != "stop"
         )
-        self.active_plan = None
-        self.survival.clear_suspended()
         if self.on_chat:
             self.on_chat(player, text)
         # Invalidate before any state lookup can allow an earlier queued chat to run.
-        result = await self.scheduler.stop(reason="player_stop")
+        result = await self.pause_task()
         reply = result.message
         if result.status == "succeeded":
             if phase == "planning":
@@ -221,6 +222,40 @@ class Agent:
             bot_username,
             expected_generation=result.data["stop_generation"],
         )
+
+    async def pause_task(self) -> SkillResult:
+        self.paused_task = (
+            self.survival.capture(self) or self.survival.suspended or self.paused_task
+        )
+        self.active_plan = None
+        self.survival.clear_suspended()
+        return await self.scheduler.stop(reason="player_stop")
+
+    async def resume_paused(self, generation: int) -> bool:
+        pending = self.paused_task
+        if (
+            pending is None
+            or self.active_plan is not None
+            or not self.scheduler.is_current(generation)
+        ):
+            return False
+        state = await self.game.state()
+        if (
+            not state.connected
+            or self.paused_task is not pending
+            or not self.scheduler.is_current(generation)
+            or any(entity.threat and entity.distance <= 6 for entity in state.entities)
+        ):
+            return False
+        if pending.plan is not None:
+            previous_world = pending.plan.space.scope
+            current_world = (state.game_session, state.dimension)
+            if pending.plan.navigation_target is not None and previous_world != current_world:
+                return False
+            pending.plan.space.observe(state)
+        self.paused_task = None
+        await self.survival.resume(self, pending, generation)
+        return True
 
     async def _send_reply(
         self,
@@ -440,6 +475,9 @@ class Agent:
         return event.data["player"] == self.owner and bool(STOP.match(event.data["text"].strip()))
 
     async def _invalidate(self) -> None:
+        self.paused_task = (
+            self.survival.capture(self) or self.survival.suspended or self.paused_task
+        )
         self.active_plan = None
         if self.survival:
             self.survival.clear_suspended()

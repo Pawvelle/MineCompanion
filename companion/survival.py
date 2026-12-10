@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from .client import GameError
 from .registry import SkillContext
-from .schemas import State
+from .schemas import NearbyEntity, State
 
 if TYPE_CHECKING:
     from .agent import Agent
@@ -53,6 +54,7 @@ class SurvivalMonitor:
         self.eating = False
         self._busy = False
         self._last_eat_at = -9999.0
+        self._last_flee_at = -9999.0
         self._last_danger_at = -9999.0
         self._last_hungry_notice_at = -9999.0
         self._last_action_pos: tuple[str, tuple[int, int, int]] | None = None
@@ -77,6 +79,14 @@ class SurvivalMonitor:
             if generation != agent.scheduler.generation:
                 return False
             self._check_unstuck(state)
+            threat = min(
+                (entity for entity in state.entities if entity.threat and entity.distance <= 4),
+                key=lambda entity: entity.distance,
+                default=None,
+            )
+            if threat and now - self._last_flee_at >= 10:
+                if await self._retreat(agent, state, threat, now):
+                    return True
             return await self._check_auto_eat(agent, state, now)
         except GameError:
             return False
@@ -104,6 +114,55 @@ class SurvivalMonitor:
         else:
             msg = f"当前生命值偏低（{state.health:.0f}/20），请注意周围危险。"
         await self._safe_chat(agent, msg, generation)
+
+    async def _retreat(self, agent: Agent, state: State, threat: NearbyEntity, now: float) -> bool:
+        skill = agent.registry.skills.get("navigate_to")
+        if skill is None or "walk_only" not in skill.parameters.model_fields or not state.position:
+            return False
+        dx = state.position["x"] - threat.position["x"]
+        dz = state.position["z"] - threat.position["z"]
+        distance = math.hypot(dx, dz)
+        if distance < 0.1:
+            return False
+        self._last_flee_at = now
+        self.suspended = self.capture(agent)
+        self.eating = True
+        scheduler = agent.scheduler
+        generation = scheduler.generation
+        try:
+            if self.suspended is not None or scheduler.active is not None:
+                stop = await scheduler.preempt()
+                generation = stop.data["stop_generation"]
+                if not stop.data["cancel_confirmed"] or not scheduler.is_current(generation):
+                    return True
+            away = math.atan2(dz, dx)
+            for angle in (away, away + math.pi / 3, away - math.pi / 3):
+                if not scheduler.is_current(generation):
+                    return True
+                args = {
+                    "x": math.floor(state.position["x"] + 7 * math.cos(angle)),
+                    "y": math.floor(state.position["y"]),
+                    "z": math.floor(state.position["z"] + 7 * math.sin(angle)),
+                    "walk_only": True,
+                }
+                result = await scheduler.start("navigate_to", args, 5, generation)
+                if result.status in {"succeeded", "cancelled", "timed_out"}:
+                    break
+            if not scheduler.is_current(generation):
+                return True
+            current = await agent.game.state()
+            pending = self.suspended
+            if pending is not None and scheduler.stop_epoch == pending.stop_epoch:
+                if current.connected and not any(
+                    e.threat and e.distance <= 6 for e in current.entities
+                ):
+                    await self.resume(agent, pending, generation)
+                else:
+                    agent.paused_task = pending
+            return True
+        finally:
+            self.eating = False
+            self.clear_suspended()
 
     def _check_unstuck(self, state: State) -> None:
         if not state.action or not state.position:
@@ -152,7 +211,7 @@ class SurvivalMonitor:
 
     async def _eat_and_resume(self, agent: Agent, food_name: str) -> bool:
         scheduler = agent.scheduler
-        self.suspended = self._capture_suspended(agent)
+        self.suspended = self.capture(agent)
         eat_gen = agent.scheduler.generation
         if self.suspended is not None or scheduler.active is not None:
             preempted = await scheduler.preempt()
@@ -194,10 +253,10 @@ class SurvivalMonitor:
             and scheduler.stop_epoch == active_suspended.stop_epoch
             and scheduler.generation == resume_gen
         ):
-            await self._resume_suspended(agent, active_suspended, resume_gen)
+            await self.resume(agent, active_suspended, resume_gen)
         return True
 
-    def _capture_suspended(self, agent: Agent) -> SuspendedTask | None:
+    def capture(self, agent: Agent) -> SuspendedTask | None:
         epoch = agent.scheduler.stop_epoch
         if agent.active_plan is not None and agent.active_plan.termination is None:
             return SuspendedTask(kind="plan", stop_epoch=epoch, plan=agent.active_plan)
@@ -212,9 +271,7 @@ class SurvivalMonitor:
             )
         return None
 
-    async def _resume_suspended(
-        self, agent: Agent, suspended: SuspendedTask, generation: int
-    ) -> None:
+    async def resume(self, agent: Agent, suspended: SuspendedTask, generation: int) -> None:
         if suspended.kind == "continuous" and suspended.action_name:
             ctx = SkillContext(agent.game, agent.scheduler, agent.owner, True, generation)
             result = await agent.registry.run(

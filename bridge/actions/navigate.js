@@ -1,17 +1,19 @@
 'use strict'
 
 const { goals } = require('mineflayer-pathfinder')
-const { stopMovement } = require('./helpers')
+const { safeGoto, stopMovement } = require('./helpers')
 const { navigate } = require('./terrain')
 
 module.exports = {
   name: 'navigate_to',
   continuous: false,
   validate(args) {
-    return Object.keys(args).length === 3 && ['x', 'y', 'z'].every(axis =>
-      Number.isSafeInteger(args[axis]) && Math.abs(args[axis]) <= 30000000)
+    return Object.keys(args).every(key => ['x', 'y', 'z', 'walk_only'].includes(key)) &&
+      ['x', 'y', 'z'].every(axis => Number.isSafeInteger(args[axis]) &&
+        Math.abs(args[axis]) <= 30000000) &&
+      (args.walk_only === undefined || typeof args.walk_only === 'boolean')
   },
-  start(bot, { x, y, z }, signal, complete, registerDrain) {
+  start(bot, { x, y, z, walk_only: walkOnly }, signal, complete, registerDrain) {
     const goal = new goals.GoalBlock(x, y, z)
     const finish = movement => {
       const { x, y, z } = bot.entity.position
@@ -26,7 +28,9 @@ module.exports = {
       if (bot.targetDigBlock) bot.stopDigging()
     }
     signal.addEventListener('abort', cleanup, { once: true })
-    const active = navigate(bot, goal, signal)
+    const active = walkOnly
+      ? safeGoto(bot, goal, signal, 16000).then(() => 'walk')
+      : navigate(bot, goal, signal)
     registerDrain?.(() => active.catch(() => {}))
     active.then(movement => {
       if (!signal.aborted) finish(movement)

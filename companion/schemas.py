@@ -55,6 +55,9 @@ class State(StrictModel):
     action: Action | None = None
     version: str | None = None
     entities: list[NearbyEntity] = Field(default_factory=list)
+    game_session: str | None = None
+    dimension: str | None = None
+    equipment: dict[str, dict[str, Any]] = Field(default_factory=dict)
     resources: list[Resource] = Field(default_factory=list)
 
 
