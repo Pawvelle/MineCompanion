@@ -61,8 +61,17 @@ async def test_real_bridge_disconnected_contract():
             assert not state.connected
             assert state.inventory == []
             capabilities = await game.request("GET", "/capabilities")
-            assert capabilities["follow"] == {"continuous": True, "cancel": True}
-            assert capabilities["navigate_to"] == {"continuous": False, "cancel": True}
+            expected_actions = {
+                "follow": {"continuous": True, "cancel": True},
+                "navigate_to": {"continuous": False, "cancel": True},
+                "collect_block": {"continuous": False, "cancel": True},
+                "craft_item": {"continuous": False, "cancel": True},
+                "smelt_item": {"continuous": False, "cancel": True},
+                "give_item": {"continuous": False, "cancel": True},
+                "eat_food": {"continuous": False, "cancel": True},
+                "explore_area": {"continuous": False, "cancel": True},
+            }
+            assert capabilities == expected_actions
             assert state.resources == state.entities == []
             coords = {"x": 2, "y": 64, "z": -1}
             navigation = await game.submit("5" * 32, "navigate_to", coords, 10)
@@ -70,6 +79,33 @@ async def test_real_bridge_disconnected_contract():
             assert await game.submit("5" * 32, "navigate_to", coords, 10) == navigation
             with pytest.raises(GameError, match="400"):
                 await game.submit("5" * 32, "navigate_to", {**coords, "x": True}, 10)
+            for idx, (action_name, valid_args, bad_args) in enumerate(
+                [
+                    (
+                        "collect_block",
+                        {"block": "oak_log", "count": 2},
+                        {"block": "oak_log", "count": 0},
+                    ),
+                    ("craft_item", {"item": "stick", "count": 4}, {"item": "stick", "count": 99}),
+                    (
+                        "smelt_item",
+                        {"input": "raw_iron", "output": "iron_ingot", "count": 2},
+                        {"input": "raw_iron", "count": 2},
+                    ),
+                    (
+                        "give_item",
+                        {"item": "stick", "player": "Steve", "count": 1},
+                        {"item": "stick", "player": "Bad Player", "count": 1},
+                    ),
+                    ("eat_food", {}, {"food": "BAD"}),
+                    ("explore_area", {"target": "stone", "distance": 16}, {"distance": 1}),
+                ],
+                start=6,
+            ):
+                res = await game.submit(f"{idx:02x}" * 16, action_name, valid_args, 10)
+                assert res.status == "failed" and res.name == action_name
+                with pytest.raises(GameError, match="400"):
+                    await game.submit(f"b{idx:02x}" + "0" * 29, action_name, bad_args, 10)
             async with httpx.AsyncClient(base_url=game.http.base_url, trust_env=False) as anon:
                 assert (await anon.get("/health")).status_code == 401
             action_id = "2" * 32

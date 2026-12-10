@@ -855,8 +855,8 @@ async def test_survival_timeout_can_resume_interrupted_unverified_navigation():
     game.snapshot.inventory = [{"name": "bread", "count": 1}]
     scheduler = TaskScheduler(game)
     registry = create_registry()
-    registry.register(
-        Skill("eat_food", "测试进食", NoParameters, eat_timeout, 0.04, True, "scheduler")
+    registry.skills["eat_food"] = Skill(
+        "eat_food", "测试进食", NoParameters, eat_timeout, 0.04, True, "scheduler"
     )
     target = {"x": 7, "y": 64, "z": -4}
     model = MockModel([decision("navigate_to", **target), decision("navigate_to", **target)])

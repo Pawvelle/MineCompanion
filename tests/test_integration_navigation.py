@@ -149,8 +149,8 @@ async def test_compound_navigation_then_gather_executes_verified_collection(coor
 
     game = MockBridge()
     registry = create_registry()
-    registry.register(
-        Skill("collect_block", "测试采集", CollectParameters, collect, 5, True, "scheduler")
+    registry.skills["collect_block"] = Skill(
+        "collect_block", "测试采集", CollectParameters, collect, 5, True, "scheduler"
     )
     model = MockModel(
         [
