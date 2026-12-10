@@ -88,7 +88,7 @@ class ApplicationController:
         self.events = EventJournal(self._redact)
         self.agent: Agent | None = None
         self.native_chat = True
-        self._client_max_steps = 24
+        self._client_max_steps = 28
         self._client_eat_threshold = 12.0
 
     def update(self, **values) -> None:

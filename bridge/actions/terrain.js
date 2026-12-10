@@ -1,5 +1,6 @@
 'use strict'
 
+const { Vec3 } = require('vec3')
 const { Movements, goals } = require('mineflayer-pathfinder')
 const { safeGoto, stopMovement, findBestTool } = require('./helpers')
 
@@ -13,7 +14,24 @@ const fluid = /water|lava|bubble_column/
 const falling = /^(?:red_sand|sand|gravel|suspicious_.*|.*_concrete_powder|.*anvil)$/
 const cellKey = p => `${p.x},${p.y},${p.z}`
 
-function walkMovements(bot) {
+const returnTrails = new WeakMap()
+
+function rememberStair(bot, from, to) {
+  const trail = returnTrails.get(bot) || { entry: from, floors: new Set() }
+  for (const feet of [from, to]) trail.floors.add(cellKey(feet.offset(0, -1, 0)))
+  while (trail.floors.size > 32) trail.floors.delete(trail.floors.values().next().value)
+  returnTrails.set(bot, trail)
+}
+
+function protectsFooting(bot, position) {
+  return returnTrails.get(bot)?.floors.has(cellKey(position)) === true
+}
+
+function clearReturnTrail(bot, position) {
+  if (!position || returnTrails.get(bot)?.entry.equals(position.floored())) returnTrails.delete(bot)
+}
+
+function walkMovements(bot, minY = -Infinity) {
   const movements = new Movements(bot)
   movements.canDig = false
   movements.canOpenDoors = false
@@ -26,12 +44,23 @@ function walkMovements(bot) {
   movements.scafoldingBlocks = []
   const getNeighbors = movements.getNeighbors.bind(movements)
   movements.getNeighbors = node => getNeighbors(node).filter(step => {
-    if (node.y - step.y > 1) return false
+    if (step.y < minY || node.y - step.y > 1) return false
     const [floor, feet, head] = [-1, 0, 1].map(dy => movements.getBlock(step, 0, dy, 0))
     return [floor, feet, head].every(block =>
       block.position && !hazards.test(block.name))
   })
   return movements
+}
+
+function limitDescent(bot, minY) {
+  const pathfinder = bot.pathfinder
+  if (!pathfinder?.setMovements) return () => {}
+  const original = pathfinder.movements
+  pathfinder.setMovements(walkMovements(bot, minY))
+  return () => {
+    stopMovement(bot)
+    pathfinder.setMovements(original)
+  }
 }
 
 function frame(bot, feet) {
@@ -61,7 +90,7 @@ function visibleBlock(bot, block) {
 }
 
 // Restrict excavation to an adjacent traversable stair. It never takes its heading from ore data.
-async function staircaseStep(bot, direction, rise, signal) {
+async function staircaseStep(bot, direction, rise, signal, protectedFloor) {
   const from = bot.entity.position.floored()
   const [dx, dz] = direction
   const to = from.offset(dx, rise, dz)
@@ -71,6 +100,10 @@ async function staircaseStep(bot, direction, rise, signal) {
     return false
   }
   const diggable = needed.filter(block => !open(block))
+  if (diggable.some(block => protectsFooting(bot, block.position) ||
+    block.position.equals(protectedFloor ?? from.offset(0, -1, 0)))) {
+    return false
+  }
   if (diggable.some(block => !findBestTool(bot, block).canHarvest)) return false
 
   for (const previous of diggable) {
@@ -88,6 +121,7 @@ async function staircaseStep(bot, direction, rise, signal) {
     if (!open(bot.blockAt(block.position))) return false
   }
   await safeGoto(bot, new goals.GoalBlock(to.x, to.y, to.z), signal, 2500)
+  if (rise < 0) rememberStair(bot, from, to)
   return true
 }
 
@@ -173,6 +207,7 @@ async function navigate(bot, goal, signal) {
   }
   if (!bot.pathfinder.getPathFromTo) throw walkError
   if (await scaffoldRoute(bot, goal, signal, 6500)) return 'scaffold'
+  const goalFloor = new Vec3(goal.x, goal.y - 1, goal.z)
   for (let step = 0; step < 5 && Date.now() < deadline; step++) {
     const from = bot.entity.position.floored()
     if (goal.y <= from.y) break
@@ -183,9 +218,18 @@ async function navigate(bot, goal, signal) {
     for (const direction of ranked) {
       const [dx, dz] = direction
       if (Math.hypot(from.x + dx - goal.x, from.z + dz - goal.z) > 8) continue
-      if (await staircaseStep(bot, direction, 1, signal)) {
-        advanced = true
-        break
+      try {
+        if (await staircaseStep(bot, direction, 1, signal, goalFloor)) {
+          advanced = true
+          break
+        }
+      } catch {
+        signal.throwIfAborted()
+        const reached = bot.entity.position.floored()
+        if (!reached.equals(from)) {
+          advanced = true
+          break
+        }
       }
     }
     if (!advanced) break
@@ -200,4 +244,7 @@ async function navigate(bot, goal, signal) {
   throw walkError
 }
 
-module.exports = { directions, navigate, staircaseStep, visibleBlock, walkMovements }
+module.exports = {
+  clearReturnTrail, directions, limitDescent, navigate, protectsFooting, staircaseStep,
+  visibleBlock, walkMovements
+}

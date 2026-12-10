@@ -529,6 +529,7 @@ class Agent:
             return False
         turn = self._turn.get()
         if self.events is not None:
+            text = self.events.redact(text)
             message_id = turn.id if turn else uuid4().hex
             self.events.publish("chat.delta", {"id": message_id, "text": text})
             self.events.publish(

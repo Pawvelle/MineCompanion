@@ -140,7 +140,7 @@ class ClientAPI:
         if kind == "task.stop":
             try:
                 stopped = await agent.pause_task()
-                reply["confirmed"] = stopped.status == "succeeded"
+                reply["confirmed"] = stopped.data.get("cancel_confirmed") is True
             except GameError:
                 reply["confirmed"] = False
             self.journal.publish(

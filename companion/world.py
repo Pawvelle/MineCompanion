@@ -31,6 +31,8 @@ class SpatialMemory:
     searches: Counter[tuple[str, str]] = field(default_factory=Counter)
     shaft_entry: Cell | None = None
     shaft_heading: int | None = None
+    shaft_trail: list[Cell] = field(default_factory=list)
+    last_discovery: tuple[Cell, str] | None = None
 
     def observe(self, state: State) -> None:
         scope = (state.game_session, state.dimension)
@@ -39,7 +41,8 @@ class SpatialMemory:
             self.visited.clear()
             self.sightings.clear()
             self.searches.clear()
-            self.shaft_entry = self.shaft_heading = None
+            self.leave_shaft()
+            self.last_discovery = None
         if (cell := block_cell(state.position)) is not None:
             self.visited.add(self.region(cell))
         for resource in state.resources:
@@ -93,3 +96,9 @@ class SpatialMemory:
         for position in trail:
             if (cell := block_cell(position)) is not None:
                 self.visited.add(self.region(cell))
+                if cell not in self.shaft_trail:
+                    self.shaft_trail.append(cell)
+
+    def leave_shaft(self) -> None:
+        self.shaft_entry = self.shaft_heading = None
+        self.shaft_trail.clear()

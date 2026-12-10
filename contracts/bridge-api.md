@@ -51,3 +51,7 @@ Python 启动 Bridge 后从 stdout 的 `BRIDGE_READY <port>` 读到临时端口�
 `explore_area` 的可选 `strategy` 取 `surface` 或 `stairs`。后者从当前位置按可选 `heading` 开辟最多四级下降阶梯，heading 0–3 分别为 +X、+Z、−X、−Z。回执可附带实际踏过的 `trail`。目标只能通过当前视线发现。探索与采集不会向未观察矿物的坐标移动。采集找不到可见目标时返回 `data.code=resource_unseen`。
 
 `navigate_to` 可带布尔值 `walk_only`，为 true 时禁止地形改动。Python 的返程和生存退避使用该选项。状态快照新增 `game_session`、`dimension` 和 `equipment`。库存和装备各槽可带 `durability_remaining`。只在有真实耐久数据时提供此值，旧快照仍可读取。
+
+地形恢复会保留指定落脚点的支撑。探索回执的 `heading` 是实际采用的下降方向。`explore_area` 可带 `relocate: true`，用于目标已可见但当前路线通不过的情况，此时要移动后重新观察才算推进。合成结束后释放背包工作格，取消时等待合成调用退出或由 Bridge 执行既有超时断开保护。
+
+一次采集的移动最多从起步高度再下降一格。进一步下降由独立阶梯探索显式执行。返回失败时 Python 可以从实际经过的最近检查点尝试同一套受控脱困策略。

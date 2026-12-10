@@ -25,9 +25,12 @@ module.exports = {
       } catch {}
     }
     signal.addEventListener('abort', cleanup, { once: true })
-    registerDrain(async () => cleanup())
-
-    ;(async () => {
+    const resetInventoryGrid = async () => {
+      if (!Array.isArray(bot.inventory?.slots) || bot.currentWindow) return
+      await bot.closeWindow(bot.inventory)
+      await delay(120, signal)
+    }
+    const work = (async () => {
       const itemDef = bot.registry?.itemsByName?.[itemName]
       if (!itemDef) {
         complete('failed', `未知物品 ${itemName}。`, { crafted: 0 })
@@ -41,6 +44,10 @@ module.exports = {
         return
       }
 
+      if (bot.inventory?.selectedItem || bot.inventory?.slots?.slice(1, 5).some(Boolean)) {
+        await resetInventoryGrid()
+      }
+      if (signal.aborted) return
       let tableBlock = null
       let placedTable = false
       const invReady = bot.recipesFor?.(itemDef.id, null, 1, null) || []
@@ -84,8 +91,11 @@ module.exports = {
         if (available.length === 0) break
         try {
           await bot.craft(available[0], 1, tableBlock)
+          if (!signal.aborted && !tableBlock) await resetInventoryGrid()
         } catch (error) {
           if (signal.aborted) return
+          if (!tableBlock) await resetInventoryGrid()
+          gained = Math.max(0, countInventory(bot, itemName) - initialCount)
           if (gained > 0) break
           complete('failed', error?.message || `合成 ${itemName} 失败。`, {
             crafted: 0,
@@ -117,5 +127,6 @@ module.exports = {
         complete('failed', error?.message || `合成 ${itemName} 失败。`, { crafted: 0 })
       }
     })
+    registerDrain(() => work)
   }
 }

@@ -19,17 +19,30 @@ async function backoffFromTarget(bot, target, signal) {
   const horiz = Math.hypot(dx, dz)
   const ux = horiz > 0.05 ? dx / horiz : 1
   const uz = horiz > 0.05 ? dz / horiz : 0
-  await safeGoto(
-    bot,
-    new goals.GoalNear(
-      target.position.x + ux * 2.0,
-      target.position.y,
-      target.position.z + uz * 2.0,
-      1
-    ),
-    signal,
-    3000
-  )
+  if (typeof bot.blockAt === 'function' && target.position.floored) {
+    const anchor = target.position.floored()
+    const candidates = []
+    for (let x = -2; x <= 2; x++) {
+      for (let z = -2; z <= 2; z++) {
+        if (Math.hypot(x, z) < 1.4 || Math.hypot(x, z) > 2.3) continue
+        const feet = anchor.offset(x, 0, z)
+        const head = bot.blockAt(feet.offset(0, 1, 0))
+        const body = bot.blockAt(feet)
+        const floor = bot.blockAt(feet.offset(0, -1, 0))
+        if (head?.boundingBox !== 'empty' || body?.boundingBox !== 'empty' ||
+            floor?.boundingBox !== 'block' ||
+            /water|lava|magma|fire|cactus|campfire/.test(body.name + head.name + floor.name)) continue
+        candidates.push(new goals.GoalBlock(feet.x, feet.y, feet.z))
+      }
+    }
+    if (candidates.length > 0) {
+      await safeGoto(bot, new goals.GoalCompositeAny(candidates), signal, 3000)
+      return
+    }
+  }
+  await safeGoto(bot, new goals.GoalNear(
+    target.position.x + ux * 2, target.position.y, target.position.z + uz * 2, 1
+  ), signal, 3000)
 }
 
 module.exports = {

@@ -39,6 +39,21 @@ function observe(bot) {
     const block = bot.blockAt(position)
     return block ? [{ name: block.name, position: point(position) }] : []
   })
+  // Keep visible ore evidence when nearby wall blocks saturate the main sample.
+  if (resources.length >= 12) {
+    const known = new Set(resources.map(resource => resource.name))
+    const oreIds = [...resourceNames].filter(name => name.endsWith('_ore') && !known.has(name))
+      .map(name => bot.registry.blocksByName[name]?.id).filter(Number.isInteger)
+    if (oreIds.length > 0) {
+      for (const position of bot.findBlocks({
+        matching: oreIds, point: origin, maxDistance: 12, count: 6,
+        useExtraInfo: block => bot.canSeeBlock(block)
+      })) {
+        const block = bot.blockAt(position)
+        if (block) resources.push({ name: block.name, position: point(position) })
+      }
+    }
+  }
   const utilityIds = ['crafting_table', 'furnace']
     .map(name => bot.registry.blocksByName[name]?.id)
     .filter(Number.isInteger)

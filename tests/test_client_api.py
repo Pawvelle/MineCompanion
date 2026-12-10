@@ -84,3 +84,51 @@ async def test_auth_reply_replay_and_dedup() -> None:
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+
+
+async def test_task_stop_retry_and_resume_keep_single_action_owner() -> None:
+    game = MockBridge()
+    controller = ApplicationController(simulated=True)
+    scheduler = TaskScheduler(game)
+    controller.agent = Agent(
+        game,
+        MockModel([Decision(reply="", tool="follow", arguments={"player": "Steve"})]),
+        controller.registry,
+        scheduler,
+        Memory(None),
+        "Steve",
+        events=controller.events,
+    )
+    controller.scheduler = scheduler
+    await controller.agent.handle("Steve", "跟着我", 0)
+    assert scheduler.active is not None
+    old_id = scheduler.active[0]
+    worker = asyncio.create_task(controller.agent.run())
+    try:
+        async with serve_client(controller, "test-client-only", 0) as port:
+            headers = {"Authorization": "Bearer test-client-only"}
+            async with ClientSession(f"http://127.0.0.1:{port}", headers=headers) as client:
+                stop = {
+                    "session": controller.events.session,
+                    "id": "stop-00000001",
+                    "type": "task.stop",
+                }
+                async with client.post("/v1/commands", json=stop) as reply:
+                    assert reply.status == 200 and (await reply.json())["confirmed"]
+                assert scheduler.active is None and scheduler.stop_epoch == 1
+                async with client.post("/v1/commands", json=stop) as duplicate:
+                    assert (await duplicate.json())["duplicate"]
+                assert scheduler.stop_epoch == 1
+                async with client.get("/v1/snapshot") as reply:
+                    assert (await reply.json())["task"]["status"] == "paused"
+                resume = {**stop, "id": "resume-000001", "type": "task.resume"}
+                async with client.post("/v1/commands", json=resume) as reply:
+                    assert reply.status == 202
+                async with asyncio.timeout(3):
+                    while scheduler.active is None:
+                        await asyncio.sleep(0.01)
+                assert scheduler.active[0] != old_id
+                assert scheduler.active[1] == "follow"
+    finally:
+        worker.cancel()
+        await asyncio.gather(worker, return_exceptions=True)

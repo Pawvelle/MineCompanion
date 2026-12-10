@@ -4,21 +4,24 @@ const { goals } = require('mineflayer-pathfinder')
 const { safeGoto, stopMovement, validIdentifier } = require('./helpers')
 const { directions, staircaseStep, visibleBlock } = require('./terrain')
 
-const allowed = new Set(['target', 'distance', 'strategy', 'heading'])
+const allowed = new Set(['target', 'distance', 'strategy', 'heading', 'relocate'])
 const explorations = new WeakMap()
 const point = ({ x, y, z }) => ({ x, y, z })
 
 function inspect(bot, target) {
   const id = target && bot.registry.blocksByName[target]?.id
   if (!Number.isInteger(id)) return null
-  const [pos] = bot.findBlocks({
-    matching: id, maxDistance: 16, count: 1,
-    useExtraInfo: block => visibleBlock(bot, block)
-  })
-  return pos && visibleBlock(bot, bot.blockAt(pos)) ? point(pos) : null
+  const feet = bot.entity.position.floored()
+  const usable = block => {
+    if (!visibleBlock(bot, block)) return false
+    const { x, y, z } = block.position
+    return !(x === feet.x && z === feet.z && y < feet.y)
+  }
+  const [pos] = bot.findBlocks({ matching: id, maxDistance: 16, count: 1, useExtraInfo: usable })
+  return pos && usable(bot.blockAt(pos)) ? point(pos) : null
 }
 
-async function explore(bot, { target, distance = 16, strategy = 'surface', heading }, signal) {
+async function explore(bot, { target, distance = 16, strategy = 'surface', heading, relocate = false }, signal) {
   const start = bot.entity.position.clone()
   const position = () => point(bot.entity.position)
   const metrics = found => ({
@@ -26,7 +29,7 @@ async function explore(bot, { target, distance = 16, strategy = 'surface', headi
     found_target: Boolean(found), target_position: found
   })
   const initial = inspect(bot, target)
-  if (initial) return { ...metrics(initial), strategy }
+  if (initial && !relocate) return { ...metrics(initial), strategy }
 
   const last = explorations.get(bot) ?? 0
   const first = heading ?? last
@@ -42,25 +45,34 @@ async function explore(bot, { target, distance = 16, strategy = 'surface', headi
         if (!await staircaseStep(bot, direction, -1, signal)) break
         trail.push(point(bot.entity.position.floored()))
         const found = inspect(bot, target)
-        if (found) return { ...metrics(found), strategy, trail }
+        if (found) {
+          return { ...metrics(found), strategy, trail, heading: directions.indexOf(direction) }
+        }
       }
-      if (trail.length > 1) return { ...metrics(null), strategy, trail }
+      if (trail.length > 1) {
+        return { ...metrics(null), strategy, trail, heading: directions.indexOf(direction) }
+      }
     }
     return null
   }
   const deadline = Date.now() + 21000
-  for (const [dx, dz] of ranked) {
-    signal.throwIfAborted()
-    if (Date.now() >= deadline) break
-    const tx = Math.floor(start.x) + dx * Math.min(distance, 24)
-    const tz = Math.floor(start.z) + dz * Math.min(distance, 24)
-    try {
-      await safeGoto(bot, new goals.GoalXZ(tx, tz), signal, 4500)
-    } catch {
+  const span = Math.min(distance, 24)
+  for (const radius of new Set([span, Math.max(4, Math.floor(span / 2)), 4])) {
+    for (const [dx, dz] of ranked) {
       signal.throwIfAborted()
+      if (Date.now() >= deadline) return null
+      const tx = Math.floor(start.x) + dx * radius
+      const tz = Math.floor(start.z) + dz * radius
+      try {
+        await safeGoto(bot, new goals.GoalXZ(tx, tz), signal, 4000)
+      } catch {
+        signal.throwIfAborted()
+      }
+      const result = metrics(inspect(bot, target))
+      if (result.moved >= 4 || (result.moved >= 2 && result.found_target)) {
+        return { ...result, strategy }
+      }
     }
-    const result = metrics(inspect(bot, target))
-    if (result.found_target || result.moved >= 4) return { ...result, strategy }
   }
   return null
 }
@@ -74,6 +86,7 @@ module.exports = {
       (args.distance === undefined ||
         (Number.isSafeInteger(args.distance) && args.distance >= 4 && args.distance <= 64)) &&
       (args.strategy === undefined || ['surface', 'stairs'].includes(args.strategy)) &&
+      (args.relocate === undefined || typeof args.relocate === 'boolean') &&
       (args.heading === undefined ||
         (Number.isSafeInteger(args.heading) && args.heading >= 0 && args.heading <= 3))
   },

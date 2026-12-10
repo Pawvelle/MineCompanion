@@ -21,7 +21,7 @@ class EventJournal:
     def publish(self, kind: str, data: dict[str, Any]) -> None:
         self.sequence += 1
         data = {
-            key: self.redact(value) if isinstance(value, str) else value
+            key: self.redact(value) if key in {"text", "goal"} and isinstance(value, str) else value
             for key, value in data.items()
         }
         event = {"session": self.session, "seq": self.sequence, "type": kind, "data": data}

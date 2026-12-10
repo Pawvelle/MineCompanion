@@ -35,7 +35,10 @@ for label, identifiers in ITEM_ALIASES_ZH.items():
         _LABELS.setdefault(identifiers[0], label)
 
 _WORD = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*")
-_TECHNICAL = re.compile(r"traceback|https?://|authorization\s*:|(?-i:\b[A-Z]{3,}_[A-Z_]+\b)", re.I)
+_TECHNICAL = re.compile(
+    r"traceback|https?://|\b(?:error|exception|authorization)\s*:|(?-i:\b[A-Z]{3,}_[A-Z_]+\b)",
+    re.I,
+)
 
 
 def readable(text: str, data: GameData) -> str:

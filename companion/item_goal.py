@@ -67,11 +67,12 @@ def _score_recipe(
     remaining_inv: Mapping[str, int],
     nearby: set[str],
     blocked: set[str],
-) -> tuple[int, int, int, int, str]:
+) -> tuple[int, int, int, int, int, str]:
     """Rank recipes to match actual inventory & nearby resources (lower score wins)."""
     missing_cost = 0
     nearby_bonus = 0
     penalized = 0
+    wood_preference = 0
     for ing, need in recipe.ingredients.items():
         have = remaining_inv.get(ing, 0)
         deficit = max(0, need - have)
@@ -92,11 +93,15 @@ def _score_recipe(
         if ing.endswith("_log") and ing in nearby and ing not in blocked:
             nearby_bonus -= 4
         if ing.endswith("_planks"):
-            matching_log = ing.removesuffix("_planks") + "_log"
-            if remaining_inv.get(matching_log, 0) > 0 or (
-                matching_log in nearby and matching_log not in blocked
-            ):
+            species = ing.removesuffix("_planks")
+            matching_log = species + "_log"
+            wood_preference += {"oak": 0, "birch": 1, "spruce": 2}.get(species, 3)
+            if remaining_inv.get(matching_log, 0) > 0:
+                nearby_bonus -= 8
+            elif matching_log in nearby and matching_log not in blocked:
                 nearby_bonus -= 5
+            elif matching_log in blocked and deficit:
+                penalized += 5
         if ing == "cobblestone" and ("stone" in nearby or "cobblestone" in nearby):
             nearby_bonus -= 3
         for src in data.source_blocks_for(ing):
@@ -108,6 +113,7 @@ def _score_recipe(
         missing_cost,
         nearby_bonus,
         -recipe.output_count,
+        wood_preference,
         ",".join(sorted(recipe.ingredients)),
     )
 
@@ -264,18 +270,34 @@ def plan_item_goal(
                 _expand("furnace", 1, depth + 1, next_visiting)
                 planned_furnace = True
             _expand(raw_input, input_qty * deficit, depth + 1, next_visiting)
-            has_usable_fuel = (
-                inv.get("coal", 0) > 0
-                or inv.get("charcoal", 0) > 0
-                or inv.get("coal_block", 0) > 0
-                or sum(v for k, v in inv.items() if k.endswith(("_planks", "_log"))) >= 2
+            fuel_sources = ()
+            burn = {"coal": 8, "charcoal": 8, "coal_block": 80, "blaze_rod": 12, "stick": 0.5}
+            fuel_available = sum(
+                qty * burn.get(name, 1.5 if name.endswith(("_planks", "_log", "_wood")) else 0)
+                for name, qty in inv.items()
             )
-            if not has_usable_fuel or (
-                inv.get("coal", 0) == 0
-                and inv.get("charcoal", 0) == 0
-                and ("coal_ore" in nearby or "deepslate_coal_ore" in nearby)
+            coal_visible = bool({"coal_ore", "deepslate_coal_ore"} & (nearby - blocked))
+            if fuel_available < deficit or (
+                coal_visible
+                and not any(inv.get(name, 0) for name in ("coal", "charcoal", "coal_block"))
             ):
-                _expand("coal", 1, depth + 1, next_visiting)
+                if coal_visible:
+                    fuel = "coal"
+                    batches = max(1, math.ceil((deficit - fuel_available) / 8))
+                else:
+                    wood = next(
+                        (
+                            name.removesuffix("_log")
+                            for name in sorted(inv.keys() | nearby)
+                            if name.endswith("_log")
+                            and data.recipes_for(name.removesuffix("_log") + "_planks")
+                        ),
+                        "oak",
+                    )
+                    fuel = wood + "_planks"
+                    batches = inv.get(fuel, 0) + max(1, math.ceil((deficit - fuel_available) / 1.5))
+                _expand(fuel, batches, depth + 1, next_visiting)
+                fuel_sources = (fuel,)
             steps.append(
                 GoalStep(
                     action="smelt",
@@ -284,7 +306,7 @@ def plan_item_goal(
                     detail=f"用熔炉烧炼 {raw_input}×{input_qty * deficit} 得到 {item}×{deficit}",
                     batches=deficit,
                     produced=deficit,
-                    needs=("furnace", raw_input, "coal"),
+                    needs=("furnace", raw_input, *fuel_sources),
                 )
             )
             return

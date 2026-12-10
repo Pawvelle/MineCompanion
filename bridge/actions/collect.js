@@ -15,7 +15,7 @@ const {
 const seenCode = error => error ? 'no_safe_route' : 'resource_unseen'
 const posKey = pos => `${pos.x},${pos.y},${pos.z}`
 
-const { visibleBlock } = require('./terrain')
+const { limitDescent, protectsFooting, visibleBlock } = require('./terrain')
 
 function distanceToCenter(origin, pos) {
   return Math.hypot(pos.x + 0.5 - origin.x, pos.y + 0.5 - origin.y, pos.z + 0.5 - origin.z)
@@ -70,9 +70,8 @@ module.exports = {
       stopMovement(bot)
     }
     signal.addEventListener('abort', cleanup, { once: true })
-    registerDrain(async () => cleanup())
-
-    ;(async () => {
+    const restore = limitDescent(bot, Math.floor(bot.entity.position.y) - 1)
+    const work = (async () => {
       const blockDef = bot.registry?.blocksByName?.[blockName]
       if (!blockDef || blockDef.diggable === false) {
         complete('failed', `方块 ${blockName} 不存在或不可挖掘。`, { collected: 0 })
@@ -116,8 +115,11 @@ module.exports = {
         const origin = bot.entity.position
         const seen = (bot.findBlocks({
           matching: blockDef.id, point: origin, maxDistance: 24, count: 16,
-          useExtraInfo: block => visibleBlock(bot, block)
-        })).filter(pos => !failedKeys.has(posKey(pos)) && visibleBlock(bot, bot.blockAt(pos)))
+          useExtraInfo: block => !isUnderBotFeet(bot, block.position) &&
+            !protectsFooting(bot, block.position) && visibleBlock(bot, block)
+        })).filter(pos => !failedKeys.has(posKey(pos)) && !isUnderBotFeet(bot, pos) &&
+          !protectsFooting(bot, pos) &&
+          visibleBlock(bot, bot.blockAt(pos)))
         const score = pos => distanceToCenter(origin, pos) + Math.abs(pos.y - origin.y) * 2.5
         const targetPos = seen.sort((a, b) => score(a) - score(b))[0]
         if (!targetPos) break
@@ -156,9 +158,16 @@ module.exports = {
 
         if (distanceToCenter(bot.entity.position, targetPos) > 2.8 ||
           (bot.entity.position.y - targetPos.y) > 1.2) {
-          const approachGoal = targetPos.y > bot.entity.position.y + 1.5
-            ? new goals.GoalNear(targetPos.x, bot.entity.position.y, targetPos.z, 2)
-            : new goals.GoalNear(targetPos.x, targetPos.y, targetPos.z, 1)
+          let approachGoal
+          if (bot.world?.raycast) {
+            approachGoal = new goals.GoalLookAtBlock(targetPos, bot.world, {
+              reach: 4.5, entityHeight: bot.entity.eyeHeight
+            })
+            const canReach = approachGoal.isEnd.bind(approachGoal)
+            approachGoal.isEnd = node => node.y <= targetPos.y + 1 && canReach(node)
+          } else {
+            approachGoal = new goals.GoalNear(targetPos.x, targetPos.y, targetPos.z, 1)
+          }
           try {
             await safeGoto(bot, approachGoal, signal, 4500)
           } catch {
@@ -186,7 +195,8 @@ module.exports = {
           recordFailure(key, `目标 ${blockName} 已消失。`)
           continue
         }
-        if (isUnderBotFeet(bot, targetPos) || bot.canDigBlock?.(targetBlock) === false) {
+        if (isUnderBotFeet(bot, targetPos) || protectsFooting(bot, targetPos) ||
+          bot.canDigBlock?.(targetBlock) === false) {
           recordFailure(key, `目标 ${blockName} 位于脚下，跳过垂直下挖。`)
           continue
         }
@@ -242,6 +252,7 @@ module.exports = {
       if (!signal.aborted) {
         complete('failed', error?.message || `采集 ${blockName} 失败。`, { collected: 0 })
       }
-    })
+    }).finally(restore)
+    registerDrain(() => work)
   }
 }

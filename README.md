@@ -9,6 +9,13 @@ MineCompanion 是 Minecraft Java Edition 的中文陪玩智能体。它用独立
 
 两版使用同一套 Python、Bridge、技能和测试。v0.1 提供运行配置和资源清单，安装包留待后续发布。
 
+## Agent Core v2
+
+游戏内客户端可以直接对接[本地 API v1](contracts/client-api-v1.md)。生产入口加入
+`--client-port 0 --no-native-chat` 后会打印本地连接凭据文件的路径。首次安装或更新后从
+`requirements.txt` 安装锁定的依赖。了解迁移设计和实测范围见
+[源码与架构审查](docs/agent-v2/architecture.md)及[Phase 4 对照和真实验收](docs/agent-v2/benchmark.md)。
+
 ## 安装与启动
 
 Miniconda、Miniforge 和 Anaconda 都可以。按系统架构安装，不要改锁定的 Python 3.12.16 和 Node.js 22.23.5。当前开发机使用 Miniforge，安装在 `~/.local/share/minecompanion-miniforge`，可以先运行 `source ~/.local/share/minecompanion-miniforge/etc/profile.d/conda.sh`。Windows 在对应发行版的 Prompt 中运行同样的命令。安装官方 Minecraft 启动器或 Prism Launcher，并为 Vanilla 26.1 配置 Java 25。

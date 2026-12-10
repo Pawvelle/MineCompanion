@@ -7,7 +7,7 @@ const mineflayer = require('mineflayer')
 const { pathfinder } = require('mineflayer-pathfinder')
 const { operations } = require('./actions')
 const { observe } = require('./perception')
-const { walkMovements } = require('./actions/terrain')
+const { clearReturnTrail, walkMovements } = require('./actions/terrain')
 
 const config = JSON.parse(process.env.MC_GAME)
 const token = process.env.MC_BRIDGE_TOKEN
@@ -86,6 +86,7 @@ function connect() {
   current.loadPlugin(pathfinder)
   current.on('spawn', () => {
     clearTimeout(connectTimer)
+    clearReturnTrail(current)
     current.pathfinder.setMovements(walkMovements(current))
     connected = true
     failure = null

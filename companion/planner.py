@@ -191,7 +191,8 @@ def _state_fingerprint(data: GameData, state: State) -> str:
     pos = state.position or {}
     pos_part = f"{round(pos.get('x', 0.0))},{round(pos.get('y', 0.0))},{round(pos.get('z', 0.0))}"
     food_part = f"{state.food}"
-    return f"{inv_part}|{pos_part}|{food_part}"
+    resource_part = ",".join(sorted({resource.name for resource in state.resources}))
+    return f"{inv_part}|{pos_part}|{food_part}|{resource_part}"
 
 
 def _build_skill_args(
@@ -627,7 +628,22 @@ class TaskRunner:
                     ):
                         plan.target_count = cnt
 
-            # Hand off structured item-goal execution directly to deterministic ItemGoalExecutor.
+            if (
+                not item_decision
+                and plan.target_item
+                and decision.tool == "explore_area"
+                and decision.tool in tools
+                and "navigate_to" not in tools
+                and "follow" not in tools
+                and not plan.steps
+                and plan.grounding_retries == 0
+            ):
+                plan.grounding_retries += 1
+                plan.last_critique = (
+                    "探索参数未通过校验。请按技能定义用整数距离，或直接选择采集、制作、烧炼。"
+                )
+                continue
+
             if not plan.steps and item_decision and self._can_run_deterministic(plan, set(tools)):
                 done = await self._run_deterministic_item_goal(plan, context, set(tools))
                 if done is not None:
@@ -797,9 +813,19 @@ class TaskRunner:
             ready_inventory = dict(inv)
             for item in state.inventory:
                 name, remaining = item.get("name"), item.get("durability_remaining")
-                if name != plan.target_item and type(remaining) is int and remaining <= 4:
+                if (
+                    isinstance(name, str)
+                    and name != plan.target_item
+                    and type(remaining) is int
+                    and remaining <= 4
+                    and type(item.get("count")) is int
+                ):
                     ready_inventory[name] = max(0, ready_inventory.get(name, 0) - item["count"])
             nearby = [r.name for r in state.resources]
+            if plan.space.last_discovery is not None:
+                discovered_at, discovered = plan.space.last_discovery
+                if discovered_at == cell and discovered not in blocked_blocks:
+                    nearby.append(discovered)
             next_step: GoalStep | None = next_executable_step(
                 self.data,
                 plan.target_item or "",
@@ -918,6 +944,9 @@ class TaskRunner:
             canonical_args = json.dumps(args, sort_keys=True, ensure_ascii=False)
             step_key = (skill.name, canonical_args, fp)
             if step_key in plan.seen_fingerprints:
+                if plan.space.shaft_entry is not None and navigation is not None:
+                    if not await self._return_from_shaft(plan, context, navigation):
+                        return plan
                 plan.termination = "stalled"
                 plan.final_reply = plan.last_failure or "执行状态未推进，任务已中止。"
                 return plan
@@ -968,6 +997,7 @@ class TaskRunner:
                         explore_skill,
                         chosen_block,
                         search,
+                        relocate=True,
                     )
                     if exp_out is None:
                         return plan
@@ -999,6 +1029,8 @@ class TaskRunner:
         skill: Skill,
         material: str,
         search: tuple[Literal["surface", "stairs"], int],
+        *,
+        relocate: bool = False,
     ) -> VerificationOutcome | None:
         strategy, heading = search
         args = _build_skill_args(skill, target=material)
@@ -1006,10 +1038,17 @@ class TaskRunner:
             args["strategy"] = strategy
         if "heading" in skill.parameters.model_fields:
             args["heading"] = heading
+        if relocate and "relocate" in skill.parameters.model_fields:
+            args["relocate"] = True
         outcome = await self._execute_deterministic_step(plan, skill, args, context, state)
-        if outcome is not None and strategy == "stairs":
+        if outcome is not None:
             result = SkillResult.model_validate_json(plan.last_result_json)
-            plan.space.record_stairs(result.data.get("trail", []), heading)
+            if strategy == "stairs":
+                effective_heading = result.data.get("heading", heading)
+                plan.space.record_stairs(result.data.get("trail", []), effective_heading)
+            found_at = block_cell(result.data.get("position"))
+            if outcome.status == "succeeded" and found_at and result.data.get("found_target"):
+                plan.space.last_discovery = (found_at, material)
         return outcome
 
     async def _return_from_shaft(
@@ -1021,18 +1060,56 @@ class TaskRunner:
         current = await self._observe(plan)
         if plan.space.shaft_entry != entry:
             return True
-        args: dict[str, Any] = dict(zip("xyz", entry, strict=True))
-        if "walk_only" in navigation.parameters.model_fields:
-            args["walk_only"] = True
-        outcome = await self._execute_deterministic_step(plan, navigation, args, context, current)
-        if outcome is None:
-            return False
-        if outcome.status != "succeeded":
-            plan.termination = "blocked"
-            plan.final_reply = "我现在没能沿来路安全返回。"
-            return False
-        plan.space.shaft_entry = plan.space.shaft_heading = None
-        return True
+        # Try the full walking route first. If it is blocked or too long, use
+        # the exact cells previously traversed, from the closest back to entry.
+        trail = plan.space.shaft_trail
+        start_cell = block_cell(current.position)
+        waypoints = [entry]
+        if trail and start_cell:
+            closest = min(
+                range(len(trail)),
+                key=lambda index: sum(
+                    (a - b) ** 2 for a, b in zip(trail[index], start_cell, strict=True)
+                ),
+            )
+            waypoints.extend(reversed(trail[1 : closest + 1]))
+            waypoints.append(entry)
+
+        for index, waypoint in enumerate(waypoints):
+            if block_cell(current.position) == waypoint:
+                if waypoint == entry:
+                    plan.space.leave_shaft()
+                    return True
+                continue
+            args: dict[str, Any] = dict(zip("xyz", waypoint, strict=True))
+            if "walk_only" in navigation.parameters.model_fields:
+                args["walk_only"] = True
+            outcome = await self._execute_deterministic_step(
+                plan, navigation, args, context, current
+            )
+            if outcome is None:
+                return False
+            if outcome.status != "succeeded" and index > 0:
+                if "walk_only" not in args:
+                    break
+                current = await self._observe(plan)
+                del args["walk_only"]
+                outcome = await self._execute_deterministic_step(
+                    plan, navigation, args, context, current
+                )
+                if outcome is None:
+                    return False
+                if outcome.status != "succeeded":
+                    break
+            if outcome.status == "succeeded" and waypoint == entry:
+                plan.space.leave_shaft()
+                return True
+            current = await self._observe(plan)
+            if not current.connected or plan.space.shaft_entry != entry:
+                break
+        plan.termination = "blocked"
+        plan.final_reply = "我现在没能沿来路安全返回。"
+        return False
 
     def _owns_single_stop(self, generation_before: int, result: SkillResult, *, tool: str) -> bool:
         """True when this result is the only generation bump and still current.

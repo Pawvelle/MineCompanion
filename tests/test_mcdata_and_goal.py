@@ -111,3 +111,22 @@ def test_chinese_item_alias_and_numeral_resolution():
     assert parse_chinese_number("获取16个木板") == 16
     assert parse_chinese_number("合成十六个木板") == 16
     assert parse_chinese_number("挖八个圆石") == 8
+
+
+def test_smelt_dependencies_use_wood_when_coal_is_unseen():
+    data = load_game_data("26.1")
+    result = plan_item_goal(
+        data,
+        "iron_ingot",
+        1,
+        {"raw_iron": 1, "furnace": 1},
+        nearby_blocks=["birch_log"],
+    )
+    assert [step.item for step in result.steps] == ["birch_log", "birch_planks", "iron_ingot"]
+    assert "birch_planks" in result.steps[-1].needs
+
+
+def test_unobserved_recipe_wood_defaults_to_oak():
+    data = load_game_data("26.1")
+    result = plan_item_goal(data, "stick", 2)
+    assert result.steps[0].item == "oak_log"

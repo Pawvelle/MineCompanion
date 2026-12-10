@@ -41,7 +41,7 @@ class ModelSettings(StrictModel):
 
 
 class AgentSettings(StrictModel):
-    max_steps: int = Field(default=24, ge=1, le=30)
+    max_steps: int = Field(default=28, ge=1, le=30)
     native_chat: bool = True
     context_max_chars: int = Field(default=5200, ge=1500, le=32000)
     eat_threshold: float = Field(default=12.0, ge=1.0, le=19.0)

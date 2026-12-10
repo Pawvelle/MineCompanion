@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Literal
 
 from pydantic import Field
+from pydantic.json_schema import SkipJsonSchema
 
 from ..registry import Skill, SkillContext, SkillRegistry
 from ..schemas import SkillResult, StrictModel
@@ -17,6 +18,7 @@ class ExploreAreaParameters(StrictModel):
     distance: int = Field(default=16, ge=4, le=64)
     strategy: Literal["surface", "stairs"] | None = None
     heading: int | None = Field(default=None, ge=0, le=3)
+    relocate: SkipJsonSchema[bool | None] = None
 
 
 async def explore_area(context: SkillContext, params: ExploreAreaParameters) -> SkillResult:

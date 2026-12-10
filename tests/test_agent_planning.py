@@ -434,3 +434,24 @@ async def test_non_owner_blocked_from_crafting_plan():
     await agent.handle("Visitor", "做点木板", 0)
     assert "授权玩家" in world.replies[-1]
     assert world.inv.get("oak_planks", 0) == 0
+
+
+async def test_recognized_item_goal_recovers_from_invalid_model_exploration():
+    world = SimulatedWorld(inventory={"oak_log": 2}, resources=["oak_log"])
+    model = MockModel(
+        [
+            _d("explore_area", target="oak_log", distance="nearby"),
+            _d("craft_item", item="oak_planks", count=4),
+        ]
+    )
+    scheduler = TaskScheduler(world)
+    agent = Agent(world, model, build_simulated_registry(world), scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "请帮我做 4 个木板。", 0)
+        assert world.inv.get("oak_planks", 0) == 4
+        assert agent.last_plan is not None
+        assert agent.last_plan.termination == "completed"
+        assert agent.last_plan.model_calls == 2
+        assert [step.tool for step in agent.last_plan.steps] == ["craft_item"]
+    finally:
+        await scheduler.close()

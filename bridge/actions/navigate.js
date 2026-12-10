@@ -2,7 +2,7 @@
 
 const { goals } = require('mineflayer-pathfinder')
 const { safeGoto, stopMovement } = require('./helpers')
-const { navigate } = require('./terrain')
+const { clearReturnTrail, navigate } = require('./terrain')
 
 module.exports = {
   name: 'navigate_to',
@@ -16,6 +16,7 @@ module.exports = {
   start(bot, { x, y, z, walk_only: walkOnly }, signal, complete, registerDrain) {
     const goal = new goals.GoalBlock(x, y, z)
     const finish = movement => {
+      clearReturnTrail(bot, bot.entity.position)
       const { x, y, z } = bot.entity.position
       complete('succeeded', null, { position: { x, y, z }, movement })
     }
@@ -35,7 +36,10 @@ module.exports = {
     active.then(movement => {
       if (!signal.aborted) finish(movement)
     }, () => {
-      if (!signal.aborted) complete('failed', '无法抵达目标位置。', { code: 'no_safe_route' })
+      if (!signal.aborted) {
+        const { x, y, z } = bot.entity.position
+        complete('failed', '无法抵达目标位置。', { code: 'no_safe_route', position: { x, y, z } })
+      }
     })
   }
 }

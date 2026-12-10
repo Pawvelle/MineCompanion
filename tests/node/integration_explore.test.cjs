@@ -20,7 +20,7 @@ test('explore_area validates arguments and moves toward target or open direction
     pathfinder: {
       setGoal() {},
       async goto(goal) {
-        botWithTarget.entity.position = new Vec3(goal.x, goal.y, goal.z)
+        botWithTarget.entity.position = new Vec3(goal.x, goal.y ?? 64, goal.z)
       }
     },
     clearControlStates() {}
@@ -87,6 +87,8 @@ test('stair exploration verifies the one-block footing and avoids liquid', async
   }
   const signal = new AbortController().signal
   assert.equal(await staircaseStep(bot, [-1, 0], -1, signal), false)
+  assert.equal(excavated.size, 0)
+  assert.equal(await staircaseStep(bot, [1, 0], -1, signal, new Vec3(1, 63, 0)), false)
   assert.equal(excavated.size, 0)
   assert.equal(await staircaseStep(bot, [1, 0], -1, signal), true)
   assert.equal(excavated.size, 1)
