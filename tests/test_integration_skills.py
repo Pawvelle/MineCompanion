@@ -452,7 +452,7 @@ async def test_level4_stone_pickaxe_closed_loop_with_production_skills():
         assert plan.delivered is True
         assert game.inv.get("stone_pickaxe", 0) == 0
         assert any(s.tool == "give_item" and s.status == "succeeded" for s in plan.steps)
-        assert "已确认拾取" in game.replies[-1]
+        assert game.replies[-1] == "石镐已经交到你手上了。"
     finally:
         await scheduler.close()
 

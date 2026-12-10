@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from typing import Annotated, Any
 
 from pydantic import Field, ValidationError
+from pydantic.json_schema import SkipJsonSchema
 
 from ..registry import Skill, SkillContext, SkillRegistry
 from ..schemas import SkillResult, StrictModel
@@ -32,7 +33,7 @@ class NavigationParameters(StrictModel):
     x: Coordinate
     y: Coordinate
     z: Coordinate
-    walk_only: bool = False
+    walk_only: SkipJsonSchema[bool] = False
 
 
 def parse_absolute_navigation(text: str) -> dict[str, int] | None:

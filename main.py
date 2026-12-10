@@ -4,7 +4,10 @@ import argparse
 import asyncio
 import json
 import logging
+import os
+import secrets
 import sys
+from contextlib import AsyncExitStack, contextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -35,6 +38,8 @@ def arguments() -> argparse.Namespace:
     parser.add_argument("--auth", choices=("microsoft", "offline"))
     parser.add_argument("--bot-username")
     parser.add_argument("--owner", dest="owner_username")
+    parser.add_argument("--client-port", type=int, help="启用本地客户端接口，0 为自动分配端口")
+    parser.add_argument("--no-native-chat", action="store_true")
     parser.add_argument("--probe", action="store_true")
     parser.add_argument("--connect-timeout", type=float, default=180)
     return parser.parse_args()
@@ -53,7 +58,9 @@ def settings(args: argparse.Namespace) -> Settings:
         )
         if getattr(args, key) is not None
     }
-    overrides = {"game": game}
+    overrides: dict = {"game": game}
+    if getattr(args, "no_native_chat", False):
+        overrides["agent"] = {"native_chat": False}
     if args.provider:
         overrides["provider"] = args.provider
     if args.llama_server:
@@ -95,6 +102,22 @@ async def mock_demo() -> None:
         await scheduler.close()
 
 
+@contextmanager
+def client_credentials(port: int, token: str, session: str):
+    directory = ROOT / ".local"
+    directory.mkdir(exist_ok=True)
+    path = directory / f"client-v1-{port}.json"
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as ready:
+            json.dump(
+                {"host": "127.0.0.1", "port": port, "token": token, "session": session}, ready
+            )
+        yield path
+    finally:
+        path.unlink(missing_ok=True)
+
+
 async def play(config: Settings, args: argparse.Namespace) -> None:
     if args.probe:
         async with bridge(config.game, config.model.api_key_env) as game:
@@ -107,14 +130,27 @@ async def play(config: Settings, args: argparse.Namespace) -> None:
             print(json.dumps(probe, ensure_ascii=False, indent=2))
         return
     controller = ApplicationController()
-    await controller.start(config, connect_timeout=args.connect_timeout)
     try:
-        status = await controller.wait_until_ready()
-        if status.lifecycle == "running" and status.game:
-            print(f"已连接 Minecraft {status.game.version}，按 Ctrl+C 退出。", flush=True)
-            status = await controller.wait()
-        if status.error:
-            raise ValueError(status.error)
+        async with AsyncExitStack() as exits:
+            client_port = getattr(args, "client_port", None)
+            if client_port is not None:
+                if not 0 <= client_port <= 65535:
+                    raise ValueError("客户端端口必须在 0 到 65535 之间。")
+                from companion.client_api import serve_client
+
+                token = secrets.token_urlsafe(32)
+                port = await exits.enter_async_context(serve_client(controller, token, client_port))
+                credentials = exits.enter_context(
+                    client_credentials(port, token, controller.events.session)
+                )
+                print(f"客户端接口已启动，凭据文件 {credentials}", flush=True)
+            await controller.start(config, connect_timeout=args.connect_timeout)
+            status = await controller.wait_until_ready()
+            if status.lifecycle == "running" and status.game:
+                print(f"已连接 Minecraft {status.game.version}，按 Ctrl+C 退出。", flush=True)
+                status = await controller.wait()
+            if status.error:
+                raise ValueError(status.error)
     finally:
         await controller.stop_agent()
 

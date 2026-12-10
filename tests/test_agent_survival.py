@@ -254,7 +254,7 @@ async def test_skips_cleanly_without_eat_skill_and_alerts_on_nearby_threat():
 
     acted = await monitor.tick(agent)
     assert acted is False
-    assert any("creeper" in msg for msg in world.replies)
+    assert any("苦力怕" in msg for msg in world.replies)
     assert any("没有可吃的食物" in msg for msg in world.replies)
 
 

@@ -138,7 +138,8 @@ async def test_query_question_not_mistaken_for_craft_task():
 
     assert agent.last_plan is not None
     assert agent.last_plan.target_item is None
-    assert "stone_pickaxe×1" in world.replies[-1]
+    assert "石镐×1" in world.replies[-1]
+    assert "stone_pickaxe" not in world.replies[-1]
 
 
 async def test_mid_task_stop_disconnect_and_new_task_override():

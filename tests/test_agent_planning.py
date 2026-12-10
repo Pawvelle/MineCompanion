@@ -278,7 +278,7 @@ async def test_stone_pickaxe_full_loop_from_empty_inventory():
     assert len(agent.last_plan.steps) == 8
     assert agent.last_plan.delivered is True
     assert world.inv.get("stone_pickaxe", 0) == 0
-    assert "丢出" in world.replies[-1]
+    assert world.replies[-1] == "石镐已经交到你手上了。"
     assert "goal_plan" in model.prompts[0][1]["content"]
     assert all(sum(len(m["content"]) for m in p) <= 5200 for p in model.prompts)
 

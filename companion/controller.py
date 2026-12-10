@@ -11,6 +11,7 @@ from typing import Literal
 from .agent import Agent
 from .client import GameClient, GameError, HTTPGameClient
 from .config import ROOT, Settings, api_key
+from .events import EventJournal
 from .memory import Memory
 from .models import ModelClient, ModelError
 from .processes import bridge, model_provider
@@ -60,6 +61,10 @@ class ObservedModel:
         self.model = model
         self.controller = controller
 
+    @property
+    def last_usage(self):
+        return getattr(self.model, "last_usage", None)
+
     async def decide(self, messages, *, tools=()):
         try:
             result = await self.model.decide(messages, tools=tools)
@@ -80,9 +85,25 @@ class ApplicationController:
         self.runner: asyncio.Task | None = None
         self.ready = asyncio.Event()
         self._secret = ""
+        self.events = EventJournal(self._redact)
+        self.agent: Agent | None = None
+        self.native_chat = True
+        self._client_max_steps = 24
+        self._client_eat_threshold = 12.0
 
     def update(self, **values) -> None:
-        self.status = replace(self.status, **values)
+        previous = self.status
+        self.status = replace(previous, **values)
+        before = self._client_status(previous)
+        after = self._client_status(self.status)
+        for kind, fields in (
+            ("agent.status", ("lifecycle", "model", "auth", "connected", "position", "dimension")),
+            ("agent.health", ("health", "food")),
+            ("agent.inventory", ("inventory",)),
+            ("agent.equipment", ("equipment",)),
+        ):
+            if any(before[key] != after[key] for key in fields):
+                self.events.publish(kind, {key: after[key] for key in fields})
 
     def record(
         self, kind: Literal["system", "chat", "error"], text: str, player: str | None = None
@@ -104,6 +125,9 @@ class ApplicationController:
         if config.game.bot_username.casefold() == config.game.owner_username.casefold():
             raise ValueError("机器人与授权玩家必须使用独立身份。")
         self._secret = api_key(config.model)
+        self._client_max_steps = config.agent.max_steps
+        self._client_eat_threshold = config.agent.eat_threshold
+        self.native_chat = config.agent.native_chat
         self.ready.clear()
         self.update(lifecycle="starting", model="loading", auth="idle", game=None, error=None)
         self.runner = asyncio.create_task(self._run(config.model_copy(deep=True), connect_timeout))
@@ -129,11 +153,77 @@ class ApplicationController:
         if not self.scheduler:
             return SkillResult(status="failed", message="Agent 尚未运行。")
         try:
-            result = await self.scheduler.stop()
+            result = await (self.agent.pause_task() if self.agent else self.scheduler.stop())
         except GameError:
             result = SkillResult(status="failed", message="游戏未确认取消。")
         self.record("system", result.message)
         return result
+
+    @staticmethod
+    def _client_status(status: ControllerStatus) -> dict:
+        game = status.game
+        return {
+            "lifecycle": status.lifecycle,
+            "model": status.model,
+            "auth": status.auth,
+            "simulated": status.simulated,
+            "connected": game.connected if game else False,
+            "position": game.position if game else None,
+            "dimension": game.dimension if game else None,
+            "health": game.health if game else None,
+            "food": game.food if game else None,
+            "inventory": game.inventory if game else [],
+            "equipment": game.equipment if game else {},
+        }
+
+    def client_snapshot(self) -> dict:
+        agent = self.agent
+        task = None
+        if agent is not None and agent.active_plan is not None and agent.active_plan.event_started:
+            plan = agent.active_plan
+            task = {"id": plan.goal_id, "status": plan.phase, "steps": len(plan.steps)}
+        elif agent is not None and agent.paused_task is not None:
+            plan = agent.paused_task.plan
+            task = {"id": plan.goal_id if plan else None, "status": "paused"}
+        elif self.scheduler and self.scheduler.active:
+            task = {"status": "running", "skill": self.scheduler.active[1]}
+        return {**self._client_status(self.status), "task": task}
+
+    def client_config(self) -> dict:
+        return {
+            "native_chat": self.native_chat,
+            "max_steps": self._client_max_steps,
+            "eat_threshold": self._client_eat_threshold,
+        }
+
+    def update_client_config(self, values: object) -> dict:
+        if not isinstance(values, dict) or not values or set(values) - self.client_config().keys():
+            raise ValueError("invalid config keys")
+        updated = {**self.client_config(), **values}
+        native_chat, max_steps, eat_threshold = (
+            updated["native_chat"],
+            updated["max_steps"],
+            updated["eat_threshold"],
+        )
+        if (
+            type(native_chat) is not bool
+            or type(max_steps) is not int
+            or not 1 <= max_steps <= 30
+            or type(eat_threshold) not in {int, float}
+            or not 1 <= eat_threshold <= 19
+        ):
+            raise ValueError("invalid config values")
+        self.native_chat = native_chat
+        self._client_max_steps = max_steps
+        self._client_eat_threshold = eat_threshold
+        if self.agent is not None:
+            self.agent.native_chat = native_chat
+            self.agent.max_steps = max_steps
+            self.agent.survival.config = replace(
+                self.agent.survival.config, eat_threshold=eat_threshold
+            )
+        self.events.publish("config.updated", updated)
+        return updated
 
     def get_status(self) -> ControllerStatus:
         snapshot = self.status.game
@@ -191,10 +281,14 @@ class ApplicationController:
                     on_chat=lambda player, text: self.record("chat", text, player),
                     context_max_chars=config.agent.context_max_chars,
                     persona=config.agent.persona,
+                    events=self.events,
+                    native_chat=self.native_chat,
+                    on_error=lambda message: self.record("error", message),
                     survival=SurvivalMonitor(
                         SurvivalConfig(eat_threshold=config.agent.eat_threshold)
                     ),
                 )
+                self.agent = agent
                 snapshot = await game.state()
                 self.update(lifecycle="running", auth="connected", game=snapshot)
                 self.record(
@@ -228,4 +322,5 @@ class ApplicationController:
             self.record("error", message)
         finally:
             self.scheduler = None
+            self.agent = None
             self.ready.set()

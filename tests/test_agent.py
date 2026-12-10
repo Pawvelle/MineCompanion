@@ -153,7 +153,7 @@ async def test_connection_error_returns_feedback(monkeypatch):
 
     monkeypatch.setattr(game, "state", failed)
     await agent.handle("Steve", "你好", 0)
-    assert game.replies == ["游戏暂时不可用"]
+    assert game.replies == ["我刚才没能确认这件事，可以再试一次。"]
 
 
 async def test_event_loop_cancels_follow_on_disconnect():

@@ -14,6 +14,7 @@ import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Literal
+from uuid import uuid4
 
 from pydantic import ValidationError
 
@@ -142,6 +143,8 @@ class TaskPlan:
     completion_tokens: int = 0
     seen_fingerprints: set[tuple[str, str, str]] = field(default_factory=set)
     plan_id: int = 0
+    goal_id: str = field(default_factory=lambda: uuid4().hex)
+    event_started: bool = False
     reply_generation: int | None = None
     phase: Literal["idle", "planning", "executing"] = "idle"
     active_skill_name: str | None = None
@@ -258,6 +261,7 @@ class TaskRunner:
         verifier: ExecutionVerifier,
         *,
         enable_deterministic: bool = True,
+        on_step: Callable[[TaskPlan, str, str], None] | None = None,
     ) -> None:
         self.game = game
         self.model = model
@@ -267,6 +271,7 @@ class TaskRunner:
         self.context_builder = context_builder
         self.verifier = verifier
         self.enable_deterministic = enable_deterministic
+        self.on_step = on_step
 
     def create_plan(
         self,
@@ -645,6 +650,8 @@ class TaskRunner:
             plan.phase = "executing"
             plan.active_skill_name = decision.tool
             plan.active_skill_cancellation = skill_obj.cancellation if skill_obj else None
+            if self.on_step and skill_obj and skill_obj.owner_only:
+                self.on_step(plan, decision.tool, "executing")
             try:
                 result = await self.registry.run(decision.tool, decision.arguments, context)
             finally:
@@ -675,6 +682,8 @@ class TaskRunner:
                 verification=verification,
             )
             plan.steps.append(step)
+            if self.on_step and skill_obj and skill_obj.owner_only:
+                self.on_step(plan, decision.tool, verification.status)
             plan.seen_fingerprints.add(step_key)
             plan.last_result_json = result.model_dump_json()
 
@@ -1112,6 +1121,8 @@ class TaskRunner:
         plan.phase = "executing"
         plan.active_skill_name = skill.name
         plan.active_skill_cancellation = skill.cancellation
+        if self.on_step and skill.owner_only:
+            self.on_step(plan, skill.name, "executing")
         try:
             result = await self.registry.run(skill.name, args, context)
         finally:
@@ -1137,6 +1148,8 @@ class TaskRunner:
                 verification=verification,
             )
         )
+        if self.on_step and skill.owner_only:
+            self.on_step(plan, skill.name, verification.status)
         plan.last_result_json = result.model_dump_json()
 
         if verification.status == "cancelled" or result.status == "cancelled":

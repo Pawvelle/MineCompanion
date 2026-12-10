@@ -7,11 +7,15 @@ import logging
 import re
 from collections import deque
 from collections.abc import Callable
-from dataclasses import replace
-from typing import TYPE_CHECKING
+from contextvars import ContextVar
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Literal
+from uuid import uuid4
 
 from .client import GameClient, GameError
 from .context import ContextBuilder
+from .dialogue import readable, task_reply
+from .events import EventJournal
 from .grounding import is_hypothetical
 from .mcdata import GameData, load_game_data
 from .memory import Memory
@@ -33,6 +37,26 @@ STOP = re.compile(
     re.IGNORECASE,
 )
 
+QUIET_CHAT = re.compile(
+    r"^(?:你好|嗨|在吗|早上好|晚上好|聊聊|想聊|现在想聊|进度怎么样|"
+    r"进行得怎么样|做到哪了|你现在在哪|你现在在做什么|how(?:’|')?s it going|hi\b)",
+    re.IGNORECASE,
+)
+
+
+@dataclass
+class InputTurn:
+    id: str
+    origin: Literal["vanilla", "client"]
+    finished: bool = False
+
+
+@dataclass(frozen=True)
+class InputCommand:
+    id: str
+    generation: int
+    text: str | None
+
 
 class Agent:
     def __init__(
@@ -51,6 +75,9 @@ class Agent:
         context_max_tokens: int = 3200,
         persona: PersonaConfig | None = None,
         survival: SurvivalMonitor | None = None,
+        events: EventJournal | None = None,
+        native_chat: bool = True,
+        on_error: Callable[[str], None] | None = None,
     ):
         self.game = game
         self.model = model
@@ -60,6 +87,11 @@ class Agent:
         self.owner = owner
         self.max_steps = max_steps
         self.on_chat = on_chat
+        self.on_error = on_error
+        self.events = events
+        self.native_chat = native_chat
+        self.inbox: asyncio.Queue[InputCommand] = asyncio.Queue(maxsize=32)
+        self._turn: ContextVar[InputTurn | None] = ContextVar("input_turn", default=None)
         self.data = game_data or load_game_data("26.1")
         self.context_builder = ContextBuilder(
             self.data, max_chars=context_max_chars, max_tokens=context_max_tokens
@@ -73,6 +105,7 @@ class Agent:
             data=self.data,
             context_builder=self.context_builder,
             verifier=self.verifier,
+            on_step=self._task_step,
         )
         self.persona = persona
         self.survival = survival if survival is not None else SurvivalMonitor()
@@ -145,10 +178,44 @@ class Agent:
             "entities": [item.model_dump() for item in state.entities[:6]],
         }
 
-    async def handle(self, player: str, text: str, generation: int) -> None:
+    def enqueue(self, command_id: str, text: str | None) -> bool:
+        try:
+            self.inbox.put_nowait(InputCommand(command_id, self.scheduler.generation, text))
+        except asyncio.QueueFull:
+            return False
+        if text is not None and self.events:
+            self.events.publish(
+                "chat.received",
+                {"id": command_id, "from": self.owner, "origin": "client", "text": text},
+            )
+        return True
+
+    async def handle(
+        self, player: str, text: str, generation: int, *, turn: InputTurn | None = None
+    ) -> None:
+        if turn is None and not self.native_chat:
+            return
+        if turn is None and self.events:
+            turn = InputTurn(uuid4().hex, "vanilla")
+            self.events.publish(
+                "chat.received",
+                {"id": turn.id, "from": player, "origin": turn.origin, "text": text},
+            )
+        token = self._turn.set(turn)
+        try:
+            await self._handle(player, text, generation)
+        finally:
+            if turn is not None and not turn.finished and self.events:
+                self.events.publish("chat.completed", {"id": turn.id, "status": "interrupted"})
+            self._turn.reset(token)
+
+    async def _handle(self, player: str, text: str, generation: int) -> None:
         owner = player == self.owner
         fast_stop = owner and bool(STOP.match(text.strip()))
-        can_command = owner and not is_hypothetical(text)
+        concurrent_chat = (self.active_plan is not None or self.paused_task is not None) and bool(
+            QUIET_CHAT.match(text.strip())
+        )
+        can_command = owner and not is_hypothetical(text) and not concurrent_chat
         if owner and not fast_stop and generation != self.scheduler.generation:
             return
         if can_command:
@@ -159,7 +226,11 @@ class Agent:
                 await self._handle_stop(player, text)
                 return
             state = await self.game.state()
-            if not state.connected or state.username == player:
+            if not state.connected:
+                if (turn := self._turn.get()) is not None and turn.origin == "client":
+                    await self.report("我正在等 Minecraft 连接恢复。", generation=generation)
+                return
+            if state.username == player:
                 return
             if self.on_chat:
                 self.on_chat(player, text)
@@ -186,12 +257,14 @@ class Agent:
                 await self._send_reply(
                     player,
                     text,
-                    completed.final_reply,
+                    task_reply(completed, self.data),
                     state.username,
                     expected_generation=completed.reply_generation,
                 )
         except (ModelError, GameError) as exc:
-            await self.report(str(exc), generation=generation)
+            if self.on_error:
+                self.on_error(str(exc))
+            await self.report("我刚才没能确认这件事，可以再试一次。", generation=generation)
 
     async def _handle_stop(self, player: str, text: str) -> None:
         prior_plan = self.active_plan
@@ -266,7 +339,8 @@ class Agent:
         *,
         expected_generation: int | None = None,
     ) -> bool:
-        if not await self._send_chat(reply, expected_generation):
+        reply = readable(reply, self.data)
+        if not await self._deliver_reply(reply, expected_generation):
             return False
         if self.on_chat and bot_username is not None:
             self.on_chat(bot_username, reply)
@@ -335,6 +409,7 @@ class Agent:
         resumed = replace(
             plan,
             plan_id=0,
+            event_started=False,
             generation=generation,
             steps=list(plan.steps),
             seen_fingerprints=set(plan.seen_fingerprints),
@@ -363,6 +438,26 @@ class Agent:
             if self.active_plan is finished:
                 self.active_plan = None
             self.plan_history.append(finished)
+            if finished.event_started and self.events:
+                outcome = finished.termination
+                finished_event = {
+                    "completed": "task.completed",
+                    "continuous_started": "task.progress",
+                    "cancelled": "task.paused" if self.paused_task else "task.cancelled",
+                }.get(outcome, "task.failed")
+                self.events.publish(
+                    finished_event,
+                    {
+                        "id": finished.goal_id,
+                        "run": finished.plan_id,
+                        "status": outcome,
+                        "steps": len(finished.steps),
+                        "model_calls": finished.model_calls,
+                        "recoveries": finished.replan_count,
+                        "prompt_tokens": finished.prompt_tokens,
+                        "completion_tokens": finished.completion_tokens,
+                    },
+                )
             if finished.owner and finished.plan_id == self._latest_owner_plan_id:
                 self.last_plan = finished
 
@@ -403,8 +498,69 @@ class Agent:
             LOGGER.warning("游戏聊天发送未获得确认")
             return False
 
+    def _task_step(self, plan: TaskPlan, tool: str, phase: str) -> None:
+        if self.events is None or not plan.owner:
+            return
+        if not plan.event_started:
+            turn = self._turn.get()
+            self.events.publish(
+                "task.started",
+                {
+                    "id": plan.goal_id,
+                    "run": plan.plan_id,
+                    "goal": plan.goal,
+                    "message_id": turn.id if turn else None,
+                },
+            )
+            plan.event_started = True
+        self.events.publish(
+            "task.progress",
+            {
+                "id": plan.goal_id,
+                "run": plan.plan_id,
+                "skill": tool,
+                "phase": phase,
+                "steps": len(plan.steps),
+            },
+        )
+
+    async def _deliver_reply(self, text: str, generation: int | None) -> bool:
+        if not self.scheduler.is_current(generation) or not text:
+            return False
+        turn = self._turn.get()
+        if self.events is not None:
+            message_id = turn.id if turn else uuid4().hex
+            self.events.publish("chat.delta", {"id": message_id, "text": text})
+            self.events.publish(
+                "chat.completed", {"id": message_id, "status": "completed", "text": text}
+            )
+            if turn:
+                turn.finished = True
+        if turn and turn.origin == "client" or not self.native_chat:
+            return self.events is not None
+        return await self._send_chat(text, generation)
+
     async def report(self, message: str, *, generation: int | None = None) -> None:
-        await self._send_chat(message, generation)
+        await self._deliver_reply(readable(message, self.data), generation)
+
+    async def _handle_client(self, command: InputCommand) -> None:
+        if command.text is None:
+            token = self._turn.set(InputTurn(command.id, "client"))
+            try:
+                restored = await self.resume_paused(command.generation)
+            except GameError:
+                restored = False
+            finally:
+                self._turn.reset(token)
+            if not restored and self.events:
+                self.events.publish("task.resume_rejected", {"request_id": command.id})
+            return
+        if self.scheduler.is_current(command.generation):
+            await self.handle(
+                self.owner, command.text, command.generation, turn=InputTurn(command.id, "client")
+            )
+        elif self.events:
+            self.events.publish("chat.completed", {"id": command.id, "status": "interrupted"})
 
     async def run(self) -> None:
         cursor = 0
@@ -415,6 +571,10 @@ class Agent:
         last_survival_at = 0.0
         try:
             while True:
+                while len(tasks) < 16 and not self.inbox.empty():
+                    task = asyncio.create_task(self._handle_client(self.inbox.get_nowait()))
+                    tasks.add(task)
+                    task.add_done_callback(lambda done: self._chat_done(tasks, done))
                 try:
                     events = await self.game.events(cursor)
                 except GameError:
@@ -432,7 +592,7 @@ class Agent:
                         session = event.session
                     if event.type == "connection" and event.data["connected"] is False:
                         await self._invalidate()
-                    if event.type == "chat":
+                    if event.type == "chat" and self.native_chat:
                         if self._is_stop(event):
                             # Invalidate immediately at this event's position in the stream.
                             await self.handle(

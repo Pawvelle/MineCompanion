@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from .client import GameError
+from .dialogue import task_reply
 from .registry import SkillContext
 from .schemas import NearbyEntity, State
 
@@ -282,13 +283,13 @@ class SurvivalMonitor:
         elif suspended.kind == "plan" and suspended.plan is not None:
             completed = await agent._resume_task_plan(suspended.plan, generation)
             if completed.reply_generation is not None:
-                await self._safe_chat(agent, completed.final_reply, completed.reply_generation)
+                await self._safe_chat(
+                    agent, task_reply(completed, agent.data), completed.reply_generation
+                )
 
     @staticmethod
     async def _safe_chat(agent: Agent, text: str, generation: int | None = None) -> None:
         try:
-            if await agent._send_chat(text, generation) and agent.on_chat:
-                st = await agent.game.state()
-                agent.on_chat(st.username, text)
+            await agent.report(text, generation=generation)
         except GameError:
             LOGGER.warning("生存提示发送失败：%s", text)

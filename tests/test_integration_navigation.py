@@ -167,6 +167,6 @@ async def test_compound_navigation_then_gather_executes_verified_collection(coor
         assert game.snapshot.position == TARGET
         assert game.snapshot.action is None
         assert game.snapshot.inventory == [{"name": "oak_log", "count": 2}]
-        assert "净增 2" in game.replies[-1]
+        assert "2 个橡木原木已经准备好了" in game.replies[-1]
     finally:
         await scheduler.close()
