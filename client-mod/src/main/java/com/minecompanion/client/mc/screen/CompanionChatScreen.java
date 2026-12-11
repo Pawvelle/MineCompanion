@@ -8,6 +8,7 @@ import com.minecompanion.client.core.ClientModels.TaskState;
 import com.minecompanion.client.core.ClientModels.WsStatus;
 import com.minecompanion.client.core.ClientPreferences.ScaleMode;
 import com.minecompanion.client.core.ErrorLocalizer;
+import com.minecompanion.client.core.HelpCardLogic.HelpCardModel;
 import com.minecompanion.client.core.TextWrapper;
 import com.minecompanion.client.mc.CompanionSessionController;
 import com.minecompanion.client.mc.ui.McTheme;
@@ -34,6 +35,7 @@ public class CompanionChatScreen extends Screen {
     private static final int SIDEBAR_DEFAULT_W = 206;
 
     private final CompanionSessionController controller;
+    private final CompanionProfilePane profilePane = new CompanionProfilePane();
     private EditBox inputBox;
     private String preservedDraft = "";
 
@@ -48,7 +50,6 @@ public class CompanionChatScreen extends Screen {
 
     private String copiedMessageId = null;
     private long copiedUntilMs = 0L;
-    private boolean showHelpSection = false;
 
     private final List<HitAction> hitActions = new ArrayList<>();
     private final List<BubbleHit> bubbleHits = new ArrayList<>();
@@ -202,8 +203,21 @@ public class CompanionChatScreen extends Screen {
             msgAreaH -= bannerH;
         }
 
-        // Chat transcript area
-        drawTranscript(g, t, snap, msgAreaY, msgAreaH, mouseX, mouseY, dt);
+        // Chat transcript area + optional collaboration card above composer
+        HelpCardModel helpCard = HelpRequestCard.resolve(controller);
+        int helpCardH = helpCard != null
+                ? HelpRequestCard.measureHeight(font, helpCard, Math.max(120, chatW - 20))
+                : 0;
+        int transcriptH = helpCard != null ? Math.max(40, msgAreaH - helpCardH - 8) : msgAreaH;
+        drawTranscript(g, t, snap, msgAreaY, transcriptH, mouseX, mouseY, dt);
+        if (helpCard != null) {
+            int cardY = msgAreaY + transcriptH + 4;
+            for (HelpRequestCard.CardHit hit : HelpRequestCard.render(
+                    g, font, controller, helpCard, chatX + 10, cardY, Math.max(120, chatW - 20),
+                    mouseX, mouseY, t)) {
+                hitActions.add(new HitAction(hit.x(), hit.y(), hit.w(), hit.h(), hit.action()));
+            }
+        }
 
         // Bottom composer bar
         drawComposer(g, t, mouseX, mouseY, partialTick);
@@ -388,7 +402,12 @@ public class CompanionChatScreen extends Screen {
         int maxBubbleW = Math.min(340, (int) (contentW * 0.78f));
         long nowMs = System.currentTimeMillis();
 
+        String activeHelpTaskId = hasHelpCard ? task.id() : null;
         for (ChatMessage msg : messages) {
+            if (activeHelpTaskId != null && activeHelpTaskId.equals(msg.linkedHelpTaskId())) {
+                // Skip full duplicate bubble while the structured help card is shown directly below.
+                continue;
+            }
             String displayText = revealText(msg, nowMs);
             List<String> lines = TextWrapper.wrap(displayText, Math.max(60, maxBubbleW - 18), font::width);
             int textW = 0;
@@ -621,17 +640,13 @@ public class CompanionChatScreen extends Screen {
             int mouseX,
             int mouseY
     ) {
-        int x = sideX + 10;
-        int y = panelY + HEADER_H + 10;
-        UiDraw.drawText(g, font, "伙伴实时状态", x, y, t.text2(), false);
-        y += 16;
-        String hp = snap.health() == null ? "未知" : String.format("%.1f / 20", snap.health());
-        String food = snap.food() == null ? "未知" : String.format("%.1f / 20", snap.food());
-        UiDraw.drawText(g, font, "生命：" + hp, x, y, t.text(), false);
-        y += 13;
-        UiDraw.drawText(g, font, "饥饿：" + food, x, y, t.text(), false);
-        y += 13;
-        UiDraw.drawText(g, font, "维度：" + ErrorLocalizer.localizeDimension(snap.dimension()), x, y, t.text(), false);
+        List<CompanionProfilePane.PaneHit> hits = profilePane.render(
+                g, font, controller, sideX, panelY + HEADER_H, sideW, panelH - HEADER_H,
+                mouseX, mouseY, t
+        );
+        for (CompanionProfilePane.PaneHit hit : hits) {
+            hitActions.add(new HitAction(hit.x(), hit.y(), hit.w(), hit.h(), hit.action()));
+        }
     }
 
     protected void registerHitAction(int x, int y, int w, int h, Runnable action) {
@@ -756,6 +771,11 @@ public class CompanionChatScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (sidebarVisible && UiDraw.hit(mouseX, mouseY, sideX, panelY + HEADER_H, sideW, panelH - HEADER_H)) {
+            if (profilePane.mouseScrolled(scrollY, panelH - HEADER_H)) {
+                return true;
+            }
+        }
         if (UiDraw.hit(mouseX, mouseY, chatX, chatY, chatW, chatH) && lastMaxScroll > 0f) {
             scrollTarget = Math.max(0f, Math.min(lastMaxScroll, scrollTarget - (float) scrollY * 28f));
             pinBottom = scrollTarget >= lastMaxScroll - 2f;
