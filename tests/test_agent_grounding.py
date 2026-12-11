@@ -413,3 +413,34 @@ async def test_hypothetical_stop_does_not_cancel_follow_even_if_model_selects_st
         assert "动作已停止" not in game.replies[-1]
     finally:
         await scheduler.close()
+
+
+async def test_diagnostics_and_raw_tool_identifiers_are_not_player_replies():
+    agent, game, _, scheduler = build()
+    try:
+        await agent.report("使用 get_state 查询，执行 follow 失败，错误 ECONNRESET。")
+        await agent.report("使用工具 stop 来暂停，错误码 ETIMEDOUT。")
+        await agent.report("动作 follow 尚未完成，背包里有 raw_iron。")
+        await agent.report("我可以用 get_state 查询你的进度。")
+        assert "跟随" in game.replies[2] and "粗铁" in game.replies[2]
+        assert "查看状态" in game.replies[3]
+        for identifier in ("get_state", "stop", "follow", "raw_iron", "ECONNRESET", "ETIMEDOUT"):
+            assert identifier not in "".join(game.replies)
+    finally:
+        await scheduler.close()
+
+
+async def test_position_question_uses_live_coordinates_while_following_despite_model_guess():
+    agent, game, model, scheduler = build(
+        decision("follow", player="Steve"), decision(reply="我在 Steve 旁边。")
+    )
+    try:
+        await agent.handle("Steve", "跟着我", 0)
+        active = game.snapshot.action.id
+        game.snapshot.position = {"x": 17.0, "y": 71.0, "z": -5.5}
+        await agent.handle("Steve", "你现在在哪里？", scheduler.generation)
+        assert "X 17.0 Y 71.0 Z -5.5" in game.replies[-1]
+        assert game.snapshot.action.id == active
+        assert len(model.prompts) == 2
+    finally:
+        await scheduler.close()

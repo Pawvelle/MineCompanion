@@ -208,3 +208,64 @@ async def test_waiting_snapshot_and_stop_gate_automatic_tool_handoff():
         assert not game.actions and not game.replies
     finally:
         await scheduler.close()
+
+
+async def test_missing_cursor_snapshots_and_simultaneous_stop_retries_wait_for_confirmation():
+    class DelayedCancel(MockBridge):
+        def __init__(self):
+            super().__init__()
+            self.entered = asyncio.Event()
+            self.release = asyncio.Event()
+
+        async def cancel(self, action_id):
+            self.entered.set()
+            await self.release.wait()
+            return await super().cancel(action_id)
+
+    game = DelayedCancel()
+    controller = ApplicationController(simulated=True)
+    scheduler = TaskScheduler(game)
+    controller.scheduler = scheduler
+    agent = Agent(
+        game,
+        MockModel([Decision(reply="", tool="follow", arguments={"player": "Steve"})]),
+        controller.registry,
+        scheduler,
+        Memory(None),
+        "Steve",
+        events=controller.events,
+    )
+    controller.agent = agent
+    await agent.handle("Steve", "跟着我", 0)
+    session = controller.events.session
+    try:
+        async with serve_client(controller, "test-client-only", 0) as port:
+            headers = {"Authorization": "Bearer test-client-only"}
+            async with ClientSession(f"http://127.0.0.1:{port}", headers=headers) as client:
+                async with client.ws_connect("/v1/events", params={"session": session}) as ws:
+                    event = await ws.receive_json(timeout=2)
+                    assert event["type"] == "state.snapshot"
+                    assert event["data"]["task"]["skill"] == "follow"
+
+                async def stop():
+                    body = {"id": "stop-race", "type": "task.stop", "session": session}
+                    async with client.post("/v1/commands", json=body) as response:
+                        assert response.status == 200
+                        return await response.json()
+
+                first = asyncio.create_task(stop())
+                await asyncio.wait_for(game.entered.wait(), 1)
+                duplicate = asyncio.create_task(stop())
+                try:
+                    done, _ = await asyncio.wait({first, duplicate}, timeout=0.1)
+                    assert not done
+                finally:
+                    game.release.set()
+                answer, replay = await asyncio.gather(first, duplicate)
+                assert answer == {"id": "stop-race", "accepted": True, "confirmed": True}
+                assert replay == {**answer, "duplicate": True}
+                assert scheduler.stop_epoch == 1
+                assert sum(e["type"] == "task.stopped" for e in controller.events.events) == 1
+    finally:
+        game.release.set()
+        await scheduler.close()

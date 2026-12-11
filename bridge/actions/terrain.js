@@ -208,22 +208,42 @@ function waterPassable(block) {
     (open(block) || block.name === 'water' || block.name === 'bubble_column')
 }
 
+function reachableBank(bot, stand) {
+  const [floor, feet, head] = frame(bot, stand)
+  if (!stable(floor) || !open(feet) || !open(head)) return false
+  const bank = stand.offset(0.5, 0, 0.5)
+  const delta = bank.minus(bot.entity.position)
+  // Check the swimmer's line at the surface, including the head clearance.
+  for (let i = 0; i < 10; i++) {
+    const at = bot.entity.position.plus(delta.scaled(i / 10)).floored()
+    at.y = stand.y
+    if (at.equals(stand)) break
+    const [below, body, above] = frame(bot, at)
+    if (!waterPassable(body) || !waterPassable(above)) return false
+    if (body.name !== 'water' && below?.name !== 'water') return false
+  }
+  return true
+}
+
 async function recoverInWater(bot, signal, destination) {
   if (!bot.entity?.isInWater || !bot.blockAt || !bot.setControlState || !bot.on) return false
   signal.throwIfAborted()
   const start = bot.entity.position.floored()
   const banks = []
-  for (const [dx, dz] of directions) {
-    for (const rise of [0, 1]) {
-      const stand = start.offset(dx, rise, dz)
-      const [floor, feet, head] = frame(bot, stand)
-      if (stable(floor) && open(feet) && open(head) &&
-          waterPassable(bot.blockAt(start.offset(0, rise + 1, 0)))) {
-        banks.push(stand.offset(0.5, 0, 0.5))
+  // Feet may be two blocks below a diagonal bank while treading water.
+  for (let dx = -4; dx <= 4; dx++) {
+    for (let dz = -4; dz <= 4; dz++) {
+      const span = Math.hypot(dx, dz)
+      if (!span || span > 4) continue
+      for (const rise of [0, 1, 2]) {
+        const stand = start.offset(dx, rise, dz)
+        if (reachableBank(bot, stand)) banks.push(stand.offset(0.5, 0, 0.5))
       }
     }
   }
-  if (destination) banks.sort((a, b) => a.distanceTo(destination) - b.distanceTo(destination))
+  const score = bank => bank.distanceTo(bot.entity.position) +
+    (destination ? 0.35 * bank.distanceTo(destination) : 0)
+  banks.sort((a, b) => score(a) - score(b))
   const bank = banks[0]
   if (!bank && ![1, 2, 3, 4].every(dy => waterPassable(bot.blockAt(start.offset(0, dy, 0))))) {
     return false

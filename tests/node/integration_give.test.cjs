@@ -173,3 +173,56 @@ test('give_item uses aimed block_dig drop when _client.write and equip are avail
   assert.equal(outcomes[0][2].confirmed_received, true)
   assert.equal(outcomes[0][2].delivery_status, 'confirmed_picked_up')
 })
+
+test('stack transfer submits once even when the server delays the slot update', async () => {
+  const calls = []
+  const { bot, items } = createGiveBot({
+    inventory: [{ type: 9, name: 'cobblestone', count: 6 }],
+    async tossBehavior(b, stacks, id, count) {
+      calls.push([id, count])
+      setTimeout(() => {
+        stacks[0].count -= count
+        b.emit('playerCollect', b.players.Steve.entity, {
+          getDroppedItem: () => ({ name: 'cobblestone', count })
+        })
+      }, 420)
+    }
+  })
+  bot.registry.itemsByName.cobblestone.stackSize = 64
+  bot._client = { write: () => calls.push('packet') }
+  bot.equip = async () => {}
+  const [status, , data] = await new Promise(resolve => {
+    give.start(bot, { item: 'cobblestone', player: 'Steve', count: 2 },
+      new AbortController().signal, (...result) => resolve(result), () => {})
+  })
+  assert.deepEqual(calls, [[9, 2]])
+  assert.equal(status, 'succeeded')
+  assert.equal(items[0].count, 4)
+  assert.equal(data.confirmed_received, true)
+  assert.equal(data.dropped_count, 2)
+})
+
+test('a worn unstackable tool is dropped once from its exact inventory slot', async () => {
+  const { bot, items } = createGiveBot({
+    inventory: [{ type: 924, name: 'stone_pickaxe', count: 1, durabilityUsed: 11 }]
+  })
+  bot.registry.itemsByName.stone_pickaxe.stackSize = 1
+  bot.toss = assert.fail
+  bot.equip = assert.fail
+  bot._client = { write: assert.fail }
+  const slots = []
+  bot.tossStack = async item => {
+    slots.push(item.slot)
+    assert.equal(item.durabilityUsed, 11)
+    items.splice(items.indexOf(item), 1)
+    bot.emit('playerCollect', bot.players.Steve.entity, { getDroppedItem: () => item })
+  }
+  const [status, , data] = await new Promise(resolve => {
+    give.start(bot, { item: 'stone_pickaxe', player: 'Steve', count: 1 },
+      new AbortController().signal, (...result) => resolve(result), () => {})
+  })
+  assert.deepEqual(slots, [36])
+  assert.equal(status, 'succeeded')
+  assert.equal(data.confirmed_received, true)
+  assert.equal(data.dropped_count, 1)
+})

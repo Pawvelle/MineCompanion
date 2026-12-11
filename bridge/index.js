@@ -100,9 +100,9 @@ function connect() {
     }
   })
   current.on('death', () => {
-    if (active) finish(active, 'failed', '机器人已死亡。')
+    if (active) finish(active, 'failed', '机器人已死亡。', { code: 'died' })
     connected = false
-    publish('connection', { connected })
+    publish('connection', { connected, reason: 'death' })
   })
   current.on('error', error => {
     failure = error.code || 'MINECRAFT_CONNECTION_ERROR'

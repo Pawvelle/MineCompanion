@@ -26,7 +26,7 @@ from .dialogue import (
     task_reply,
 )
 from .events import EventJournal
-from .grounding import is_hypothetical
+from .grounding import asks_current_position, is_hypothetical
 from .mcdata import GameData, load_game_data
 from .memory import Memory
 from .models import ModelClient, ModelError
@@ -255,7 +255,7 @@ class Agent:
         fast_stop = owner and bool(STOP.match(text.strip()))
         concurrent_chat = bool(
             (self.active_plan or self.paused_task or self.scheduler.active)
-            and QUIET_CHAT.match(text.strip())
+            and (QUIET_CHAT.match(text.strip()) or asks_current_position(text))
         )
         if owner and self.help_needed and not fast_stop and not concurrent_chat:
             concurrent_chat = (
@@ -418,6 +418,8 @@ class Agent:
                     "steps": len(plan.steps),
                 },
             )
+        if action.data.get("code") == "died":
+            return  # The connection event owns the respawn notice.
         if plan and english_for(plan.goal):
             message = (
                 "I lost sight of you. I'll wait here."
@@ -521,6 +523,8 @@ class Agent:
             self.paused_task = (
                 self.survival.capture(self) or self.survival.suspended or self.paused_task
             )
+        if self.paused_task:
+            self.paused_task.resume_when_safe = False
         self.active_plan = None
         self.survival.clear_suspended()
         return await self.scheduler.stop(reason="player_stop")
@@ -603,6 +607,16 @@ class Agent:
         if self.survival.eating:
             return
         pending = self.paused_task
+        if pending and pending.resume_when_safe:
+            generation = self.scheduler.generation
+            state = await self.game.state()
+            if (
+                self.paused_task is pending
+                and self.scheduler.stop_epoch == pending.stop_epoch
+                and self.survival.ready_to_resume(pending, state)
+            ):
+                await self.resume_paused(generation)
+            return
         request = self.help_needed
         if pending is None or pending.plan is None or request is None:
             return
@@ -910,6 +924,7 @@ class Agent:
         consecutive_errors = 0
         loop = asyncio.get_running_loop()
         last_survival_at = 0.0
+        awaiting_respawn = False
         try:
             while True:
                 while len(tasks) < 16 and not self.inbox.empty():
@@ -931,8 +946,17 @@ class Agent:
                         if session:
                             await self._invalidate()
                         session = event.session
-                    if event.type == "connection" and event.data["connected"] is False:
-                        await self._invalidate()
+                        awaiting_respawn = False
+                    if event.type == "connection":
+                        if event.data["connected"] is False:
+                            awaiting_respawn = event.data.get("reason") == "death"
+                            await self._invalidate(death=awaiting_respawn)
+                        elif awaiting_respawn:
+                            awaiting_respawn = False
+                            await self.report(
+                                "我已经重生了，先停在这里等你。",
+                                generation=self.scheduler.generation,
+                            )
                     if event.type == "chat" and self.native_chat:
                         if self._is_stop(event):
                             # Invalidate immediately at this event's position in the stream.
@@ -957,7 +981,10 @@ class Agent:
                         tasks.add(stask)
                         stask.add_done_callback(lambda done: self._chat_done(tasks, done))
                     # A resumed production goal can outlive several safety checks.
-                    if self.help_needed and not any(
+                    automatic = self.help_needed or (
+                        self.paused_task and self.paused_task.resume_when_safe
+                    )
+                    if automatic and not any(
                         t.get_name() == "help_tick" and not t.done() for t in tasks
                     ):
                         recovery = asyncio.create_task(self._background_tick(), name="help_tick")
@@ -982,8 +1009,10 @@ class Agent:
     def _is_stop(self, event: Event) -> bool:
         return event.data["player"] == self.owner and bool(STOP.match(event.data["text"].strip()))
 
-    async def _invalidate(self) -> None:
-        if self.help_needed and self.paused_task:
+    async def _invalidate(self, *, death: bool = False) -> None:
+        if death:
+            self.paused_task = None
+        elif self.help_needed and self.paused_task:
             self.paused_task.guide_action_id = None
         else:
             self.paused_task = (

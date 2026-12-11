@@ -62,6 +62,19 @@ def _asks_without_claiming(text: str) -> bool:
     return re.search(r"(?:吗|么|没有)\s*[?？]", text) is not None
 
 
+def asks_current_position(text: str) -> bool:
+    """Recognize a direct request for the companion's own current location."""
+    return bool(
+        re.fullmatch(
+            r"(?:你(?:现在|目前)?在哪(?:里|儿)?|你(?:现在|目前)?的?(?:坐标|位置)(?:是(?:多少|什么|哪儿|哪里))?"
+            r"|where are you(?: right now| now)?|what(?:'s| is) your (?:current )?position)"
+            r"[？?。.!！ ]*",
+            text.strip(),
+            re.I,
+        )
+    )
+
+
 def is_hypothetical(text: str) -> bool:
     return _HYPOTHETICAL.match(text.lstrip()) is not None
 

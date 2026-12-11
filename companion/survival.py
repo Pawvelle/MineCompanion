@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from .client import GameError
+from .cooperation import safe_to_work
 from .dialogue import task_reply
 from .registry import SkillContext
 from .schemas import NearbyEntity, State
@@ -47,6 +48,7 @@ class SuspendedTask:
     waiting_since: float | None = None
     guide_action_id: str | None = None
     client_only: bool = False
+    resume_when_safe: bool = False
 
 
 class SurvivalMonitor:
@@ -84,11 +86,15 @@ class SurvivalMonitor:
                 return False
             self._check_unstuck(state)
             threat = min(
-                (entity for entity in state.entities if entity.threat and entity.distance <= 4),
+                (
+                    entity
+                    for entity in state.entities
+                    if entity.threat and entity.distance <= self.config.danger_distance
+                ),
                 key=lambda entity: entity.distance,
                 default=None,
             )
-            if threat and now - self._last_flee_at >= 10:
+            if threat and now - self._last_flee_at >= 2:
                 if await self._retreat(agent, state, threat, now):
                     return True
             return await self._check_auto_eat(agent, state, now)
@@ -144,11 +150,14 @@ class SurvivalMonitor:
                 if not scheduler.is_current(generation):
                     return True
                 args = {
-                    "x": math.floor(state.position["x"] + 7 * math.cos(angle)),
+                    "x": math.floor(state.position["x"] + 10 * math.cos(angle)),
                     "y": math.floor(state.position["y"]),
-                    "z": math.floor(state.position["z"] + 7 * math.sin(angle)),
+                    "z": math.floor(state.position["z"] + 10 * math.sin(angle)),
                     "walk_only": True,
                 }
+                # A nearby dry cell suffices when terrain changes height along the escape.
+                if "radius" in skill.parameters.model_fields:
+                    args["radius"] = 2
                 result = await scheduler.start("navigate_to", args, 5, generation)
                 if result.status in {"succeeded", "cancelled", "timed_out"}:
                     break
@@ -157,16 +166,36 @@ class SurvivalMonitor:
             current = await agent.game.state()
             pending = self.suspended
             if pending is not None and scheduler.stop_epoch == pending.stop_epoch:
-                if current.connected and not any(
-                    e.threat and e.distance <= 6 for e in current.entities
-                ):
+                if self.ready_to_resume(pending, current):
                     await self.resume(agent, pending, generation)
-                else:
+                elif agent.paused_task is None:
+                    pending.resume_when_safe = True
                     agent.paused_task = pending
             return True
         finally:
             self.eating = False
             self.clear_suspended()
+
+    @staticmethod
+    def ready_to_resume(pending: SuspendedTask, state: State) -> bool:
+        if not state.connected or not safe_to_work(state):
+            return False
+        if pending.action_name == "follow":
+            player = (pending.action_args or {}).get("player")
+            if player not in state.players:
+                return False
+            target = state.player_positions.get(player)
+            if target and any(
+                entity.threat
+                and math.dist(
+                    [target[axis] for axis in "xyz"],
+                    [entity.position[axis] for axis in "xyz"],
+                )
+                <= 6
+                for entity in state.entities
+            ):
+                return False
+        return True
 
     def _check_unstuck(self, state: State) -> None:
         if not state.action or not state.position:
@@ -280,6 +309,12 @@ class SurvivalMonitor:
                 suspended.action_name, suspended.action_args or {}, ctx
             )
             if result.status == "running":
+                if (
+                    agent.paused_task
+                    and agent.paused_task.guide_action_id
+                    and agent.scheduler.active
+                ):
+                    agent.paused_task.guide_action_id = agent.scheduler.active[0]
                 await self._safe_chat(agent, "已恢复之前的操作。", generation)
         elif suspended.kind == "plan" and suspended.plan is not None:
             completed = await agent._resume_task_plan(suspended.plan, generation)

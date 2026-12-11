@@ -32,6 +32,7 @@ class ClientAPI:
         self.host = ""
         self.requests: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {}
         self.sockets: set[web.WebSocketResponse] = set()
+        self.pending_stops: dict[str, asyncio.Event] = {}
 
     def app(self) -> web.Application:
         @web.middleware
@@ -110,6 +111,8 @@ class ClientAPI:
             payload, result = previous
             if data != payload:
                 return response({"error": "id_conflict"}, 409)
+            if pending := self.pending_stops.get(command_id):
+                await pending.wait()
             return response({**result, "duplicate": True})
         agent = self.controller.agent
         if agent is None:
@@ -135,17 +138,24 @@ class ClientAPI:
 
         # Reserve before the only awaited command so retries cannot advance generation twice.
         self.requests[command_id] = (data, reply)
-        if len(self.requests) > 4096:
-            self.requests.pop(next(iter(self.requests)))
         if kind == "task.stop":
+            self.pending_stops[command_id] = asyncio.Event()
+            reply["confirmed"] = False
             try:
                 stopped = await agent.pause_task()
                 reply["confirmed"] = stopped.data.get("cancel_confirmed") is True
-            except GameError:
-                reply["confirmed"] = False
-            self.journal.publish(
-                "task.stopped", {"request_id": command_id, "confirmed": reply["confirmed"]}
-            )
+            except (GameError, TimeoutError):
+                pass
+            finally:
+                self.journal.publish(
+                    "task.stopped", {"request_id": command_id, "confirmed": reply["confirmed"]}
+                )
+                self.pending_stops.pop(command_id).set()
+        while len(self.requests) > 4096:
+            oldest = next((key for key in self.requests if key not in self.pending_stops), None)
+            if oldest is None:
+                break
+            self.requests.pop(oldest)
         return response(reply, 202 if kind in {"chat.send", "task.resume"} else 200)
 
     async def stream(self, request: web.Request) -> web.StreamResponse:
@@ -162,7 +172,8 @@ class ClientAPI:
         sender: asyncio.Task | None = None
         try:
             await ws.prepare(request)
-            sender = asyncio.create_task(self.send_events(ws, request.query.get("session"), after))
+            session = request.query.get("session") if "after" in request.query else None
+            sender = asyncio.create_task(self.send_events(ws, session, after))
             async for message in ws:
                 if message.type in (web.WSMsgType.TEXT, web.WSMsgType.BINARY):
                     await ws.close(code=1008, message=b"send commands over HTTP")

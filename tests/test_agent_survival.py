@@ -28,6 +28,7 @@ from companion.schemas import (
     StrictModel,
 )
 from companion.skills.basic import basic_registry
+from companion.skills.catalog import create_registry
 from companion.survival import SurvivalConfig, SurvivalMonitor
 
 
@@ -292,5 +293,57 @@ async def test_eat_food_adapts_param_name_and_respects_generation_change():
         await scheduler.preempt()
         await eat_task
         assert world.snapshot.action is None
+    finally:
+        await scheduler.close()
+
+
+async def test_retreat_defers_follow_until_both_positions_are_safe():
+    world = SurvivalWorld()
+    scheduler = TaskScheduler(world)
+    model = MockModel([Decision(tool="follow", reply="", arguments={"player": "Steve"})])
+    agent = Agent(world, model, create_registry(), scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "跟着我", 0)
+        original = world.snapshot.action.id
+        world.snapshot.player_positions["Steve"] = {"x": 3, "y": 64, "z": 2}
+        threat = NearbyEntity(
+            name="zombie", position={"x": 3, "y": 64, "z": 1}, distance=2, threat=True
+        )
+        world.snapshot.entities = [threat]
+        assert await agent.survival.tick(agent)
+        assert world.actions[original].status == "cancelled"
+        assert agent.paused_task.resume_when_safe
+        world.snapshot.position["x"] = -8
+        threat.distance = 11
+        await agent._background_tick()
+        assert world.snapshot.action is None
+        world.snapshot.entities.clear()
+        await agent._background_tick()
+        assert world.snapshot.action.name == "follow"
+        assert world.snapshot.action.id != original
+        assert agent.paused_task is None
+    finally:
+        await scheduler.close()
+
+
+async def test_explicit_stop_blocks_retreat_resume_and_death_discards_old_task():
+    world = SurvivalWorld()
+    scheduler = TaskScheduler(world)
+    model = MockModel([Decision(tool="follow", reply="", arguments={"player": "Steve"})])
+    agent = Agent(world, model, create_registry(), scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "跟着我", 0)
+        world.snapshot.entities = [
+            NearbyEntity(name="zombie", position={"x": 3, "y": 64, "z": 1}, distance=2, threat=True)
+        ]
+        assert await agent.survival.tick(agent)
+        await agent.pause_task()
+        world.snapshot.entities.clear()
+        await agent._background_tick()
+        assert world.snapshot.action is None
+        assert not agent.paused_task.resume_when_safe
+        await agent._invalidate(death=True)
+        assert agent.paused_task is None
+        assert not await agent.resume_paused(scheduler.generation)
     finally:
         await scheduler.close()

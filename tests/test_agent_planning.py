@@ -604,3 +604,28 @@ async def test_quarry_exit_rechecks_position_and_returns_to_player_without_colle
         assert agent.last_plan.replan_count == 1
     finally:
         await scheduler.close()
+
+
+async def test_return_checks_fractional_distance_before_reporting_arrival():
+    world = SimulatedWorld(inventory={"raw_iron": 1}, resources=[])
+    world.snapshot.position = {"x": -19.34, "y": 62.0, "z": 126.45}
+    world.snapshot.player_positions = {"Steve": {"x": -16.31, "y": 62.0, "z": 126.49}}
+    registry = build_simulated_registry(world)
+
+    async def navigate(context, params):
+        world.snapshot.position = {"x": -17.5, "y": 62.0, "z": 126.5}
+        return SkillResult(status="succeeded", data={"position": world.snapshot.position})
+
+    registry.register(
+        Skill("navigate_to", "导航", NavigationParameters, navigate, 30, True, "scheduler")
+    )
+    scheduler = TaskScheduler(world)
+    model = MockModel([_d("collect_block", block="iron_ore", count=1)])
+    agent = Agent(world, model, registry, scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "帮我挖一块铁矿，挖完回我身边。", 0)
+        assert [step.tool for step in agent.last_plan.steps] == ["navigate_to"]
+        assert agent.last_plan.returned_to_player
+        assert world.inv == {"raw_iron": 1}
+    finally:
+        await scheduler.close()

@@ -204,7 +204,15 @@ module.exports = {
 
       const preCount = countInventory(bot, itemName)
       try {
-        if (typeof bot._client?.write === 'function' && typeof bot.equip === 'function') {
+        // Select exactly one transfer mechanism. A late slot update must never
+        // turn a previously submitted drop into another full-stack transfer.
+        if (itemDef.stackSize === 1 && count === 1 && typeof bot.tossStack === 'function') {
+          // Drop the exact inventory slot, including the tool's damage components.
+          const tool = inventoryItems(bot).find(item => item.name === itemName)
+          await bot.tossStack(tool)
+        } else if ((itemDef.stackSize > 1 || count > 1) && typeof bot.toss === 'function') {
+          await bot.toss(itemDef.id, null, count)
+        } else if (typeof bot._client?.write === 'function' && typeof bot.equip === 'function') {
           for (let i = 0; i < count && !signal.aborted; i++) {
             const entry = inventoryItems(bot).find(
               item => item.name === itemName || item.type === itemDef.id
@@ -223,15 +231,13 @@ module.exports = {
             })
             await delay(80, signal)
           }
-          await delay(150, signal)
-          if (signal.aborted) return
-          if (countInventory(bot, itemName) >= preCount && typeof bot.toss === 'function') {
-            await bot.toss(itemDef.id, null, count)
-            await delay(150, signal)
-          }
         } else {
           await bot.toss(itemDef.id, null, count)
-          await delay(150, signal)
+        }
+        await delay(150, signal)
+        for (let i = 0; i < 10 && preCount - countInventory(bot, itemName) < count; i++) {
+          if (signal.aborted) return
+          await delay(100, signal)
         }
       } catch (error) {
         cleanup()

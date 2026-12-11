@@ -1,28 +1,98 @@
-# 游戏内客户端 API v1
+# MineCompanion 本机客户端 API v1
 
-与游戏协议分开运行。使用 `python main.py --edition full --port <LAN端口> --owner <玩家名> --client-port 0 --no-native-chat` 启用。自动选择的端口及独立随机令牌写入终端指出的 `.local/client-v1-<端口>.json`，文件权限为 0600，正常退出时删除。如需兼容游戏聊天，可以省略最后一个参数。客户端发来的消息无论如何都由 API 回复。服务固定监听 IPv4 `127.0.0.1`。HTTP 及 WebSocket 都带 `Authorization: Bearer <token>`，Host 使用实际 `127.0.0.1:<端口>`，不发送 Origin。令牌授予当前进程中的玩家所有者权限，模型 API Key 和 Bridge 令牌不参与此接口。
+Fabric 26.1 客户端直接连接 Python 服务。使用 [HTTP 与 WebSocket 实录](client-api-v1.examples.json) 进行反序列化和界面联调。示例来自普通难度 Java 26.1 LAN 和本地 Qwen，测试玩家统一化名为 Player。示例文件按端点分组，`http` 是响应状态码，线上只传 `request` 或 `response` 对应的对象。WS 数组每项为一个独立文本帧。主例省略了序号 16 至 24 的连续位置更新，`equipment_session` 来自另一次真实连接。`return_session.journal` 是返程时从后端事件缓冲区截取的任务及完成帧，包含经验证的导航和统计字段。样例的会话和命令 ID 仅用于回放。
 
-| 请求 | 语义 |
+## 启动和身份
+
+在工程根目录启动本地模型与独立面板通道。以下命令适用于接受离线测试角色的 LAN，实际使用时替换端口和身份。
+
+```sh
+python main.py --edition full --provider local --auth offline --port 63374 \
+  --owner Player --bot-username MineCompanion --client-port 0 --no-native-chat
+```
+
+- `--port` 是游戏端口。`--client-port 0` 为客户端服务分配独立端口，省略此选项则关闭服务。CLI 输出凭证路径 `.local/client-v1-<端口>.json`。文件含 `host`、`port`、`token`、`session`，排他创建，权限 0600，正常退出删除。使用本次启动的文件，禁止在日志、聊天、URL 或存档中记录令牌。
+- HTTP 使用 `http://127.0.0.1:<端口>`，WebSocket 使用 `ws://127.0.0.1:<端口>`。两者均须在请求或握手设置 `Authorization: Bearer <token>`。Host 必须为 `127.0.0.1:<端口>`，省略 Origin。凭证具有当前授权玩家的操作权限。Bridge 和模型密钥只在后端使用。
+- `--no-native-chat` 关闭原版聊天输入和输出。开启兼容入口时，客户端请求的直接回复仍经 API 返回。服务可能同时收到原版消息和主动通知。连接断开时后台任务继续执行。
+
+## HTTP
+
+| 端点 | 成功结果 |
 |---|---|
-| `GET /v1/snapshot` | 返回进程 `session`、当前 `seq`、连接、坐标、维度、健康、饥饿、库存、装备及活动或暂停任务。 |
-| `GET /v1/chat/history` | 最近最多 200 条玩家消息和已核实的完整回复，按原事件序号排列。 |
-| `GET /v1/config` | 读取 `native_chat`、`max_steps`、`eat_threshold`。 |
-| `GET /v1/events?session=…&after=…` | WebSocket 只读订阅。每条事件为 `{session, seq, type, data}`。初次连接省略 session 以获取快照。 |
-| `POST /v1/commands` | 所有命令经 HTTP JSON 发送，包含 `session`、`id`、`type`，以及该命令的额外字段。 |
+| GET /v1/snapshot | 200，完整状态，含 `session` 与 `seq` |
+| GET /v1/config | 200，`{session,config}`，无序号 |
+| GET /v1/chat/history | 200，`{session,seq,messages}`，最近 200 条输入回显和有正文的完整回复，按事件顺序排列 |
+| POST /v1/commands | `Content-Type: application/json`，请求体限制 8192 字节。仅接受下表字段和三个公共字段 |
 
-`chat.send` 携带 `text`（1–512 字符），`task.stop` 无额外字段，在返回前请求 Bridge 确认取消，`task.resume` 无额外字段，排队复查暂停任务、所需协助和当前危险。 `config.update` 携带 `config` 对象，支持部分更新上表的三个公开字段。配置更新作用于本进程，`max_steps` 用于新目标。
+每条命令包含当前 `session`、新 `id` 和 `type`。ID 匹配 `[A-Za-z0-9_-]{8,64}`，例如无连字符 UUID。命令的会话与 ID 一起持久化到重试队列，等待超时后重发原 JSON。
 
-消息 ID 是客户端生成的 8–64 位 ASCII 字母、数字、下划线或短划线。重试使用同一 id 和完全相同的请求。最近 4096 个成功接收的 ID 在同一会话去重。已接收但尚未执行的聊天和恢复返回 202，重复返回 200。同 ID 内容冲突或进程会话已变化返回 409。在客户端确认收到完整回复前，保留原 id 及会话。进程重启需先读快照再决定是否重新发送命令。
+| type | 额外字段 | 首次接受 |
+|---|---|---|
+| chat.send | `text` 为字符串，去空白前最多 512 个 Unicode 码点，去两端空白后非空 | 202，`{id,accepted:true}`，已排队 |
+| task.stop | 无 | 200，`{id,accepted:true,confirmed:boolean}`，直接请求取消并等待确认。false 表示取消未获确认，重新读快照检查 |
+| task.resume | 无 | 202，已排队，执行前复查危险、物品和目标。未能恢复时观察 `task.resume_rejected` |
+| config.update | `config` 为非空对象，只提交需要修改的字段 | 200，`{id,accepted:true,config}`，含更新后的完整公开配置 |
 
-客户端以最后成功消费的序号重连。同一会话且光标在最近 512 条事件内逐条重放。光标太旧、属于其他会话或缺失时，发 `state.snapshot`，客户端以快照序号继续并按需拉取历史。WebSocket 连接关闭不会取消目标。旧序号或与已应用事件重复的消息应丢弃。
+配置仅作用于本进程。`native_chat` 为布尔值，`max_steps` 为 1 至 30 的整数，对新目标生效，`eat_threshold` 为 1 至 19 的数值。模型和供应商需在后端启动时选择，v1 不支持运行时模型切换。
 
-- `chat.received` 回显来源为 `client` 或 `vanilla` 的输入。
-- `chat.delta` 携带已审核正文。本版 ModelClient 以完整 JSON 返回，所以作为一段可显示文本发送。
-- `chat.completed` 使用与输入相同的 id（主动通知会有独立 id），终态为 `completed` 或 `interrupted`。完成消息携带 `text`。
-- `agent.status`、`agent.health`、`agent.inventory`、`agent.equipment` 分别报告快照字段变化。
-- `inventory_slots` 是快照和 `agent.inventory` 的可选兼容扩展，返回真实玩家库存窗口中已占用的槽位。每项含 `slot`、`name`、`count` 和可选 `durability_remaining`。空槽不发送，沿用原本的 `inventory` 聚合来源和形状。`equipment` 使用 `hand`、`off-hand`、`head`、`torso`、`legs`、`feet`，空槽省略。
-- `task.started`、`task.progress`、`task.completed`、`task.failed`、`task.paused`、`task.cancelled` 携带目标 id 和运行编号，恢复时目标 id 保持不变。涉及投掷交付的终态会带 `received`。仅当其为 true 时才有接收者拾取确认。`task.stopped` 确认停止请求，`task.resume_rejected` 表示当前无法安全恢复。
-- `task.help_requested` 使用相同的目标 id，附带 `goal`、`help` 和可直接显示的 `text`。快照的 `task.status` 此时为 `waiting_for_player`，含 `task.goal`、`task.steps` 及 `task.help`。协助类型当前为 `tool`、`materials`、`mine`、`route`、`player`、`safety`。当对应的领路动作正在运行时，快照还包含 `task.skill`。
-- `task.progress` 可带 `text`，用于展示当前尝试的活动。完成或等待结果以对应终态、协助事件和聊天正文为准。客户端应使用 `text` 渲染对话，在任务面板内使用结构化的 `skill` 和 `help` 字段。
-- 通过 `chat.send` 发送「继续」会检查协助是否落实。「跟我去」可以为等候矿点、路线或玩家的任务启动对所有者的跟随。可提供当前维度 32 格以内的坐标，例如「矿洞在 -30 64 12」。所有这些操作沿用原有授权和取消机制。普通聊天回复由接口直接返回。可观测的工具、材料或危险解除可以触发主动恢复。显式停止后仍需玩家请求恢复。
-- `config.updated` 回报更新后的公开配置。工具回执、日志、异常详情及密钥留在后端。
+会话内缓存最近 4096 个已接受的命令 ID。相同 ID、相同内容的重试返回 200，保留首次结果并增加 `duplicate:true`。并发重试停止会等待同一确认。历史窗口外或服务重启后应先核实目标再决定是否重发。首次返回 202 只表明入队成功，实际结果由事件和快照确认。
+
+| HTTP | JSON 的 error 字段 |
+|---|---|
+| 400 | invalid_json、invalid_command、invalid_text、invalid_config、invalid_cursor |
+| 401 / 403 | unauthorized / invalid_host_or_origin |
+| 409 | session_changed（另附当前 session）、id_conflict、nothing_to_resume |
+| 415 | expected_json |
+| 429 | queue_full（待处理队列 32 条）、too_many_subscriptions（最多 8 个同时订阅） |
+| 503 | agent_unavailable |
+
+超限 413、路由错误以及握手错误可能返回框架文本。只在确认内容类型后解码 JSON。玩家面板使用本地化提示，诊断码留给开发日志。
+
+## 快照与渲染
+
+后端约每 0.5 秒采样游戏状态，动作结束时快照可能短暂落后。客户端以 `session` 和非负整数 `seq` 定位事件流，游戏重连可能沿用同一客户端会话。推荐在 Java 中用 long 保存序号。状态字段如下。
+
+| 字段 | 取值和语义 |
+|---|---|
+| lifecycle / model / auth | 分别为 idle、starting、running、stopping、error 中的一项，idle、loading、configured、ready、error 中的一项，以及 idle、connecting、device_login、connected 中的一项 |
+| simulated / connected | 两个布尔值。connected 描述游戏连接。WS 在线和游戏在线分别显示 |
+| position / dimension | 浮点数对象 `{x,y,z}` 和维度字符串，未获取时为 null |
+| health / food | 数值或 null，允许小数，普通生存下按 20 显示满值 |
+| inventory | 玩家常规背包的物品堆数组。同名堆可重复，客户端按需按 name 求和 |
+| inventory_slots | 兼容扩展，真实玩家库存窗口已占用的槽位数组。字段缺失表示旧后端无槽位信息，空数组表示当前没有已知物品 |
+| equipment | 按 hand、off-hand、head、torso、legs、feet 键控的对象。空位省略，收到更新时替换整个对象 |
+| task | 空闲为 null。活动目标可含 id、goal、status、steps、skill。单独调度的动作可能只有 status 和 skill。暂停时 id 可以为 null，skill 可能缺失或为 null |
+
+每堆含 `name` 和整数 `count`。槽位对象另有整数 `slot`。可用耐久以 `durability_remaining` 表示，取上限减已用值，最小为 0。缺失表示未知或不适用。v1 未提供最大耐久、NBT、附魔列表及选中快捷栏序号。槽位 0 为合成输出，1–4 为合成格，5–8 为头、身、腿、脚，9–35 为普通背包，36–44 为快捷栏，45 为副手。主手复用快捷栏中的一格。按槽位绘制时避免再叠加装备或普通库存。实录中副手的 15 个泥土只出现在 45 和 off-hand。
+
+任务的 `id` 标识目标，`run` 标识一次执行，`message_id` 关联输入，可为 null。三者与具体游戏动作 ID 各自独立。任务状态包括 idle、planning、executing、running、paused 和 waiting_for_player。等待时 `task.help` 含 `kind`、`target`（可为 null）、`options` 字符串数组和 `count`。类型有 tool、materials、mine、route、player、safety。带路时可同时出现 waiting_for_player 和 `skill: "follow"`。选项和技能名供结构化面板使用，聊天栏只渲染正文。
+
+协作中可以发「继续」「跟我去」或「矿洞在 -30 64 12」。坐标限当前维度 32 格内。可观测的补给及危险解除可触发自动复查。手动停止后需要显式恢复。死亡清理旧任务，重生后等待新指令。
+
+## WebSocket 订阅与恢复
+
+1. 首次连接 `GET /v1/events` 完成升级。首帧为 `{session,seq,type:"state.snapshot",data}`，data 与完整快照同形，内外 session、seq 相同。再读取历史与配置。将历史按会话和事件序号合并，独立保存已经应用的 WS 光标，避免用历史响应的 seq 跳过其他事件。
+2. 每帧处理成功后保存 `(session,seq)`。重连到 `/v1/events?session=<session>&after=<seq>`。after 取 0 至 2⁶³−1 的整数。同会话且在最近 512 条事件的可续接范围内，按序重放严格晚于 after 的帧。已追平时等待新事件，不额外发送欢迎帧。
+3. 缺少任一参数、会话不同、游标过旧或超前时，以新的 state.snapshot 重置状态和光标，重取历史及配置。同会话内丢弃重复增量；发现跳号，从最后成功应用的位置重连。遇到服务重启重新读取凭证。服务内存中的历史、去重与暂停任务均有会话边界。
+4. 订阅只读，客户端响应协议 Ping 即可。心跳 15 秒，批次写入预算 5 秒。客户端发业务文本或二进制帧可导致关闭码 1008，入站帧上限 1024 字节。服务关闭使用 1001，发送超时或连接错误可能收到 1011。网络断开也可能没有关闭帧。
+
+### 事件内容
+
+| type | data 的处理 |
+|---|---|
+| chat.received | id、from、origin（client 或 vanilla）、text。用 id 对齐本地待发消息 |
+| chat.delta | id、text。当前每次回复在得到完整结果后发一段，**不支持逐 Token 流式生成** |
+| chat.completed | id、status。completed 用 text 替换草稿，interrupted 可以没有正文。主动消息可有独立 id，无输入回显 |
+| agent.status | lifecycle、model、auth、connected、position、dimension |
+| agent.health | health、food |
+| agent.inventory / agent.equipment | 分别给出 inventory 和 inventory_slots，或完整 equipment。各组独立更新 |
+| task.started | id、run、goal、message_id。恢复生产时可用同一 id 进入新 run |
+| task.progress | 活动变化携带 skill、phase、steps 和可选 text。持续任务开始时另有 status 为 continuous_started 的统计帧。带路中断可回到 waiting_for_player |
+| task.help_requested | id、run、goal、help 和可显示的 text，跟随的 task.paused 会带统计信息 |
+| task.completed / task.failed / task.cancelled / task.paused | 一般含 id、run、status、steps、model_calls、recoveries、prompt_tokens、completion_tokens。跟随中途失败可仅含 id、run、skill、phase、steps。交付的 received 仅为 true 时确认拾取 |
+| task.stopped / task.resume_rejected | 均用 request_id 关联命令，前者还给出 confirmed。停止通知和目标终态分开处理 |
+| config.updated | data 直接为完整公开配置 |
+
+- 连续跟随恢复可能只发与恢复命令同 ID 的聊天回复。停止、恢复、切换目标、死亡或断线恢复后重新读快照，尤其注意任务有时只更新快照。取快照期间继续缓存新帧，拒绝用更旧的同会话快照覆盖新状态。
+- 进度提示、协助文案和最终聊天可表达同一件事。面板独立展示任务状态，正文用 `chat.completed.text` 定稿。聊天完成代表本次回复已经生成。任务是否成功看目标事件和快照。原版玩家输入属于用户内容，按纯文本渲染。
+- 兼容 v1 时忽略新增字段及未知事件类型并推进光标。客户端仅可提交上述四种命令。库存、装备、移动明细和日志没有直接写入接口。v1 不提供持久事件存档、任意技能调用、原始模型输出或逐帧游戏同步。

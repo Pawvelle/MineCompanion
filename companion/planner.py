@@ -23,7 +23,7 @@ from pydantic import ValidationError
 from .client import GameClient, GameError
 from .context import ContextBuilder
 from .cooperation import QUARRY_BLOCKS, STATIONS, HelpRequest, safe_to_work
-from .grounding import conflicting_claim, is_hypothetical, premature_arrival
+from .grounding import asks_current_position, conflicting_claim, is_hypothetical, premature_arrival
 from .item_goal import ItemGoalPlan, plan_item_goal
 from .mcdata import GameData, parse_chinese_number
 from .models import ModelClient, ModelError
@@ -484,6 +484,9 @@ class TaskRunner:
             if plan.owner or not skill.owner_only
         ]
         tools = self._filter_tools_for_plan(plan, all_tools)
+        position_query = "get_state" in tools and asks_current_position(plan.goal)
+        if position_query:
+            tools = ["get_state"]
         skills_catalog = self.registry.catalog()
         context = SkillContext(self.game, self.scheduler, plan.player, plan.owner, plan.generation)
 
@@ -505,7 +508,9 @@ class TaskRunner:
 
             goal_hint = self._build_item_goal_hint(plan, state)
             extra_note = ""
-            if plan.navigation_target is not None:
+            if position_query:
+                extra_note = "请调用 get_state，使用实时坐标回答位置问题。"
+            elif plan.navigation_target is not None:
                 extra_note = f"单步导航目标为 {format_block(plan.navigation_target)}。"
             elif plan.target_item and plan.deliver_to and goal_hint and goal_hint.satisfied:
                 if not plan.delivered:
@@ -539,6 +544,12 @@ class TaskRunner:
 
             if self._is_stale(plan):
                 return self._cancel_plan(plan)
+
+            if position_query and (
+                decision.tool != "get_state" or decision.arguments or decision.continue_task
+            ):
+                # A guessed location must never substitute for the current game state.
+                decision = Decision(tool="get_state", arguments={}, reply="")
 
             if plan.navigation_target is not None and (
                 decision.tool != "navigate_to" or decision.arguments != plan.navigation_target
@@ -1298,6 +1309,15 @@ class TaskRunner:
                 plan.space.last_discovery = (found_at, material)
         return outcome
 
+    @staticmethod
+    def _player_distance(state: State, player: str) -> float:
+        # Use fractional positions for arrival. Block coordinates are pathfinding targets.
+        position = state.position
+        target = state.player_positions.get(player)
+        if not position or not target:
+            return math.inf
+        return math.dist([position[axis] for axis in "xyz"], [target[axis] for axis in "xyz"])
+
     async def _return_to_player(
         self, plan: TaskPlan, context: SkillContext, state: State, navigation: Skill
     ) -> bool:
@@ -1308,7 +1328,7 @@ class TaskRunner:
             if cell is None or owner is None:
                 self._wait_for_help(plan, HelpRequest("player", plan.target_item))
                 return False
-            distance = math.dist(cell, owner)
+            distance = self._player_distance(state, plan.player)
             if distance <= 3:
                 return True
             if distance > 24 or not safe_to_work(state):
@@ -1322,7 +1342,7 @@ class TaskRunner:
             if cell is None or owner is None:
                 self._wait_for_help(plan, HelpRequest("player", plan.target_item))
                 return False
-            if math.dist(cell, owner) <= 3:
+            if self._player_distance(state, plan.player) <= 3:
                 return True
             if attempt or not safe_to_work(state) or len(plan.steps) + 2 >= plan.max_steps:
                 break

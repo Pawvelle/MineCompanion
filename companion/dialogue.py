@@ -38,6 +38,7 @@ _LABELS: dict[str, str] = {
     "netherite_pickaxe": "下界合金镐",
     "raw_iron": "粗铁",
     "birch_planks": "白桦木板",
+    "get_state": "查看状态",
     "navigate_to": "赶路",
     "collect_block": "采集",
     "craft_item": "合成",
@@ -58,6 +59,7 @@ for label, identifiers in ITEM_ALIASES_ZH.items():
 
 _WORD = re.compile(r"[a-zA-Z][a-zA-Z0-9_]*")
 _TECHNICAL = re.compile(
+    r"错误码|ECONN(?:RESET|REFUSED|ABORTED)|ETIMEDOUT|EHOSTUNREACH|ENOTFOUND|EPIPE|"
     r"traceback|https?://|技能执行异常|(?:delta|action_id|error_code)\s*=|HTTP [45]\d\d|"
     r"\b(?:error|exception|authorization)\s*:|(?-i:\b[A-Z]{3,}_[A-Z_]+\b)",
     re.I,
@@ -153,7 +155,10 @@ def readable(text: str, data: GameData, *, english: bool = False) -> str:
             return spec.display_name.lower() if english else spec.display_name
         return "that action" if english else "这项操作"
 
-    return _WORD.sub(replace, text.replace("任务 follow", "正在跟随"))
+    if not english:
+        text = re.sub(r"(?<![a-zA-Z_])follow(?![a-zA-Z_])", "跟随", text)
+        text = re.sub(r"(?<![a-zA-Z_])stop(?![a-zA-Z_])", "停止", text)
+    return _WORD.sub(replace, text)
 
 
 def _state_reply(state: State, question: str, data: GameData, english: bool) -> str:

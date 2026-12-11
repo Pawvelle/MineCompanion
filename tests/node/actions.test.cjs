@@ -156,3 +156,28 @@ test('perception samples real block ids and flags nearby threats in the snapshot
     }]
   })
 })
+
+test('water recovery aims for a clear diagonal bank and releases controls on cancellation', async () => {
+  const { Vec3 } = require('../../bridge/node_modules/vec3')
+  const { recoverInWater } = require('../../bridge/actions/terrain')
+  const bot = new EventEmitter()
+  bot.entity = { position: new Vec3(0.5, 61.5, 0.5), isInWater: true }
+  bot.blockAt = p => {
+    if (p.x === 2 && p.z === 2 && p.y === 62) return { name: 'dirt', boundingBox: 'block' }
+    return { name: p.y < 63 ? 'water' : 'air', boundingBox: 'empty' }
+  }
+  const keys = new Set()
+  bot.setControlState = key => keys.add(key)
+  bot.clearControlStates = () => keys.clear()
+  bot.pathfinder = { setGoal() {} }
+  bot.lookAt = async pos => { bot.aim = pos }
+  const abort = new AbortController()
+  const attempt = recoverInWater(bot, abort.signal)
+  await tick()
+  assert.deepEqual(bot.aim, new Vec3(2.5, 64.6, 2.5))
+  assert.ok(keys.has('jump') && keys.has('forward'))
+  abort.abort()
+  assert.equal(await attempt, false)
+  assert.equal(keys.size, 0)
+  assert.equal(bot.listenerCount('physicsTick'), 0)
+})
