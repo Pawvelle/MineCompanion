@@ -54,7 +54,22 @@ public final class CompanionSessionController {
 
     public List<Path> searchDirectories() {
         Path gameDir = minecraft.gameDirectory != null ? minecraft.gameDirectory.toPath() : null;
-        return CredentialFile.defaultSearchDirectories(gameDir);
+        java.util.LinkedHashSet<Path> dirs = new java.util.LinkedHashSet<>();
+        String configured = preferences.credentialPath();
+        if (configured != null && !configured.isBlank()) {
+            Path p = Path.of(configured.trim());
+            if (!p.isAbsolute() && gameDir != null) {
+                p = gameDir.resolve(p);
+            }
+            p = p.toAbsolutePath().normalize();
+            if (Files.isDirectory(p)) {
+                dirs.add(p);
+            } else if (p.getParent() != null && Files.isDirectory(p.getParent())) {
+                dirs.add(p.getParent());
+            }
+        }
+        dirs.addAll(CredentialFile.defaultSearchDirectories(gameDir));
+        return List.copyOf(dirs);
     }
 
     public List<CredentialCandidate> discoverCredentials() {
@@ -62,21 +77,12 @@ public final class CompanionSessionController {
     }
 
     public CredentialFile resolvePreferredCredential() {
-        String configured = preferences.credentialPath();
-        if (configured != null && !configured.isBlank()) {
-            Path p = Path.of(configured);
-            if (!p.isAbsolute() && minecraft.gameDirectory != null) {
-                p = minecraft.gameDirectory.toPath().resolve(p);
-            }
-            if (Files.isRegularFile(p)) {
-                try {
-                    return CredentialFile.load(p);
-                } catch (IOException ignored) {
-                }
-            }
-        }
-        Optional<CredentialFile> latest = CredentialFile.discoverLatest(searchDirectories());
-        return latest.orElse(null);
+        Path gameDir = minecraft.gameDirectory != null ? minecraft.gameDirectory.toPath() : null;
+        return CredentialFile.resolvePreferred(
+                preferences.credentialPath(),
+                gameDir,
+                searchDirectories()
+        ).orElse(null);
     }
 
     public void onClientTick() {
@@ -123,12 +129,35 @@ public final class CompanionSessionController {
         if (!p.isAbsolute() && minecraft.gameDirectory != null) {
             p = minecraft.gameDirectory.toPath().resolve(p);
         }
+        p = p.toAbsolutePath().normalize();
+        if (Files.isDirectory(p)) {
+            Optional<CredentialFile> found = CredentialFile.discoverLatest(List.of(p));
+            if (found.isPresent()) {
+                preferences.setCredentialPath(p.toString());
+                savePreferences();
+                apiClient.connect(found.get());
+            } else {
+                preferences.setCredentialPath(p.toString());
+                savePreferences();
+                store.setWsStatus(WsStatus.ERROR, ErrorLocalizer.localizeCredentialMissing());
+            }
+            return;
+        }
         try {
             CredentialFile cred = CredentialFile.load(p);
-            preferences.setCredentialPath(p.toAbsolutePath().normalize().toString());
+            preferences.setCredentialPath(p.toString());
             savePreferences();
             apiClient.connect(cred);
         } catch (IOException exc) {
+            if (p.getParent() != null && Files.isDirectory(p.getParent())) {
+                Optional<CredentialFile> fallback = CredentialFile.discoverLatest(List.of(p.getParent()));
+                if (fallback.isPresent()) {
+                    preferences.setCredentialPath(p.getParent().toString());
+                    savePreferences();
+                    apiClient.connect(fallback.get());
+                    return;
+                }
+            }
             store.setWsStatus(WsStatus.ERROR, "无法读取凭证文件：" + exc.getMessage());
         }
     }

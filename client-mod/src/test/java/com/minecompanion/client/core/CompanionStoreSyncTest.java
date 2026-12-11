@@ -179,6 +179,40 @@ class CompanionStoreSyncTest {
     }
 
     @Test
+    void resolvesDirectoryAndMissingFileParentAndLocalDirProperty(@TempDir Path tempDir) throws IOException {
+        Path localDir = tempDir.resolve(".local");
+        Files.createDirectories(localDir);
+        Path newer = localDir.resolve("client-v1-61234.json");
+        Files.writeString(newer, """
+                {"host":"127.0.0.1","port":61234,"token":"tok_new","session":"sess_new"}
+                """);
+
+        // Directory path picks latest credential inside directory
+        CredentialFile fromDir = CredentialFile.resolvePreferred(localDir.toString(), tempDir, List.of()).orElseThrow();
+        assertEquals(61234, fromDir.port());
+
+        // Stale missing file falls back to parent directory's latest credential
+        Path staleFile = localDir.resolve("client-v1-50000.json");
+        CredentialFile fromStale = CredentialFile.resolvePreferred(staleFile.toString(), tempDir, List.of()).orElseThrow();
+        assertEquals(61234, fromStale.port());
+
+        // -Dminecompanion.localDir points search directories at explicit .local directory
+        String prev = System.getProperty("minecompanion.localDir");
+        System.setProperty("minecompanion.localDir", localDir.toString());
+        try {
+            List<Path> dirs = CredentialFile.defaultSearchDirectories(null);
+            assertTrue(dirs.contains(localDir.toAbsolutePath().normalize()));
+            assertEquals(61234, CredentialFile.discoverLatest(dirs).orElseThrow().port());
+        } finally {
+            if (prev == null) {
+                System.clearProperty("minecompanion.localDir");
+            } else {
+                System.setProperty("minecompanion.localDir", prev);
+            }
+        }
+    }
+
+    @Test
     void gapTriggersCallbackWithoutAdvancingSeq() {
         CompanionStore store = new CompanionStore();
         AtomicInteger gaps = new AtomicInteger();

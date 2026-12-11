@@ -654,7 +654,9 @@ public class CompanionChatScreen extends Screen {
     }
 
     protected void openSettings() {
-        controller.store().showTransientNotice("设置界面将在下一阶段接入。", 2500L);
+        if (minecraft != null) {
+            minecraft.setScreen(new CompanionSettingsScreen(controller, this));
+        }
     }
 
     protected void submitCurrentInput() {

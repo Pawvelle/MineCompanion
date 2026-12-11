@@ -69,6 +69,8 @@ public final class CredentialFile {
 
     public static List<Path> defaultSearchDirectories(Path gameDir) {
         Set<Path> dirs = new LinkedHashSet<>();
+        addConfiguredDir(dirs, System.getProperty("minecompanion.localDir"));
+        addConfiguredDir(dirs, System.getenv("MINECOMPANION_LOCAL_DIR"));
         if (gameDir != null) {
             Path abs = gameDir.toAbsolutePath().normalize();
             dirs.add(abs.resolve(".local"));
@@ -85,6 +87,54 @@ public final class CredentialFile {
             dirs.add(cwd.getParent().resolve(".local"));
         }
         return List.copyOf(dirs);
+    }
+
+    private static void addConfiguredDir(Set<Path> dirs, String raw) {
+        if (raw == null || raw.isBlank()) {
+            return;
+        }
+        Path p = Path.of(raw.trim()).toAbsolutePath().normalize();
+        if (Files.isDirectory(p) && Files.isDirectory(p.resolve(".local")) && !".".equals(p.getFileName().toString())
+                && !".local".equals(p.getFileName().toString())) {
+            dirs.add(p.resolve(".local"));
+        }
+        dirs.add(p);
+    }
+
+    /**
+     * Resolves a credential from an explicitly configured path (either a {@code client-v1-*.json}
+     * file, a directory containing {@code client-v1-*.json} files, or a stale file whose parent
+     * directory holds a newer credential), falling back to {@code fallbackDirs}.
+     */
+    public static Optional<CredentialFile> resolvePreferred(
+            String configuredPath,
+            Path baseDir,
+            List<Path> fallbackDirs
+    ) {
+        if (configuredPath != null && !configuredPath.isBlank()) {
+            Path p = Path.of(configuredPath.trim());
+            if (!p.isAbsolute() && baseDir != null) {
+                p = baseDir.resolve(p);
+            }
+            p = p.toAbsolutePath().normalize();
+            if (Files.isRegularFile(p)) {
+                try {
+                    return Optional.of(load(p));
+                } catch (IOException ignored) {
+                }
+            } else if (Files.isDirectory(p)) {
+                Optional<CredentialFile> inDir = discoverLatest(List.of(p));
+                if (inDir.isPresent()) {
+                    return inDir;
+                }
+            } else if (p.getParent() != null && Files.isDirectory(p.getParent())) {
+                Optional<CredentialFile> inParent = discoverLatest(List.of(p.getParent()));
+                if (inParent.isPresent()) {
+                    return inParent;
+                }
+            }
+        }
+        return discoverLatest(fallbackDirs);
     }
 
     public static List<CredentialCandidate> discoverAll(List<Path> searchDirs) {
