@@ -10,6 +10,9 @@ test('explore_area validates arguments and moves toward target or open direction
   assert.equal(explore.validate({}), true)
   assert.equal(explore.validate({ target: 'stone', distance: 16 }), true)
   assert.equal(explore.validate({ distance: 2 }), false)
+  assert.equal(explore.validate({ target: 'gold_ore', strategy: 'stairs' }), false)
+  assert.equal(explore.validate({ target: 'deepslate_iron_ore', strategy: 'stairs' }), false)
+  assert.equal(explore.validate({ target: 'stone', strategy: 'stairs' }), true)
 
   const botWithTarget = {
     entity: { position: new Vec3(0, 64, 0) },

@@ -30,6 +30,7 @@ class VerificationOutcome:
     recoverable: bool
     inventory_delta: dict[str, int]
     acquired: dict[str, int] = field(default_factory=dict)
+    receipt_confirmed: bool = False
 
 
 def _compute_inventory_delta(pre: Mapping[str, int], post: Mapping[str, int]) -> dict[str, int]:
@@ -191,12 +192,15 @@ class ExecutionVerifier:
             return self._verify_smelt(item_arg, delta, result)
 
         if any(k in lowered for k in ("give", "deliver", "toss", "drop")):
-            return self._verify_deliver(item_arg, delta, result)
+            return self._verify_deliver(item_arg, requested_count, delta, result)
 
         if any(k in lowered for k in ("eat", "consume", "feed")):
             return self._verify_eat(pre_state, post_state, delta, result)
 
         if lowered == "navigate_to":
+            place = format_block(arguments)
+            if arguments.get("radius"):
+                place += " 附近"
             if not position_in_block(result.data.get("position"), arguments):
                 return VerificationOutcome(
                     status="failed",
@@ -210,7 +214,7 @@ class ExecutionVerifier:
                 return VerificationOutcome(
                     status="unverifiable",
                     failure_kind="transient",
-                    evidence=f"曾到达 {format_block(arguments)}，目前未确认仍在该方块。",
+                    evidence=f"曾到达 {place}，目前未确认仍在目的地。",
                     critique="请重新核对当前位置。",
                     recoverable=True,
                     inventory_delta=delta,
@@ -218,7 +222,7 @@ class ExecutionVerifier:
             return VerificationOutcome(
                 status="succeeded",
                 failure_kind="none",
-                evidence=f"已到达 {format_block(arguments)}。",
+                evidence=f"已到达 {place}。",
                 critique="",
                 recoverable=False,
                 inventory_delta=delta,
@@ -392,6 +396,7 @@ class ExecutionVerifier:
     def _verify_deliver(
         self,
         target: str | None,
+        requested: int,
         delta: dict[str, int],
         result: SkillResult,
     ) -> VerificationOutcome:
@@ -411,6 +416,15 @@ class ExecutionVerifier:
             qty = removed if removed > 0 else int(dropped)
         else:
             qty = int(dropped) if isinstance(dropped, int) else 0
+        if qty < requested:
+            return VerificationOutcome(
+                status="failed",
+                failure_kind="transient",
+                evidence=f"只确认交出 {qty} 个，还没达到你要的数量。",
+                critique="核对已交出数量，避免重复投掷。",
+                recoverable=False,
+                inventory_delta=delta,
+            )
         if confirmed is True:
             evidence = f"已交出 {target or '物品'}×{qty}，且玩家已确认拾取"
         elif isinstance(confirmed, int) and confirmed > 0:
@@ -424,6 +438,8 @@ class ExecutionVerifier:
             critique="",
             recoverable=False,
             inventory_delta=delta,
+            receipt_confirmed=confirmed is True
+            or (type(confirmed) is int and confirmed >= requested),
         )
 
     def _verify_eat(

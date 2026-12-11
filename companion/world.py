@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import math
+import time
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
+from .cooperation import QUARRY_BLOCKS, STATIONS
 from .schemas import State
 
 Cell = tuple[int, int, int]
@@ -29,9 +31,11 @@ class SpatialMemory:
     visited: set[Cell] = field(default_factory=set)
     sightings: dict[Cell, str] = field(default_factory=dict)
     searches: Counter[tuple[str, str]] = field(default_factory=Counter)
+    quarries: set[Cell] = field(default_factory=set)
     shaft_entry: Cell | None = None
     shaft_heading: int | None = None
     shaft_trail: list[Cell] = field(default_factory=list)
+    last_cell: Cell | None = None
     last_discovery: tuple[Cell, str] | None = None
 
     def observe(self, state: State) -> None:
@@ -41,10 +45,12 @@ class SpatialMemory:
             self.visited.clear()
             self.sightings.clear()
             self.searches.clear()
+            self.quarries.clear()
             self.leave_shaft()
             self.last_discovery = None
-        if (cell := block_cell(state.position)) is not None:
-            self.visited.add(self.region(cell))
+        self.last_cell = block_cell(state.position)
+        if self.last_cell is not None:
+            self.visited.add(self.region(self.last_cell))
         for resource in state.resources:
             if (cell := block_cell(resource.position)) is not None:
                 self.sightings[cell] = resource.name
@@ -60,26 +66,49 @@ class SpatialMemory:
         self, target: str, state: State, *, underground: bool
     ) -> tuple[Literal["surface", "stairs"], int] | None:
         surface = self.searches[(target, "surface")]
-        stairs = self.searches[(target, "stairs")]
-        if underground and (surface > 0 or self.shaft_entry is not None) and stairs < 4:
+        cell = block_cell(state.position)
+        if (
+            underground
+            and target in QUARRY_BLOCKS
+            and surface > 0
+            and self.shaft_entry is None
+            and cell is not None
+            and self.region(cell) not in self.quarries
+            and len(self.quarries) < 2
+        ):
+            self.quarries.add(self.region(cell))
             strategy = "stairs"
         elif surface < 2 and self.shaft_entry is None:
             strategy = "surface"
         else:
             return None
 
-        cell = block_cell(state.position)
         offset = self.searches[(target, strategy)]
         candidates = [(offset + i) % len(_HEADINGS) for i in range(len(_HEADINGS))]
         if self.shaft_heading is not None:
             heading = self.shaft_heading
         elif cell is not None:
             x, y, z = cell
+            rock_faces: Counter[int] = Counter()
+            if strategy == "surface" and (target.endswith("_ore") or target in QUARRY_BLOCKS):
+                # Only current visible faces count. A stone wall is a hint, never proof of ore.
+                for resource in state.resources:
+                    face = block_cell(resource.position)
+                    if resource.name not in QUARRY_BLOCKS or face is None:
+                        continue
+                    dx, dz = face[0] - x, face[2] - z
+                    if max(abs(dx), abs(dz)) < 2:
+                        continue
+                    if abs(dx) > abs(dz):
+                        rock_faces[0 if dx > 0 else 2] += 1
+                    else:
+                        rock_faces[1 if dz > 0 else 3] += 1
             heading = min(
                 candidates,
                 key=lambda i: (
                     self.region((x + 16 * _HEADINGS[i][0], y, z + 16 * _HEADINGS[i][1]))
-                    in self.visited
+                    in self.visited,
+                    -rock_faces[i],
                 ),
             )
         else:
@@ -102,3 +131,42 @@ class SpatialMemory:
     def leave_shaft(self) -> None:
         self.shaft_entry = self.shaft_heading = None
         self.shaft_trail.clear()
+
+
+@dataclass
+class StationMemory:
+    """Reachable observation points for stations in the current game and dimension."""
+
+    scope: tuple[str | None, str | None] = (None, None)
+    points: dict[str, tuple[Cell, Cell, float]] = field(default_factory=dict)
+
+    def observe(self, state: State) -> None:
+        scope = state.game_session, state.dimension
+        if scope != self.scope or not state.connected:
+            self.scope = scope
+            self.points.clear()
+        observer = block_cell(state.position)
+        if not state.connected or observer is None:
+            return
+        now = time.monotonic()
+        for resource in state.resources:
+            if resource.name not in STATIONS or (station := block_cell(resource.position)) is None:
+                continue
+            distance = math.dist(observer, station)
+            previous = self.points.get(resource.name)
+            if distance <= 8 and (
+                previous is None
+                or station != previous[0]
+                or now - previous[2] > 300
+                or distance <= math.dist(previous[1], station)
+            ):
+                self.points[resource.name] = station, observer, now
+
+    def approach(self, station: str, origin: Cell) -> Cell | None:
+        remembered = self.points.get(station)
+        if remembered is None:
+            return None
+        _, vantage, last_seen = remembered
+        if time.monotonic() - last_seen <= 300 and 2 <= math.dist(origin, vantage) <= 20:
+            return vantage
+        return None

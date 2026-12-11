@@ -44,6 +44,9 @@ class SuspendedTask:
     action_args: dict[str, Any] | None = None
     action_timeout: float = 1800.0
     plan: TaskPlan | None = None
+    waiting_since: float | None = None
+    guide_action_id: str | None = None
+    client_only: bool = False
 
 
 class SurvivalMonitor:
@@ -241,9 +244,7 @@ class SurvivalMonitor:
         if verification.status == "running":
             return True
         if verification.status != "succeeded":
-            await self._safe_chat(
-                agent, f"尝试进食 {food_name} 未生效：{verification.evidence}", resume_gen
-            )
+            await self._safe_chat(agent, "我刚才没吃成，先缓一下。", resume_gen)
             if result.status == "timed_out" and result.data.get("cancel_confirmed") is False:
                 return True
 

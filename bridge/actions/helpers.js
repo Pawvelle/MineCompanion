@@ -128,18 +128,26 @@ function pickFastestItem(bot, block, items) {
   let best = null
   let bestDigTime = Infinity
   let bestTier = -2
+  let bestDurability = -1
   for (const item of items) {
     const digTime = estimateDigTime(bot, block, item)
     const tier = toolTierRank(item.name)
+    const durability = Number.isFinite(item.maxDurability) && Number.isFinite(item.durabilityUsed)
+      ? item.maxDurability - item.durabilityUsed : Infinity
+    if (durability <= 0) continue
     if (digTime !== null && Number.isFinite(digTime)) {
-      if (digTime < bestDigTime || (digTime === bestDigTime && tier > bestTier)) {
+      if (digTime < bestDigTime || (digTime === bestDigTime &&
+          (tier > bestTier || (tier === bestTier && durability > bestDurability)))) {
         best = item
         bestDigTime = digTime
         bestTier = tier
+        bestDurability = durability
       }
-    } else if (bestDigTime === Infinity && tier > bestTier) {
+    } else if (bestDigTime === Infinity &&
+        (tier > bestTier || (tier === bestTier && durability > bestDurability))) {
       best = item
       bestTier = tier
+      bestDurability = durability
     }
   }
   return best
@@ -155,7 +163,8 @@ function findBestTool(bot, block) {
     if (validTools.length === 0) {
       return { tool: null, canHarvest: false }
     }
-    return { tool: pickFastestItem(bot, block, validTools) || validTools[0], canHarvest: true }
+    const tool = pickFastestItem(bot, block, validTools)
+    return { tool, canHarvest: tool !== null }
   }
 
   const baseTime = estimateDigTime(bot, block, null)

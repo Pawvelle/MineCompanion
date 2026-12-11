@@ -99,7 +99,7 @@ class ApplicationController:
         for kind, fields in (
             ("agent.status", ("lifecycle", "model", "auth", "connected", "position", "dimension")),
             ("agent.health", ("health", "food")),
-            ("agent.inventory", ("inventory",)),
+            ("agent.inventory", ("inventory", "inventory_slots")),
             ("agent.equipment", ("equipment",)),
         ):
             if any(before[key] != after[key] for key in fields):
@@ -173,6 +173,7 @@ class ApplicationController:
             "health": game.health if game else None,
             "food": game.food if game else None,
             "inventory": game.inventory if game else [],
+            "inventory_slots": game.inventory_slots if game else [],
             "equipment": game.equipment if game else {},
         }
 
@@ -181,12 +182,43 @@ class ApplicationController:
         task = None
         if agent is not None and agent.active_plan is not None and agent.active_plan.event_started:
             plan = agent.active_plan
-            task = {"id": plan.goal_id, "status": plan.phase, "steps": len(plan.steps)}
+            task = {
+                "id": plan.goal_id,
+                "status": plan.phase,
+                "steps": len(plan.steps),
+                "goal": plan.goal,
+                "skill": plan.active_skill_name,
+            }
         elif agent is not None and agent.paused_task is not None:
             plan = agent.paused_task.plan
             task = {"id": plan.goal_id if plan else None, "status": "paused"}
+            if plan:
+                task.update(goal=plan.goal, steps=len(plan.steps))
+            if agent.help_needed:
+                task.update(status="waiting_for_player", help=agent.help_needed.public())
+                if (
+                    self.scheduler
+                    and self.scheduler.active
+                    and (self.scheduler.active[0] == agent.paused_task.guide_action_id)
+                ):
+                    task["skill"] = "follow"
         elif self.scheduler and self.scheduler.active:
             task = {"status": "running", "skill": self.scheduler.active[1]}
+        if (
+            task
+            and agent
+            and agent.last_plan
+            and agent.last_plan.termination == "continuous_started"
+        ):
+            continuous = agent.last_plan
+            if task.get("status") == "running" or (
+                task.get("status") == "paused"
+                and agent.paused_task
+                and agent.paused_task.kind == "continuous"
+            ):
+                task.update(
+                    id=continuous.goal_id, goal=continuous.goal, steps=len(continuous.steps)
+                )
         return {**self._client_status(self.status), "task": task}
 
     def client_config(self) -> dict:

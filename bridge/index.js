@@ -128,23 +128,30 @@ function stack({ name, count, maxDurability, durabilityUsed }) {
   }
 }
 
+const coordinates = ({ x, y, z }) => ({ x, y, z })
+
 function state() {
   const position = connected ? bot.entity?.position : null
+  const nearbyPlayers = connected ? Object.values(bot.players)
+    .filter(player => player.entity?.position && player.username !== bot.username) : []
   return {
     connected, username: bot?.username || config.bot_username, version: bot?.version || null,
-    position: position ? { x: position.x, y: position.y, z: position.z } : null,
+    position: position ? coordinates(position) : null,
     health: connected ? bot.health ?? null : null,
     food: connected ? bot.food ?? null : null,
     game_session: session,
     dimension: connected ? bot.game?.dimension ?? null : null,
     inventory: connected ? bot.inventory.items().map(stack) : [],
+    inventory_slots: connected ? bot.inventory.slots.flatMap((item, slot) =>
+      item ? [{ slot, ...stack(item) }] : []) : [],
     equipment: connected ? Object.fromEntries(['hand', 'off-hand', 'head', 'torso', 'legs', 'feet']
       .flatMap(slot => {
         const item = bot.inventory.slots[bot.getEquipmentDestSlot(slot)]
         return item ? [[slot, stack(item)]] : []
       })) : {},
-    players: connected ? Object.values(bot.players).filter(player => player.entity)
-      .map(player => player.username).filter(name => name !== bot.username) : [],
+    players: nearbyPlayers.map(player => player.username),
+    player_positions: Object.fromEntries(nearbyPlayers.map(player =>
+      [player.username, coordinates(player.entity.position)])),
     action: active ? snapshot(active) : null,
     ...(position ? observe(bot) : { entities: [], resources: [] })
   }

@@ -19,6 +19,7 @@ test('follow maintains dynamic goal and clears controls and listeners on abort',
   const bot = new EventEmitter()
   const target = { position: { x: 4, y: 64, z: 4 } }
   const calls = []
+  bot.entity = { position: { x: 0, y: 64, z: 0 }, onGround: true }
   bot.players = { Steve: { entity: target } }
   bot.pathfinder = { setGoal: (...args) => calls.push(args) }
   bot.clearControlStates = () => calls.push('cleared')
@@ -29,6 +30,64 @@ test('follow maintains dynamic goal and clears controls and listeners on abort',
   abort.abort()
   assert.deepEqual(calls.slice(1), [[null], 'cleared'])
   assert.equal(bot.listenerCount('entityGone'), 0)
+})
+
+test('follow keeps a distance band and resumes after briefly losing the player', () => {
+  const bot = new EventEmitter()
+  bot.entity = { position: { x: 0, y: 70, z: 0 }, onGround: true }
+  const old = { position: { x: 2, y: 70, z: 0 } }
+  bot.players = { Steve: { entity: old } }
+  const calls = []
+  bot.pathfinder = { setGoal: goal => calls.push(goal) }
+  bot.clearControlStates = () => {}
+  const abort = new AbortController()
+  operations.get('follow').start(bot, { player: 'Steve' }, abort.signal, assert.fail)
+  assert.equal(calls.length, 0)
+  old.position.x = 5
+  bot.emit('physicsTick')
+  assert.equal(calls.at(-1).entity, old)
+  old.position.x = 2
+  bot.emit('physicsTick')
+  assert.equal(calls.at(-1), null)
+  old.position.x = 3
+  bot.emit('physicsTick')
+  assert.equal(calls.at(-1), null)
+  bot.players.Steve.entity = null
+  bot.emit('entityGone', old)
+  for (let i = 0; i < 100; i++) bot.emit('physicsTick')
+  const current = { position: { x: 5, y: 71, z: 0 } }
+  bot.players.Steve.entity = current
+  bot.emit('physicsTick')
+  assert.equal(calls.at(-1).entity, current)
+  abort.abort()
+  assert.equal(bot.listenerCount('physicsTick'), 0)
+})
+
+test('follow stops after bounded retries when the route never opens', async () => {
+  const bot = new EventEmitter()
+  bot.entity = { position: { x: 0, y: 70, z: 0 }, onGround: true }
+  bot.players = { Steve: { entity: { position: { x: 10, y: 70, z: 0 } } } }
+  let starts = 0
+  bot.pathfinder = { setGoal: goal => {
+    if (goal) {
+      starts++
+      bot.emit('path_update', { status: 'noPath' })
+    }
+  }}
+  bot.clearControlStates = () => {}
+  const abort = new AbortController()
+  const outcomes = []
+  operations.get('follow').start(bot, { player: 'Steve' }, abort.signal, (...result) => {
+    outcomes.push(result)
+    abort.abort()
+  })
+  for (let i = 0; i < 100; i++) {
+    bot.emit('physicsTick')
+    await tick()
+  }
+  assert.equal(starts, 2)
+  assert.equal(outcomes.length, 1)
+  assert.equal(outcomes[0][2].code, 'no_safe_route')
 })
 
 function navigationFixture() {

@@ -24,7 +24,7 @@ async function backoffFromTarget(bot, target, signal) {
     const candidates = []
     for (let x = -2; x <= 2; x++) {
       for (let z = -2; z <= 2; z++) {
-        if (Math.hypot(x, z) < 1.4 || Math.hypot(x, z) > 2.3) continue
+        if (Math.hypot(x, z) < 1.75 || Math.hypot(x, z) > 2.3) continue
         const feet = anchor.offset(x, 0, z)
         const head = bot.blockAt(feet.offset(0, 1, 0))
         const body = bot.blockAt(feet)
@@ -113,9 +113,9 @@ module.exports = {
           target.position.y - bot.entity.position.y,
           target.position.z - bot.entity.position.z
         )
-        if (dist <= 2.4 && dist >= 1.3) break
+        if (dist <= 2.4 && dist >= 1.75) break
         try {
-          if (dist < 1.3) {
+          if (dist < 1.75) {
             await backoffFromTarget(bot, target, signal)
             break
           }
@@ -151,7 +151,7 @@ module.exports = {
         target.position.y - bot.entity.position.y,
         target.position.z - bot.entity.position.z
       )
-      if (finalDist < 1.3) {
+      if (finalDist < 1.75) {
         try {
           await backoffFromTarget(bot, target, signal)
         } catch {
@@ -182,17 +182,23 @@ module.exports = {
       }
       if (signal.aborted) return
 
-      let confirmedReceived = false
+      let receivedCount = 0
+      const received = new Set()
       collectListener = (collector, collected) => {
-        if (!collector || !target) return
-        if (collector.id !== undefined && target.id !== undefined && collector.id === target.id) {
-          confirmedReceived = true
-        } else if (collector === target || collector.username === player) {
-          confirmedReceived = true
+        if (!collector || !collected || received.has(collected)) return
+        const recipient = collector === target || collector.username === player ||
+          (target.id !== undefined && collector.id === target.id)
+        if (!recipient) return
+        let stack
+        try {
+          stack = collected.getDroppedItem?.()
+        } catch {
+          // A despawned entity can lack item metadata. Its pickup stays unconfirmed.
+          return
         }
-        if (collected?.name && collected.name !== 'item' && collected.name !== itemName) {
-          // Keep confirmedReceived true if target picked up item entity or matching item.
-        }
+        if (stack?.name !== itemName || !Number.isInteger(stack.count) || stack.count <= 0) return
+        received.add(collected)
+        receivedCount += stack.count
       }
       bot.on?.('playerCollect', collectListener)
 
@@ -252,14 +258,15 @@ module.exports = {
         return
       }
 
-      for (let step = 0; step < 32 && !confirmedReceived && !signal.aborted; step++) {
+      for (let step = 0; step < 32 && receivedCount < count && !signal.aborted; step++) {
         await delay(100, signal)
       }
       cleanup()
       if (signal.aborted) return
 
       const postCount = countInventory(bot, itemName)
-      if (!confirmedReceived && postCount >= preCount) {
+      const confirmedReceived = receivedCount >= count && preCount - postCount >= count
+      if (postCount >= preCount) {
         complete('failed', `丢出的 ${itemName} 被机器人自己拾回，未完成交付。`, {
           dropped_count: 0,
           confirmed_received: false,

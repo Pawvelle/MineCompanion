@@ -15,7 +15,7 @@ const {
 const seenCode = error => error ? 'no_safe_route' : 'resource_unseen'
 const posKey = pos => `${pos.x},${pos.y},${pos.z}`
 
-const { limitDescent, protectsFooting, visibleBlock } = require('./terrain')
+const { clearLeafNear, leaveCanopy, limitDescent, protectsFooting, visibleBlock, walkWithRecovery } = require('./terrain')
 
 function distanceToCenter(origin, pos) {
   return Math.hypot(pos.x + 0.5 - origin.x, pos.y + 0.5 - origin.y, pos.z + 0.5 - origin.z)
@@ -70,7 +70,7 @@ module.exports = {
       stopMovement(bot)
     }
     signal.addEventListener('abort', cleanup, { once: true })
-    const restore = limitDescent(bot, Math.floor(bot.entity.position.y) - 1)
+    let restore
     const work = (async () => {
       const blockDef = bot.registry?.blocksByName?.[blockName]
       if (!blockDef || blockDef.diggable === false) {
@@ -78,6 +78,9 @@ module.exports = {
         return
       }
 
+      if (blockName.endsWith('_log')) await leaveCanopy(bot, signal)
+      signal.throwIfAborted()
+      restore = limitDescent(bot, Math.floor(bot.entity.position.y) - 1)
       const expectedDrops = getExpectedDrops(bot, blockDef)
       const initialCount = countInventoryMatching(bot, expectedDrops)
       const failedKeys = new Set()
@@ -85,6 +88,7 @@ module.exports = {
       let gained = 0
       let lastError = null
       let consecutiveFailures = 0
+      let leafClearances = 0
       const recordFailure = (key, message = null) => {
         failedKeys.add(key)
         consecutiveFailures += 1
@@ -169,9 +173,13 @@ module.exports = {
             approachGoal = new goals.GoalNear(targetPos.x, targetPos.y, targetPos.z, 1)
           }
           try {
-            await safeGoto(bot, approachGoal, signal, 4500)
+            await walkWithRecovery(bot, approachGoal, signal, 4500)
           } catch {
             if (signal.aborted) return
+            if (blockName.endsWith('_log') && leafClearances < 2) {
+              leafClearances++
+              if (await clearLeafNear(bot, targetPos, signal)) continue
+            }
             recordFailure(key, `目标 ${blockName} 路径不可达。`)
             continue
           }
@@ -252,7 +260,7 @@ module.exports = {
       if (!signal.aborted) {
         complete('failed', error?.message || `采集 ${blockName} 失败。`, { collected: 0 })
       }
-    }).finally(restore)
+    }).finally(() => restore?.())
     registerDrain(() => work)
   }
 }

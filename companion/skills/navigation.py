@@ -34,6 +34,7 @@ class NavigationParameters(StrictModel):
     y: Coordinate
     z: Coordinate
     walk_only: SkipJsonSchema[bool] = False
+    radius: SkipJsonSchema[int] = Field(default=0, ge=0, le=3)
 
 
 def parse_absolute_navigation(text: str) -> dict[str, int] | None:
@@ -58,15 +59,16 @@ def parse_absolute_navigation(text: str) -> dict[str, int] | None:
 def position_in_block(position: object, target: Mapping[str, Any]) -> bool:
     if not isinstance(position, Mapping):
         return False
+    offset = []
     for axis in _AXES:
         actual, expected = position.get(axis), target.get(axis)
         if type(expected) is not int or type(actual) not in {int, float}:
             return False
         if isinstance(actual, float) and not math.isfinite(actual):
             return False
-        if math.floor(actual) != expected:
-            return False
-    return True
+        offset.append(math.floor(actual) - expected)
+    radius = target.get("radius", 0)
+    return type(radius) is int and 0 <= radius <= 3 and math.hypot(*offset) <= radius
 
 
 def format_block(target: Mapping[str, Any]) -> str:
@@ -93,7 +95,11 @@ async def navigate(context: SkillContext, params: NavigationParameters) -> Skill
     if result.status == "succeeded":
         if not position_in_block(result.data.get("position"), target):
             return SkillResult(status="failed", message="游戏端未确认到达指定方块。")
-        result.message = f"已到达 {format_block(target)}。"
+        result.message = (
+            f"已到达 {format_block(target)} 附近。"
+            if params.radius
+            else f"已到达 {format_block(target)}。"
+        )
     return result
 
 

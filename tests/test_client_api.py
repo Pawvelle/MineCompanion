@@ -4,7 +4,7 @@ import asyncio
 
 from aiohttp import ClientSession
 
-from companion.agent import Agent
+from companion.agent import Agent, InputTurn
 from companion.client_api import serve_client
 from companion.controller import ApplicationController
 from companion.memory import Memory
@@ -103,6 +103,8 @@ async def test_task_stop_retry_and_resume_keep_single_action_owner() -> None:
     await controller.agent.handle("Steve", "跟着我", 0)
     assert scheduler.active is not None
     old_id = scheduler.active[0]
+    initial = controller.client_snapshot()["task"]
+    assert initial["goal"] == "跟着我" and initial["skill"] == "follow"
     worker = asyncio.create_task(controller.agent.run())
     try:
         async with serve_client(controller, "test-client-only", 0) as port:
@@ -120,7 +122,9 @@ async def test_task_stop_retry_and_resume_keep_single_action_owner() -> None:
                     assert (await duplicate.json())["duplicate"]
                 assert scheduler.stop_epoch == 1
                 async with client.get("/v1/snapshot") as reply:
-                    assert (await reply.json())["task"]["status"] == "paused"
+                    paused = (await reply.json())["task"]
+                    assert paused["status"] == "paused"
+                    assert paused["id"] == initial["id"]
                 resume = {**stop, "id": "resume-000001", "type": "task.resume"}
                 async with client.post("/v1/commands", json=resume) as reply:
                     assert reply.status == 202
@@ -129,6 +133,78 @@ async def test_task_stop_retry_and_resume_keep_single_action_owner() -> None:
                         await asyncio.sleep(0.01)
                 assert scheduler.active[0] != old_id
                 assert scheduler.active[1] == "follow"
+                assert controller.client_snapshot()["task"]["id"] == initial["id"]
     finally:
         worker.cancel()
         await asyncio.gather(worker, return_exceptions=True)
+
+
+async def test_follow_failure_notice_is_a_new_api_message_without_vanilla_or_diagnostics():
+    game = MockBridge()
+    controller = ApplicationController(simulated=True)
+    scheduler = TaskScheduler(game)
+    model = MockModel([Decision(reply="", tool="follow", arguments={"player": "Steve"})])
+    agent = Agent(
+        game,
+        model,
+        controller.registry,
+        scheduler,
+        Memory(None),
+        "Steve",
+        events=controller.events,
+        native_chat=False,
+    )
+    try:
+        await agent.handle("Steve", "跟着我", 0, turn=InputTurn("test-turn", "client"))
+        action_id = scheduler.active[0]
+        game.actions[action_id].reason = "INTERNAL_MOVEMENT_ERROR"
+        game.finish(action_id, "failed", {"code": "player_lost"})
+        await asyncio.wait_for(scheduler.monitor, 2)
+        replies = [e["data"] for e in controller.events.history if e["type"] == "chat.completed"]
+        assert len(replies) == 2
+        assert replies[0]["id"] == "test-turn" and replies[1]["id"] != "test-turn"
+        assert "看不到你" in replies[1]["text"]
+        assert "INTERNAL" not in replies[1]["text"]
+        assert not game.replies
+    finally:
+        await scheduler.close()
+
+
+async def test_waiting_snapshot_and_stop_gate_automatic_tool_handoff():
+    game = MockBridge()
+    controller = ApplicationController(simulated=True)
+    scheduler = TaskScheduler(game)
+    model = MockModel([Decision(reply="", tool="collect_block", arguments={"block": "iron_ore"})])
+    agent = Agent(
+        game,
+        model,
+        controller.registry,
+        scheduler,
+        Memory(None),
+        "Steve",
+        events=controller.events,
+        native_chat=False,
+    )
+    controller.agent = agent
+    controller.scheduler = scheduler
+    try:
+        await agent.handle("Steve", "帮我挖一块铁矿", 0, turn=InputTurn("mine-turn", "client"))
+        snapshot = controller.client_snapshot()["task"]
+        assert snapshot["status"] == "waiting_for_player" and snapshot["help"]["kind"] == "tool"
+        tasks = [e for e in controller.events.events if e["type"].startswith("task.")]
+        assert [e["type"] for e in tasks] == ["task.started", "task.help_requested", "task.paused"]
+        assert all(event["data"]["id"] == snapshot["id"] for event in tasks)
+        assert "石镐" in tasks[1]["data"]["text"]
+
+        await agent.pause_task()
+        game.snapshot.inventory = [{"name": "stone_pickaxe", "count": 1, "durability_remaining": 9}]
+        game.snapshot.inventory_slots = [{"slot": 36, **game.snapshot.inventory[0]}]
+        controller.update(game=await game.state())
+        await agent._background_tick()
+        current = controller.client_snapshot()
+        assert current["task"]["status"] == "paused"
+        assert current["inventory_slots"] == game.snapshot.inventory_slots
+        assert current["task"]["id"] == snapshot["id"]
+        assert not game.actions and not game.replies
+    finally:
+        await scheduler.close()

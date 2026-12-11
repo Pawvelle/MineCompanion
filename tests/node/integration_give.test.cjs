@@ -53,7 +53,9 @@ test('give_item reports confirmed_picked_up when playerCollect fires for recipie
     playerEntity: target,
     async tossBehavior(b, items) {
       items.length = 0
-      setTimeout(() => b.emit('playerCollect', target, { name: 'item' }), 40)
+      setTimeout(() => b.emit('playerCollect', target, {
+        name: 'item', getDroppedItem: () => ({ name: 'stone_pickaxe', count: 1 })
+      }), 40)
     }
   })
   const outcomes = []
@@ -73,7 +75,13 @@ test('give_item reports confirmed_picked_up when playerCollect fires for recipie
 
 test('give_item distinguishes dropped_unconfirmed and rejects self-pickup', async () => {
   const { bot: unconfirmedBot } = createGiveBot({
-    inventory: [{ type: 9, name: 'cobblestone', count: 4 }]
+    inventory: [{ type: 9, name: 'cobblestone', count: 4 }],
+    async tossBehavior(b, items) {
+      items.length = 0
+      b.emit('playerCollect', b.players.Steve.entity, {
+        name: 'item', getDroppedItem: () => ({ name: 'oak_log', count: 4 })
+      })
+    }
   })
   const res1 = []
   give.start(
@@ -142,7 +150,9 @@ test('give_item uses aimed block_dig drop when _client.write and equip are avail
       packets.push({ name, body })
       if (name === 'block_dig' && body.status === 4) {
         items.length = 0
-        setTimeout(() => bot.emit('playerCollect', target, { name: 'item' }), 50)
+        setTimeout(() => bot.emit('playerCollect', target, {
+        name: 'item', getDroppedItem: () => ({ name: 'stone_pickaxe', count: 1 })
+      }), 50)
       }
     }
   }

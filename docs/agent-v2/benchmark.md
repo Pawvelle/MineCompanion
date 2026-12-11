@@ -1,5 +1,7 @@
 # Phase 4 对照基线与实机复测
 
+后续增量见 [v2.1 陪玩协作与实机验收](v2.1.md)。
+
 Phase 4 保存在 `feature/core-integration` 的 `416c93536e3b285f060fd21b01f1d3cc0096e5c4`。原版 LAN 环境和结果见 [验收记录](../VALIDATION.md)。本地历史记录留在原工作树的忽略目录。
 
 | 对照项目 | Phase 4 证据 |

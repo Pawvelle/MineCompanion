@@ -491,10 +491,15 @@ class GameData:
                 for target in ITEM_ALIASES_ZH[alias]:
                     if target in self.items_by_name and target not in matches:
                         matches.append(target)
-        # Match explicit snake_case English identifiers present in items.json.
-        for token in re.findall(r"[a-z][a-z0-9_]{1,40}", lowered):
-            if token in self.items_by_name and token not in matches:
-                matches.append(token)
+        words = re.findall(r"[a-z][a-z0-9_]{0,40}", lowered)
+        for i in range(len(words)):
+            for end in range(min(i + 5, len(words)), i, -1):
+                phrase = "_".join(words[i:end])
+                for name in (phrase, phrase.removesuffix("s")):
+                    if name in self.items_by_name and name not in matches:
+                        matches.append(name)
+                if phrase in matches or phrase.removesuffix("s") in matches:
+                    break
         return matches
 
 

@@ -10,7 +10,7 @@
 | `GET /v1/events?session=…&after=…` | WebSocket 只读订阅。每条事件为 `{session, seq, type, data}`。初次连接省略 session 以获取快照。 |
 | `POST /v1/commands` | 所有命令经 HTTP JSON 发送，包含 `session`、`id`、`type`，以及该命令的额外字段。 |
 
-`chat.send` 携带 `text`（1–512 字符），`task.stop` 无额外字段，在返回前请求 Bridge 确认取消，`task.resume` 无额外字段，排队复查暂停任务及当前危险。 `config.update` 携带 `config` 对象，支持部分更新上表的三个公开字段。配置更新作用于本进程，`max_steps` 用于新目标。
+`chat.send` 携带 `text`（1–512 字符），`task.stop` 无额外字段，在返回前请求 Bridge 确认取消，`task.resume` 无额外字段，排队复查暂停任务、所需协助和当前危险。 `config.update` 携带 `config` 对象，支持部分更新上表的三个公开字段。配置更新作用于本进程，`max_steps` 用于新目标。
 
 消息 ID 是客户端生成的 8–64 位 ASCII 字母、数字、下划线或短划线。重试使用同一 id 和完全相同的请求。最近 4096 个成功接收的 ID 在同一会话去重。已接收但尚未执行的聊天和恢复返回 202，重复返回 200。同 ID 内容冲突或进程会话已变化返回 409。在客户端确认收到完整回复前，保留原 id 及会话。进程重启需先读快照再决定是否重新发送命令。
 
@@ -20,5 +20,9 @@
 - `chat.delta` 携带已审核正文。本版 ModelClient 以完整 JSON 返回，所以作为一段可显示文本发送。
 - `chat.completed` 使用与输入相同的 id（主动通知会有独立 id），终态为 `completed` 或 `interrupted`。完成消息携带 `text`。
 - `agent.status`、`agent.health`、`agent.inventory`、`agent.equipment` 分别报告快照字段变化。
-- `task.started`、`task.progress`、`task.completed`、`task.failed`、`task.paused`、`task.cancelled` 携带目标 id 和运行编号，恢复时目标 id 保持不变。`task.stopped` 确认停止请求，`task.resume_rejected` 表示当前无法安全恢复。
+- `inventory_slots` 是快照和 `agent.inventory` 的可选兼容扩展，返回真实玩家库存窗口中已占用的槽位。每项含 `slot`、`name`、`count` 和可选 `durability_remaining`。空槽不发送，沿用原本的 `inventory` 聚合来源和形状。`equipment` 使用 `hand`、`off-hand`、`head`、`torso`、`legs`、`feet`，空槽省略。
+- `task.started`、`task.progress`、`task.completed`、`task.failed`、`task.paused`、`task.cancelled` 携带目标 id 和运行编号，恢复时目标 id 保持不变。涉及投掷交付的终态会带 `received`。仅当其为 true 时才有接收者拾取确认。`task.stopped` 确认停止请求，`task.resume_rejected` 表示当前无法安全恢复。
+- `task.help_requested` 使用相同的目标 id，附带 `goal`、`help` 和可直接显示的 `text`。快照的 `task.status` 此时为 `waiting_for_player`，含 `task.goal`、`task.steps` 及 `task.help`。协助类型当前为 `tool`、`materials`、`mine`、`route`、`player`、`safety`。当对应的领路动作正在运行时，快照还包含 `task.skill`。
+- `task.progress` 可带 `text`，用于展示当前尝试的活动。完成或等待结果以对应终态、协助事件和聊天正文为准。客户端应使用 `text` 渲染对话，在任务面板内使用结构化的 `skill` 和 `help` 字段。
+- 通过 `chat.send` 发送「继续」会检查协助是否落实。「跟我去」可以为等候矿点、路线或玩家的任务启动对所有者的跟随。可提供当前维度 32 格以内的坐标，例如「矿洞在 -30 64 12」。所有这些操作沿用原有授权和取消机制。普通聊天回复由接口直接返回。可观测的工具、材料或危险解除可以触发主动恢复。显式停止后仍需玩家请求恢复。
 - `config.updated` 回报更新后的公开配置。工具回执、日志、异常详情及密钥留在后端。

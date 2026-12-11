@@ -404,7 +404,7 @@ async def test_timeout_cancel_hang_is_bounded_and_returns_unconfirmed():
         await scheduler.close()
 
 
-async def test_skill_exception_cleans_up_and_stale_model_error_is_suppressed():
+async def test_skill_exception_cleans_up_and_stale_model_error_is_suppressed(caplog):
     async def crash(context: SkillContext, _: NoParameters) -> SkillResult:
         await context.scheduler.start(
             "follow", {"player": "Steve"}, 30, context.generation, continuous=True
@@ -419,7 +419,10 @@ async def test_skill_exception_cleans_up_and_stale_model_error_is_suppressed():
     agent = Agent(game, model, registry, scheduler, Memory(None), "Steve")
     try:
         await agent.handle("Steve", "崩溃测试", 0)
-        assert "boom" in game.replies[-1]
+        assert "RuntimeError: boom" in caplog.text
+        assert "boom" in agent.last_plan.last_failure
+        assert "boom" not in game.replies[-1]
+        assert "没能确认结果" in game.replies[-1]
         assert game.snapshot.action is None
         assert scheduler.active is None
     finally:
@@ -821,9 +824,12 @@ async def test_failed_skill_without_a_submission_does_not_cancel_prior_follow(mo
         assert scheduler.generation == 0
         assert scheduler.active_generation == 0
         assert agent.last_plan.termination == "failed"
-        expected = "超时" if mode == "timeout" else "技能异常"
-        assert expected in game.replies[-1]
-        if mode == "timeout":
+        if mode == "exception":
+            assert "技能异常" in agent.last_plan.last_failure
+            assert "技能异常" not in game.replies[-1]
+            assert "没能确认结果" in game.replies[-1]
+        else:
+            assert "超时" in game.replies[-1]
             release.set()
             await asyncio.wait_for(tried_stop.wait(), 0.3)
             assert late_results[0].status == "cancelled"

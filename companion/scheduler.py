@@ -3,7 +3,7 @@
 import asyncio
 import logging
 from collections import deque
-from collections.abc import Coroutine
+from collections.abc import Awaitable, Callable, Coroutine
 from contextvars import ContextVar, copy_context
 from dataclasses import dataclass
 from typing import Any, Literal, TypeVar
@@ -40,6 +40,7 @@ class TaskScheduler:
         self.last_stop_reason: StopReason | None = None
         self._stop_reasons: deque[tuple[int, StopReason]] = deque(maxlen=64)
         self.monitor: asyncio.Task | None = None
+        self.on_continuous_failure: Callable[[Action, int], Awaitable[None]] | None = None
         self._tasks: dict[int, dict[asyncio.Task, asyncio.Future]] = {}
         self._cancel_jobs: dict[str, asyncio.Task[SkillResult]] = {}
         self._uncertain_action_id: str | None = None
@@ -157,7 +158,12 @@ class TaskScheduler:
                 return self.result(action)
             if continuous:
                 self.last_continuous = (name, dict(arguments), timeout)
-                self.monitor = asyncio.create_task(self._monitor(action_id, name, generation))
+                # The monitor belongs to the scheduler after the initiating skill returns.
+                monitor_context = copy_context()
+                monitor_context.run(_ACTION_OWNER.set, None)
+                self.monitor = asyncio.create_task(
+                    self._monitor(action_id, name, generation), context=monitor_context
+                )
                 self._track(self.monitor)
                 return self.result(action)
             return self.result(await self._wait(action_id, generation))
@@ -189,10 +195,9 @@ class TaskScheduler:
     async def _monitor(self, action_id: str, name: str, generation: int) -> None:
         action = await self._wait(action_id, generation)
         if generation == self.generation and action.status in {"failed", "timed_out"}:
-            try:
-                await self.send_chat(f"{name} 已结束：{action.reason or action.status}", generation)
-            except (GameError, TimeoutError):
-                pass
+            LOGGER.info("持续动作 %s 结束，状态 %s，原因 %s", name, action.status, action.reason)
+            if self.on_continuous_failure:
+                await self.on_continuous_failure(action, generation)
 
     async def send_chat(self, text: str, generation: int) -> bool:
         """Serialize local sends and abandon waiting if their generation is invalidated."""

@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping
+from dataclasses import replace
 from uuid import uuid4
 
+import pytest
 from pydantic import Field
 
 from companion.agent import Agent
+from companion.dialogue import mining_knowledge
 from companion.mcdata import load_game_data
 from companion.memory import Memory
 from companion.mock import MockModel
@@ -21,6 +24,7 @@ from companion.registry import Skill, SkillContext, SkillRegistry
 from companion.scheduler import TaskScheduler
 from companion.schemas import Action, Decision, Event, Resource, SkillResult, State, StrictModel
 from companion.skills.basic import basic_registry
+from companion.skills.navigation import NavigationParameters
 
 
 class CollectParams(StrictModel):
@@ -255,8 +259,14 @@ async def test_invalid_item_decision_cannot_start_deterministic_workflow():
     assert "参数无效" in world.replies[-1]
 
 
-async def test_stone_pickaxe_full_loop_from_empty_inventory():
-    world = SimulatedWorld(inventory={}, resources=["oak_log", "stone"])
+@pytest.mark.parametrize(
+    "confirmed,reply",
+    [(True, "石镐已经交到你手上了。"), (False, "我把石镐放到你身边了。你捡到了吗？")],
+)
+async def test_stone_pickaxe_full_loop_from_empty_inventory(confirmed, reply):
+    world = SimulatedWorld(
+        inventory={}, resources=["oak_log", "stone"], confirmed_delivery=confirmed
+    )
     registry = build_simulated_registry(world)
     model = MockModel(
         [
@@ -278,7 +288,7 @@ async def test_stone_pickaxe_full_loop_from_empty_inventory():
     assert len(agent.last_plan.steps) == 8
     assert agent.last_plan.delivered is True
     assert world.inv.get("stone_pickaxe", 0) == 0
-    assert world.replies[-1] == "石镐已经交到你手上了。"
+    assert world.replies[-1] == reply
     assert "goal_plan" in model.prompts[0][1]["content"]
     assert all(sum(len(m["content"]) for m in p) <= 5200 for p in model.prompts)
 
@@ -453,5 +463,144 @@ async def test_recognized_item_goal_recovers_from_invalid_model_exploration():
         assert agent.last_plan.termination == "completed"
         assert agent.last_plan.model_calls == 2
         assert [step.tool for step in agent.last_plan.steps] == ["craft_item"]
+    finally:
+        await scheduler.close()
+
+
+async def test_ore_handoff_waits_for_a_suitable_pick_then_resumes_same_goal():
+    world = SimulatedWorld(inventory={}, resources=["iron_ore"])
+    scheduler = TaskScheduler(world)
+    model = MockModel([_d("collect_block", block="iron_ore"), _d(reply="不客气。")])
+    agent = Agent(world, model, build_simulated_registry(world), scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "帮我挖一块铁矿。", scheduler.generation)
+        initial = agent.last_plan
+        assert initial.termination == "waiting_for_player"
+        assert initial.help.kind == "tool"
+        assert not initial.steps
+        assert "石镐" in world.replies[-1] and "铁矿石" in world.replies[-1]
+        assert "iron_ore" not in world.replies[-1]
+
+        await agent.handle("Steve", "谢谢", scheduler.generation)
+        assert agent.paused_task.plan is initial
+        world.inv["wooden_pickaxe"] = 1
+        await agent._background_tick()
+        assert agent.paused_task.plan is initial
+
+        world.inv["stone_pickaxe"] = 1
+        await agent._background_tick()
+        assert agent.paused_task is None
+        assert agent.last_plan.goal_id == initial.goal_id
+        assert agent.last_plan.termination == "completed"
+        assert [step.tool for step in agent.last_plan.steps] == ["collect_block"]
+        assert world.inv["raw_iron"] == 1
+        assert len(model.prompts) == 2  # First intent and the separate chat
+    finally:
+        await scheduler.close()
+
+
+async def test_ore_route_wait_does_not_restart_on_the_same_observation():
+    world = SimulatedWorld(inventory={"stone_pickaxe": 1}, resources=["oak_log"])
+    registry = build_simulated_registry(world)
+
+    async def no_ore_seen(context, params):
+        return SkillResult(status="failed", data={"code": "resource_unseen"})
+
+    registry.skills["explore_area"] = replace(registry.skills["explore_area"], execute=no_ore_seen)
+    scheduler = TaskScheduler(world)
+    model = MockModel([_d("explore_area", target="iron_ore")])
+    agent = Agent(world, model, registry, scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "Mine iron ore", scheduler.generation)
+        initial = agent.last_plan
+        assert initial.termination == "waiting_for_player", world.replies
+        assert initial.help.kind == "mine"
+        assert "Can you lead me to a cave?" in world.replies[-1]
+        assert 0 < len(initial.steps) <= 2
+        assert all(step.tool == "explore_area" for step in initial.steps)
+        world.world_blocks.append("iron_ore")
+        await agent._background_tick()
+        assert agent.paused_task.plan is initial
+        assert await agent.resume_paused(scheduler.generation)
+        assert agent.last_plan.goal_id == initial.goal_id
+        assert world.inv["raw_iron"] == 1
+        assert len(model.prompts) == 1
+    finally:
+        await scheduler.close()
+
+
+async def test_stale_model_refusal_cannot_finish_an_unattempted_clear_gather_request():
+    world = SimulatedWorld(inventory={}, resources=["oak_log"])
+    model = MockModel([_d(reply="路径受阻，无法直接采集。")])
+    scheduler = TaskScheduler(world)
+    agent = Agent(world, model, build_simulated_registry(world), scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "帮我采集16个橡木原木。", 0)
+        assert agent.last_plan.target_verified and world.inv["oak_log"] == 16
+        assert [step.tool for step in agent.last_plan.steps] == ["collect_block"]
+        assert len(model.prompts) == 1
+    finally:
+        await scheduler.close()
+
+
+def test_tool_knowledge_uses_catalog_and_question_language():
+    data = load_game_data("26.1")
+    assert "石镐" in mining_knowledge("铁矿要用什么镐？", data)
+    assert mining_knowledge("What can I use to mine iron ore in Minecraft?", data) == (
+        "For iron ore, use at least a stone pickaxe."
+    )
+    assert mining_knowledge("帮我挖铁矿", data) is None
+
+
+async def test_owner_can_supply_the_goal_directly_while_waiting_for_a_tool():
+    world = SimulatedWorld(inventory={}, resources=["iron_ore"])
+    scheduler = TaskScheduler(world)
+    model = MockModel([_d("collect_block", block="iron_ore"), _d(reply="好，我等你。")])
+    agent = Agent(world, model, build_simulated_registry(world), scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "帮我挖一块铁矿", 0)
+        initial = agent.last_plan
+        await agent.handle("Steve", "我去找一下，等我一会儿。", 0)
+        assert agent.paused_task.plan is initial
+        world.inv["raw_iron"] = 1
+        await agent._background_tick()
+        assert agent.last_plan.goal_id == initial.goal_id
+        assert agent.last_plan.termination == "completed"
+        assert agent.last_plan.target_verified and not agent.last_plan.steps
+        assert not agent.paused_task
+    finally:
+        await scheduler.close()
+
+
+async def test_quarry_exit_rechecks_position_and_returns_to_player_without_collecting_twice():
+    world = SimulatedWorld(inventory={"cobblestone": 8}, resources=["stone"])
+    world.snapshot.player_positions = {"Steve": {"x": 12, "y": 68, "z": 0}}
+    registry = build_simulated_registry(world)
+    calls = []
+
+    async def navigate(context, params):
+        calls.append(params)
+        if len(calls) == 1:
+            return SkillResult(status="failed", data={"code": "no_safe_route"})
+        if len(calls) == 2:
+            world.snapshot.position = {"x": 3.0, "y": 67.0, "z": 0.0}
+            return SkillResult(status="failed", data={"code": "no_safe_route"})
+        world.snapshot.position = {"x": 11.0, "y": 68.0, "z": 0.0}
+        return SkillResult(status="succeeded", data={"position": world.snapshot.position})
+
+    registry.register(
+        Skill("navigate_to", "导航", NavigationParameters, navigate, 30, True, "scheduler")
+    )
+    model = MockModel([_d("collect_block", block="stone", count=8)])
+    scheduler = TaskScheduler(world)
+    agent = Agent(world, model, registry, scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "帮我采集8个圆石，采完回我身边。", 0)
+        assert agent.last_plan.returned_to_player
+        assert agent.last_plan.termination == "completed"
+        assert [params.walk_only for params in calls] == [True, False, True]
+        assert [params.radius for params in calls] == [2, 0, 2]
+        assert world.inv == {"cobblestone": 8}
+        assert agent.last_plan.replan_count == 1
     finally:
         await scheduler.close()

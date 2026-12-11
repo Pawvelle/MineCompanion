@@ -138,7 +138,9 @@ async def test_query_question_not_mistaken_for_craft_task():
 
     assert agent.last_plan is not None
     assert agent.last_plan.target_item is None
-    assert "石镐×1" in world.replies[-1]
+    assert world.replies[-1] == "我包里有 1 把石镐。"
+    assert world.inv == {"stone_pickaxe": 1}
+    assert [step.tool for step in agent.last_plan.steps] == ["get_state"]
     assert "stone_pickaxe" not in world.replies[-1]
 
 

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import re
+import time
 from collections import deque
 from collections.abc import Callable
 from contextvars import ContextVar
@@ -14,33 +16,63 @@ from uuid import uuid4
 
 from .client import GameClient, GameError
 from .context import ContextBuilder
-from .dialogue import readable, task_reply
+from .cooperation import HelpRequest, safe_to_work
+from .dialogue import (
+    english_for,
+    help_reply,
+    mining_knowledge,
+    progress_reply,
+    readable,
+    task_reply,
+)
 from .events import EventJournal
 from .grounding import is_hypothetical
 from .mcdata import GameData, load_game_data
 from .memory import Memory
 from .models import ModelClient, ModelError
 from .planner import TaskPlan, TaskRunner, parse_goal_intent
-from .registry import SkillRegistry
+from .registry import SkillContext, SkillRegistry
 from .scheduler import TaskScheduler
-from .schemas import Event, SkillResult, State
+from .schemas import Action, Event, SkillResult, State
+from .skills.navigation import parse_absolute_navigation
 from .survival import SurvivalMonitor, SuspendedTask
 from .verifier import ExecutionVerifier
+from .world import block_cell
 
 if TYPE_CHECKING:
     from .persona import PersonaConfig
 
 LOGGER = logging.getLogger(__name__)
 STOP = re.compile(
-    r"^(?:!stop\b|停止(?:(?:当前|现在|目前|所有|一切)?(?:跟随|动作|任务))?"
+    r"^(?:(?:stop|stay here|wait here)[.! ]*$|!stop\b"
+    r"|停止(?:(?:当前|现在|目前|所有|一切)?(?:跟随|动作|任务))?"
     r"|停下|别跟了|先别跟了|原地等我)(?:[，。！,.!\s]|$)",
     re.IGNORECASE,
 )
 
 QUIET_CHAT = re.compile(
-    r"^(?:你好|嗨|在吗|早上好|晚上好|聊聊|想聊|现在想聊|进度怎么样|"
-    r"进行得怎么样|做到哪了|你现在在哪|你现在在做什么|how(?:’|')?s it going|hi\b)",
+    r"^(?:(?:你好|嗨|在吗|早上好|晚上好|谢谢|hi|hello|thanks)[。.!！?？ ]*$"
+    r"|聊聊|想聊|现在想聊|进度怎么样|进行得怎么样|做到哪了|"
+    r"你现在在哪|你现在在做什么|你觉得|为什么|怎么|"
+    r"how(?:’|')?s it going|how do i |where can i |what |which )",
     re.IGNORECASE,
+)
+RESUME = re.compile(
+    r"^(?:继续(?:吧|任务|之前的任务|刚才的任务|采矿)?|好了|给你了|拿到了|"
+    r"resume|continue|ready|here you go)[。.!！ ]*$",
+    re.IGNORECASE,
+)
+GUIDE = re.compile(r"^(?:跟我去|我?带你去|我来带路|跟我来|follow me|i.?ll lead|come with me)", re.I)
+NEW_ACTION = re.compile(
+    r"^(?:请|帮我)?(?:改成|换成|算了|取消|走到|前往|移动到|跟着|跟随|回来|过来|吃|"
+    r"follow\b|come\b|go\b|move\b|eat\b|cancel\b|instead\b)",
+    re.I,
+)
+WAYPOINT = re.compile(
+    r"^(?:矿洞(?:在|坐标是)?|坐标(?:是)?|cave(?: is)? at|coordinates)"
+    r"[：: ]*\(?\s*[xX]?\s*(-?\d{1,8})[,， ]+"
+    r"[yY]?\s*(-?\d{1,8})[,， ]+[zZ]?\s*(-?\d{1,8})[) 。.!！]*$",
+    re.I,
 )
 
 
@@ -83,6 +115,7 @@ class Agent:
         self.model = model
         self.registry = registry
         self.scheduler = scheduler
+        self.scheduler.on_continuous_failure = self._follow_ended
         self.memory = memory
         self.owner = owner
         self.max_steps = max_steps
@@ -169,7 +202,15 @@ class Agent:
             if isinstance(name, str) and type(count) is int:
                 counts[name] = counts.get(name, 0) + count
         return {
-            **state.model_dump(exclude={"inventory", "resources", "entities"}),
+            **state.model_dump(
+                exclude={
+                    "inventory",
+                    "inventory_slots",
+                    "player_positions",
+                    "resources",
+                    "entities",
+                }
+            ),
             "inventory": [
                 {"name": name, "count": count} for name, count in list(counts.items())[:18]
             ],
@@ -212,9 +253,15 @@ class Agent:
     async def _handle(self, player: str, text: str, generation: int) -> None:
         owner = player == self.owner
         fast_stop = owner and bool(STOP.match(text.strip()))
-        concurrent_chat = (self.active_plan is not None or self.paused_task is not None) and bool(
-            QUIET_CHAT.match(text.strip())
+        concurrent_chat = bool(
+            (self.active_plan or self.paused_task or self.scheduler.active)
+            and QUIET_CHAT.match(text.strip())
         )
+        if owner and self.help_needed and not fast_stop and not concurrent_chat:
+            concurrent_chat = (
+                not NEW_ACTION.match(text.strip())
+                and parse_goal_intent(self.data, text, player)[0] is None
+            )
         can_command = owner and not is_hypothetical(text) and not concurrent_chat
         if owner and not fast_stop and generation != self.scheduler.generation:
             return
@@ -238,13 +285,58 @@ class Agent:
                 can_command and request != self._owner_request
             ):
                 return
+            if owner and self.paused_task and RESUME.fullmatch(text.strip()):
+                if not await self.resume_paused(generation):
+                    request = self.help_needed
+                    await self.report(
+                        help_reply(request, self.data, english=english_for(text))
+                        if request
+                        else (
+                            "I can't safely resume yet."
+                            if english_for(text)
+                            else "现在还不适合继续。"
+                        ),
+                        generation=generation,
+                    )
+                return
+            if owner and self.help_needed and await self._accept_guidance(text, state, generation):
+                return
+            if (
+                concurrent_chat
+                and self.help_needed
+                and text.strip().startswith(("进度怎么样", "进行得怎么样", "做到哪了"))
+            ):
+                await self.report(
+                    help_reply(self.help_needed, self.data, english=False), generation=generation
+                )
+                return
+            knowledge = mining_knowledge(text, self.data)
+            if knowledge:
+                await self._send_reply(
+                    player, text, knowledge, state.username, expected_generation=generation
+                )
+                return
             memory_reply = self._try_memory_command(player, text, owner, state)
             if memory_reply is not None:
                 await self._send_reply(
                     player, text, memory_reply, state.username, expected_generation=generation
                 )
                 return
-            if can_command and (self.active_plan is not None or self.survival.eating):
+            guiding = self.paused_task and self.paused_task.guide_action_id
+            switch_from_follow = (
+                self.scheduler.last_continuous
+                and self.scheduler.last_continuous[0] == "follow"
+                and (
+                    parse_goal_intent(self.data, text, player)[0] is not None
+                    or parse_absolute_navigation(text) is not None
+                )
+            )
+            if can_command and (
+                self.active_plan is not None
+                or self.survival.eating
+                or guiding
+                or switch_from_follow
+            ):
                 self.survival.clear_suspended()
                 preempted = await self.scheduler.preempt()
                 generation = preempted.data["stop_generation"]
@@ -264,7 +356,12 @@ class Agent:
         except (ModelError, GameError) as exc:
             if self.on_error:
                 self.on_error(str(exc))
-            await self.report("我刚才没能确认这件事，可以再试一次。", generation=generation)
+            reply = (
+                "I couldn't confirm what happened. We can try again."
+                if english_for(text)
+                else "我刚才没能确认这件事，可以再试一次。"
+            )
+            await self.report(reply, generation=generation)
 
     async def _handle_stop(self, player: str, text: str) -> None:
         prior_plan = self.active_plan
@@ -284,6 +381,12 @@ class Agent:
                 reply = "已取消当前任务规划。"
             elif phase == "executing" and scheduler_skill:
                 reply = "已取消当前任务。"
+        if not text.strip().startswith("!") and english_for(text):
+            reply = (
+                "I'll wait here."
+                if result.data.get("cancel_confirmed")
+                else "I sent the stop request, but haven't confirmed that I've stopped."
+            )
         try:
             bot_username = (await self.game.state()).username
         except GameError:
@@ -296,15 +399,144 @@ class Agent:
             expected_generation=result.data["stop_generation"],
         )
 
+    async def _follow_ended(self, action: Action, generation: int) -> None:
+        if action.name != "follow" or not self.scheduler.is_current(generation):
+            return
+        pending = self.paused_task
+        guiding = pending is not None and pending.guide_action_id == action.id
+        plan = pending.plan if guiding else self.last_plan
+        if guiding:
+            pending.guide_action_id = None
+        if self.events and plan and (guiding or plan.termination == "continuous_started"):
+            self.events.publish(
+                "task.progress" if guiding else "task.failed",
+                {
+                    "id": plan.goal_id,
+                    "run": plan.plan_id,
+                    "skill": "follow",
+                    "phase": "waiting_for_player" if guiding else action.status,
+                    "steps": len(plan.steps),
+                },
+            )
+        if plan and english_for(plan.goal):
+            message = (
+                "I lost sight of you. I'll wait here."
+                if action.data.get("code") == "player_lost"
+                else "I couldn't keep up safely. I'll wait here."
+            )
+        else:
+            message = (
+                "我暂时看不到你，先在这里等你。"
+                if action.data.get("code") == "player_lost"
+                else "这段路我没能跟上，先在这里等你。"
+            )
+        # The scheduler monitor inherits the initiating turn. A later notice needs its own id.
+        source = self._turn.get()
+        token = self._turn.set(InputTurn(uuid4().hex, source.origin) if source else None)
+        try:
+            await self.report(message, generation=generation)
+        finally:
+            self._turn.reset(token)
+
+    @property
+    def help_needed(self) -> HelpRequest | None:
+        pending = self.paused_task
+        if pending and pending.waiting_since is not None and pending.plan:
+            return pending.plan.help
+        return None
+
+    async def _accept_guidance(self, text: str, state: State, generation: int) -> bool:
+        pending = self.paused_task
+        if pending is None or pending.plan is None or not self.help_needed:
+            return False
+        if self.help_needed.kind not in {"mine", "route", "player"}:
+            return False
+        english = english_for(text)
+        if match := WAYPOINT.fullmatch(text.strip()):
+            point = tuple(map(int, match.groups()))
+            current = block_cell(state.position)
+            if current is None or math.dist(point, current) > 32:
+                await self.report(
+                    "That's outside my local range. Can you guide me there?"
+                    if english
+                    else "那儿有点远。你能带我走一段吗？",
+                    generation=generation,
+                )
+                return True
+            if (
+                not await self.resume_paused(generation, guidance=point)
+                and self.paused_task is pending
+            ):
+                await self.report(
+                    "I can't head there safely right now. I'll wait here."
+                    if english
+                    else "我现在还不能安全过去，先在这里等一下。",
+                    generation=generation,
+                )
+            return True
+        if not GUIDE.match(text.strip()):
+            return False
+        if pending.guide_action_id and self.scheduler.active:
+            await self.report("I'm with you." if english else "我跟着呢。", generation=generation)
+            return True
+        if self.scheduler.active is not None or not safe_to_work(state):
+            await self.report(
+                "I need to wait somewhere safe first." if english else "我先在安全的地方等一下。",
+                generation=generation,
+            )
+            return True
+        if self.owner not in state.players or "follow" not in self.registry.skills:
+            await self.report(
+                "Come into view and I'll follow you."
+                if english
+                else "你走到我能看见的地方，我就跟上。",
+                generation=generation,
+            )
+            return True
+        ctx = SkillContext(self.game, self.scheduler, self.owner, True, generation)
+        result = await self.registry.run("follow", {"player": self.owner}, ctx)
+        if (
+            result.status == "running"
+            and self.paused_task is pending
+            and self.scheduler.is_current(generation)
+            and self.scheduler.active
+        ):
+            pending.guide_action_id = self.scheduler.active[0]
+            pending.plan.guided_by = self.owner
+            await self.report(
+                "I'll follow you and keep an eye out." if english else "我跟着你，路上会留意矿石。",
+                generation=generation,
+            )
+        elif self.paused_task is pending and self.scheduler.is_current(generation):
+            await self.report(
+                "I haven't managed to follow you yet." if english else "我还没能跟上你。",
+                generation=generation,
+            )
+        return True
+
     async def pause_task(self) -> SkillResult:
-        self.paused_task = (
-            self.survival.capture(self) or self.survival.suspended or self.paused_task
-        )
+        if self.help_needed and self.paused_task:
+            self.paused_task = replace(self.paused_task, waiting_since=None, guide_action_id=None)
+        else:
+            self.paused_task = (
+                self.survival.capture(self) or self.survival.suspended or self.paused_task
+            )
         self.active_plan = None
         self.survival.clear_suspended()
         return await self.scheduler.stop(reason="player_stop")
 
-    async def resume_paused(self, generation: int) -> bool:
+    def _goal_supplied(self, pending: SuspendedTask, state: State) -> bool:
+        plan = pending.plan
+        if plan is None or not plan.target_item or not plan.help:
+            return False
+        if plan.help.kind not in {"mine", "tool", "materials"}:
+            return False
+        held = self.data.normalize_inventory(state.inventory)
+        return held.get(plan.target_item, 0) >= plan.target_count
+
+    async def resume_paused(
+        self, generation: int, *, guidance: tuple[int, int, int] | None = None
+    ) -> bool:
         pending = self.paused_task
         if (
             pending is None
@@ -317,18 +549,87 @@ class Agent:
             not state.connected
             or self.paused_task is not pending
             or not self.scheduler.is_current(generation)
-            or any(entity.threat and entity.distance <= 6 for entity in state.entities)
+            or not safe_to_work(state)
         ):
             return False
-        if pending.plan is not None:
-            previous_world = pending.plan.space.scope
-            current_world = (state.game_session, state.dimension)
-            if pending.plan.navigation_target is not None and previous_world != current_world:
+        request = self.help_needed
+        if pending.plan and pending.plan.space.scope != (state.game_session, state.dimension):
+            if pending.plan.navigation_target is not None or guidance:
                 return False
+            # Only an explicit resume can revalidate an item goal after reconnect.
+            pending.plan.guided_by = None
+        if (
+            request
+            and guidance is None
+            and not request.can_resume(state, self.owner)
+            and not self._goal_supplied(pending, state)
+        ):
+            if request.kind != "route" or not pending.guide_action_id:
+                return False
+        if self.scheduler.active:
+            if self.scheduler.active[0] != pending.guide_action_id:
+                return False
+            stopped = await self.scheduler.preempt()
+            generation = stopped.data["stop_generation"]
+            if (
+                not stopped.data["cancel_confirmed"]
+                or self.paused_task is not pending
+                or not self.scheduler.is_current(generation)
+            ):
+                return False
+        if pending.plan is not None:
+            if pending.waiting_since is not None:
+                pending.plan.deadline += max(0, time.monotonic() - pending.waiting_since)
             pending.plan.space.observe(state)
+            pending.plan.guidance = guidance
+            if pending.plan.guided_by or guidance:
+                pending.plan.return_to_player = True
+            if guidance:
+                pending.plan.space.searches.clear()
+                pending.plan.space.last_discovery = None
         self.paused_task = None
-        await self.survival.resume(self, pending, generation)
+        source = self._turn.get()
+        if pending.client_only and source is None:
+            token = self._turn.set(InputTurn(uuid4().hex, "client"))
+            try:
+                await self.survival.resume(self, pending, generation)
+            finally:
+                self._turn.reset(token)
+        else:
+            await self.survival.resume(self, pending, generation)
         return True
+
+    async def _background_tick(self) -> None:
+        if self.survival.eating:
+            return
+        pending = self.paused_task
+        request = self.help_needed
+        if pending is None or pending.plan is None or request is None:
+            return
+        generation = self.scheduler.generation
+        state = await self.game.state()
+        same_world = pending.plan.space.scope == (state.game_session, state.dimension)
+        supplied = self._goal_supplied(pending, state)
+        if not supplied and request.kind in {"mine", "route", "player"}:
+            start = pending.plan.space.last_cell
+            current = block_cell(state.position)
+            if (
+                request.kind != "mine"
+                or not pending.guide_action_id
+                or not self.scheduler.active
+                or self.scheduler.active[0] != pending.guide_action_id
+                or start is None
+                or current is None
+                or math.dist(start, current) < 3
+            ):
+                return
+        if (
+            same_world
+            and self.paused_task is pending
+            and state.connected
+            and (supplied or request.can_resume(state, self.owner))
+        ):
+            await self.resume_paused(generation)
 
     async def _send_reply(
         self,
@@ -339,7 +640,7 @@ class Agent:
         *,
         expected_generation: int | None = None,
     ) -> bool:
-        reply = readable(reply, self.data)
+        reply = readable(reply, self.data, english=english_for(text))
         if not await self._deliver_reply(reply, expected_generation):
             return False
         if self.on_chat and bot_username is not None:
@@ -416,6 +717,7 @@ class Agent:
             termination=None,
             final_reply="",
             stop_reason=None,
+            help=None,
             last_critique="已从短暂生存动作恢复，请继续检查当前状态并完成剩余步骤。",
         )
         return await self._run_task_plan(resumed)
@@ -438,10 +740,39 @@ class Agent:
             if self.active_plan is finished:
                 self.active_plan = None
             self.plan_history.append(finished)
+            if (
+                finished.termination == "waiting_for_player"
+                and finished.help
+                and finished.owner
+                and self.scheduler.is_current(finished.generation)
+                and finished.plan_id == self._latest_owner_plan_id
+            ):
+                self.paused_task = SuspendedTask(
+                    kind="plan",
+                    stop_epoch=self.scheduler.stop_epoch,
+                    plan=finished,
+                    waiting_since=time.monotonic(),
+                    client_only=bool((source := self._turn.get()) and source.origin == "client"),
+                )
+                if self.events:
+                    self._start_task_event(finished)
+                    self.events.publish(
+                        "task.help_requested",
+                        {
+                            "id": finished.goal_id,
+                            "run": finished.plan_id,
+                            "goal": finished.goal,
+                            "help": finished.help.public(),
+                            "text": help_reply(
+                                finished.help, self.data, english=english_for(finished.goal)
+                            ),
+                        },
+                    )
             if finished.event_started and self.events:
                 outcome = finished.termination
                 finished_event = {
                     "completed": "task.completed",
+                    "waiting_for_player": "task.paused",
                     "continuous_started": "task.progress",
                     "cancelled": "task.paused" if self.paused_task else "task.cancelled",
                 }.get(outcome, "task.failed")
@@ -456,6 +787,7 @@ class Agent:
                         "recoveries": finished.replan_count,
                         "prompt_tokens": finished.prompt_tokens,
                         "completion_tokens": finished.completion_tokens,
+                        **({"received": finished.receipt_confirmed} if finished.delivered else {}),
                     },
                 )
             if finished.owner and finished.plan_id == self._latest_owner_plan_id:
@@ -498,31 +830,37 @@ class Agent:
             LOGGER.warning("游戏聊天发送未获得确认")
             return False
 
-    def _task_step(self, plan: TaskPlan, tool: str, phase: str) -> None:
-        if self.events is None or not plan.owner:
+    def _start_task_event(self, plan: TaskPlan) -> None:
+        if self.events is None or plan.event_started:
             return
-        if not plan.event_started:
-            turn = self._turn.get()
-            self.events.publish(
-                "task.started",
-                {
-                    "id": plan.goal_id,
-                    "run": plan.plan_id,
-                    "goal": plan.goal,
-                    "message_id": turn.id if turn else None,
-                },
-            )
-            plan.event_started = True
+        turn = self._turn.get()
         self.events.publish(
-            "task.progress",
+            "task.started",
             {
                 "id": plan.goal_id,
                 "run": plan.plan_id,
-                "skill": tool,
-                "phase": phase,
-                "steps": len(plan.steps),
+                "goal": plan.goal,
+                "message_id": turn.id if turn else None,
             },
         )
+        plan.event_started = True
+
+    def _task_step(self, plan: TaskPlan, tool: str, phase: str) -> None:
+        if self.events is None or not plan.owner:
+            return
+        self._start_task_event(plan)
+        event = {
+            "id": plan.goal_id,
+            "run": plan.plan_id,
+            "skill": tool,
+            "phase": phase,
+            "steps": len(plan.steps),
+        }
+        if phase == "executing":
+            line = progress_reply(tool, english=english_for(plan.goal))
+            if line:
+                event["text"] = line
+        self.events.publish("task.progress", event)
 
     async def _deliver_reply(self, text: str, generation: int | None) -> bool:
         if not self.scheduler.is_current(generation) or not text:
@@ -542,7 +880,9 @@ class Agent:
         return await self._send_chat(text, generation)
 
     async def report(self, message: str, *, generation: int | None = None) -> None:
-        await self._deliver_reply(readable(message, self.data), generation)
+        await self._deliver_reply(
+            readable(message, self.data, english=english_for(message)), generation
+        )
 
     async def _handle_client(self, command: InputCommand) -> None:
         if command.text is None:
@@ -615,7 +955,14 @@ class Agent:
                     if not any(t.get_name() == "survival_tick" and not t.done() for t in tasks):
                         stask = asyncio.create_task(self.survival.tick(self), name="survival_tick")
                         tasks.add(stask)
-                        stask.add_done_callback(tasks.discard)
+                        stask.add_done_callback(lambda done: self._chat_done(tasks, done))
+                    # A resumed production goal can outlive several safety checks.
+                    if self.help_needed and not any(
+                        t.get_name() == "help_tick" and not t.done() for t in tasks
+                    ):
+                        recovery = asyncio.create_task(self._background_tick(), name="help_tick")
+                        tasks.add(recovery)
+                        recovery.add_done_callback(lambda done: self._chat_done(tasks, done))
                 await asyncio.sleep(0.2)
         finally:
             for task in tasks:
@@ -636,9 +983,12 @@ class Agent:
         return event.data["player"] == self.owner and bool(STOP.match(event.data["text"].strip()))
 
     async def _invalidate(self) -> None:
-        self.paused_task = (
-            self.survival.capture(self) or self.survival.suspended or self.paused_task
-        )
+        if self.help_needed and self.paused_task:
+            self.paused_task.guide_action_id = None
+        else:
+            self.paused_task = (
+                self.survival.capture(self) or self.survival.suspended or self.paused_task
+            )
         self.active_plan = None
         if self.survival:
             self.survival.clear_suspended()

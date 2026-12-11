@@ -51,7 +51,9 @@ class State(StrictModel):
     health: float | None = None
     food: float | None = None
     inventory: list[dict[str, Any]] = Field(default_factory=list)
+    inventory_slots: list[dict[str, Any]] = Field(default_factory=list)
     players: list[str] = Field(default_factory=list)
+    player_positions: dict[str, dict[str, float]] = Field(default_factory=dict)
     action: Action | None = None
     version: str | None = None
     entities: list[NearbyEntity] = Field(default_factory=list)

@@ -31,20 +31,28 @@ function clearReturnTrail(bot, position) {
   if (!position || returnTrails.get(bot)?.entry.equals(position.floored())) returnTrails.delete(bot)
 }
 
-function walkMovements(bot, minY = -Infinity) {
+function walkMovements(bot, minY = -Infinity, maxStepDown = 1) {
   const movements = new Movements(bot)
   movements.canDig = false
   movements.canOpenDoors = false
   movements.allow1by1towers = false
   movements.allowParkour = false
   // Pathfinder counts from feet to the support block for solid landings.
-  movements.maxDropDown = 2
+  movements.maxDropDown = maxStepDown + 1
   movements.infiniteLiquidDropdownDistance = false
   movements.liquidCost = 8
   movements.scafoldingBlocks = []
   const getNeighbors = movements.getNeighbors.bind(movements)
   movements.getNeighbors = node => getNeighbors(node).filter(step => {
-    if (step.y < minY || node.y - step.y > 1) return false
+    if (step.y < minY || node.y - step.y > maxStepDown) return false
+    if (node.y - step.y > 1) {
+      const landing = new Vec3(step.x, step.y, step.z)
+      const [support, body, above] = frame(bot, landing)
+      if (!stable(support) || !open(body) || !open(above)) return false
+      for (let y = step.y + 2; y <= node.y + 1; y++) {
+        if (!open(bot.blockAt(new Vec3(step.x, y, step.z)))) return false
+      }
+    }
     const [floor, feet, head] = [-1, 0, 1].map(dy => movements.getBlock(step, 0, dy, 0))
     return [floor, feet, head].every(block =>
       block.position && !hazards.test(block.name))
@@ -195,12 +203,165 @@ async function scaffoldRoute(bot, goal, signal, timeout) {
   }
 }
 
+function waterPassable(block) {
+  return block && !hazards.test(block.name) &&
+    (open(block) || block.name === 'water' || block.name === 'bubble_column')
+}
+
+async function recoverInWater(bot, signal, destination) {
+  if (!bot.entity?.isInWater || !bot.blockAt || !bot.setControlState || !bot.on) return false
+  signal.throwIfAborted()
+  const start = bot.entity.position.floored()
+  const banks = []
+  for (const [dx, dz] of directions) {
+    for (const rise of [0, 1]) {
+      const stand = start.offset(dx, rise, dz)
+      const [floor, feet, head] = frame(bot, stand)
+      if (stable(floor) && open(feet) && open(head) &&
+          waterPassable(bot.blockAt(start.offset(0, rise + 1, 0)))) {
+        banks.push(stand.offset(0.5, 0, 0.5))
+      }
+    }
+  }
+  if (destination) banks.sort((a, b) => a.distanceTo(destination) - b.distanceTo(destination))
+  const bank = banks[0]
+  if (!bank && ![1, 2, 3, 4].every(dy => waterPassable(bot.blockAt(start.offset(0, dy, 0))))) {
+    return false
+  }
+
+  stopMovement(bot)
+  if (bank) await bot.lookAt(bank.offset(0, 1.6, 0), true)
+  signal.throwIfAborted()
+  return await new Promise(resolve => {
+    let ticks = 0
+    function finish(progress) {
+      clearTimeout(timeout)
+      bot.off('physicsTick', check)
+      signal.removeEventListener('abort', abort)
+      bot.clearControlStates()
+      resolve(progress)
+    }
+    const abort = () => finish(false)
+    const timeout = setTimeout(() => finish(false), 1900)
+    function check() {
+      if (!bot.entity?.position || bot.entity.isInLava || signal.aborted) {
+        finish(false)
+      } else if (!bot.entity.isInWater && bot.entity.onGround) {
+        finish(true)
+      } else if (++ticks >= 34) {
+        finish(!bot.entity.isInWater || (!bank && bot.entity.position.y >= start.y + 1))
+      }
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    bot.on('physicsTick', check)
+    bot.setControlState('jump', true)
+    if (bank) bot.setControlState('forward', true)
+  })
+}
+
+// Descend only from a leaf platform, to visible dry ground. Never loosen mine descent.
+async function leaveCanopy(bot, signal) {
+  if (!bot.blockAt || !bot.pathfinder?.setMovements || !bot.entity?.position?.floored) return false
+  const start = bot.entity.position.floored()
+  if (!bot.blockAt(start.offset(0, -1, 0))?.name?.endsWith('_leaves')) return false
+  const exits = []
+  for (let dx = -6; dx <= 6; dx++) {
+    for (let dz = -6; dz <= 6; dz++) {
+      for (let down = 1; down <= 6; down++) {
+        const landing = start.offset(dx, -down, dz)
+        const [floor, body, head] = frame(bot, landing)
+        if (!stable(floor) || floor.name.endsWith('_leaves') || !open(body) || !open(head)) continue
+        if (!visibleBlock(bot, floor) && !visibleBlock(bot, body)) continue
+        exits.push(new goals.GoalBlock(landing.x, landing.y, landing.z))
+        break
+      }
+    }
+  }
+  if (!exits.length) return false
+  const original = bot.pathfinder.movements
+  const movements = walkMovements(bot, start.y - 6, 3)
+  const neighbors = movements.getNeighbors.bind(movements)
+  movements.getNeighbors = node => neighbors(node).filter(next =>
+    Math.abs(next.x - start.x) <= 7 && Math.abs(next.z - start.z) <= 7)
+  bot.pathfinder.setMovements(movements)
+  try {
+    await safeGoto(bot, new goals.GoalCompositeAny(exits), signal, 5000)
+    return true
+  } catch {
+    signal.throwIfAborted()
+    return false
+  } finally {
+    bot.pathfinder.setMovements(original)
+  }
+}
+
+async function recoverDryStep(bot, signal, toward) {
+  if (await leaveCanopy(bot, signal)) return true
+  if (!bot.blockAt || !bot.entity?.position?.floored) return false
+  const from = bot.entity.position.floored()
+  const candidates = []
+  for (const [dx, dz] of directions) {
+    for (const rise of [0, 1, -1]) {
+      const stand = from.offset(dx, rise, dz)
+      const [floor, feet, head] = frame(bot, stand)
+      if (stable(floor) && open(feet) && open(head)) candidates.push(stand)
+    }
+  }
+  candidates.sort((a, b) => a.distanceTo(toward) - b.distanceTo(toward))
+  const step = candidates[0]
+  if (!step) return false
+  await safeGoto(bot, new goals.GoalBlock(step.x, step.y, step.z), signal, 1600)
+  return true
+}
+
+async function walkWithRecovery(bot, goal, signal, timeout) {
+  const deadline = Date.now() + timeout
+  const destination = Number.isFinite(goal.x) && Number.isFinite(goal.y) && Number.isFinite(goal.z)
+    ? new Vec3(goal.x, goal.y, goal.z)
+    : undefined
+  const swimming = bot.entity?.isInWater
+  const leftWater = swimming && timeout >= 2400 && await recoverInWater(bot, signal, destination)
+  try {
+    await safeGoto(bot, goal, signal, Math.max(250, deadline - Date.now()))
+    return leftWater ? 'water_recovery' : 'walk'
+  } catch (error) {
+    signal.throwIfAborted()
+    if (!swimming && Date.now() + 2100 < deadline &&
+        await recoverInWater(bot, signal, destination)) {
+      await safeGoto(bot, goal, signal, Math.max(250, deadline - Date.now()))
+      return 'water_recovery'
+    }
+    throw error
+  }
+}
+
+async function clearLeafNear(bot, target, signal) {
+  if (!bot.entity?.position || !bot.blockAt || !bot.canDigBlock) return false
+  const from = bot.entity.position.floored()
+  for (const [dx, dz] of directions) {
+    if ((target.x - from.x) * dx + (target.z - from.z) * dz <= 0) continue
+    const beside = from.offset(dx, 0, dz)
+    if (!stable(bot.blockAt(beside.offset(0, -1, 0)))) continue
+    for (const dy of [0, 1]) {
+      const position = beside.offset(0, dy, 0)
+      const block = bot.blockAt(position)
+      if (!block?.name?.endsWith('_leaves') || protectsFooting(bot, position) ||
+          !bot.canDigBlock(block) || !visibleBlock(bot, block)) continue
+      const adjacent = directions.map(([x, z]) => bot.blockAt(position.offset(x, 0, z)))
+      if (adjacent.some(b => !b || fluid.test(b.name) || hazards.test(b.name))) continue
+      signal.throwIfAborted()
+      await bot.dig(block, true, 'raycast')
+      return open(bot.blockAt(position))
+    }
+  }
+  return false
+}
+
 async function navigate(bot, goal, signal) {
   const deadline = Date.now() + 23500
   let walkError
   try {
-    await safeGoto(bot, goal, signal, 10000)
-    return 'walk'
+    return await walkWithRecovery(bot, goal, signal, 10000)
   } catch (error) {
     signal.throwIfAborted()
     walkError = error
@@ -245,6 +406,7 @@ async function navigate(bot, goal, signal) {
 }
 
 module.exports = {
-  clearReturnTrail, directions, limitDescent, navigate, protectsFooting, staircaseStep,
-  visibleBlock, walkMovements
+  clearLeafNear, clearReturnTrail, directions, leaveCanopy, limitDescent, navigate, protectsFooting,
+  recoverInWater,
+  recoverDryStep, staircaseStep, visibleBlock, walkMovements, walkWithRecovery
 }

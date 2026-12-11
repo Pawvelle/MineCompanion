@@ -48,10 +48,19 @@ Python 启动 Bridge 后从 stdout 的 `BRIDGE_READY <port>` 读到临时端口�
 
 默认移动只沿可通行路线，不挖矿、不放置支撑和不开门。有限 `navigate_to` 可以在步行路线失败后尝试近距离脚手架和向上阶梯。脚手架仅使用指定可用材料，计划最多六处放置，执行逐项复查。阶梯每次只向水平方向相邻的格子升降一级，检查支持、落脚空间、危险液体、重力方块和工具。到点回执新增 `movement`，其值为 `walk`、`scaffold` 或 `staircase`。取消仍通过同一动作互斥与 drain 路径处理。
 
-`explore_area` 的可选 `strategy` 取 `surface` 或 `stairs`。后者从当前位置按可选 `heading` 开辟最多四级下降阶梯，heading 0–3 分别为 +X、+Z、−X、−Z。回执可附带实际踏过的 `trail`。目标只能通过当前视线发现。探索与采集不会向未观察矿物的坐标移动。采集找不到可见目标时返回 `data.code=resource_unseen`。
+`explore_area` 的可选 `strategy` 取 `surface` 或 `stairs`。后者从当前位置按可选 `heading` 开辟最多五级下降阶梯，heading 0–3 分别为 +X、+Z、−X、−Z。回执可附带实际踏过的 `trail`。目标只能通过当前视线发现。探索与采集不会向未观察矿物的坐标移动。采集找不到可见目标时返回 `data.code=resource_unseen`。
 
 `navigate_to` 可带布尔值 `walk_only`，为 true 时禁止地形改动。Python 的返程和生存退避使用该选项。状态快照新增 `game_session`、`dimension` 和 `equipment`。库存和装备各槽可带 `durability_remaining`。只在有真实耐久数据时提供此值，旧快照仍可读取。
 
 地形恢复会保留指定落脚点的支撑。探索回执的 `heading` 是实际采用的下降方向。`explore_area` 可带 `relocate: true`，用于目标已可见但当前路线通不过的情况，此时要移动后重新观察才算推进。合成结束后释放背包工作格，取消时等待合成调用退出或由 Bridge 执行既有超时断开保护。
 
 一次采集的移动最多从起步高度再下降一格。进一步下降由独立阶梯探索显式执行。返回失败时 Python 可以从实际经过的最近检查点尝试同一套受控脱困策略。
+
+
+## v2.1 局部恢复与客户端观测
+
+跟随在距玩家 2.5 格内停止赶路，距离达到 4 格后再次开始。短暂无路径会尝试局部安全落脚点和重规划，玩家暂时离开观测范围时最多等待 240 个物理 tick。跟随不会修改方块。树冠脱困只在树叶支撑上启用，局部重新检查可见落点、净空和支撑，单步下降最多三格。跟随、导航、探索和采集在行动受阻或已入水时可检查相邻岸边及安全上浮空间，再恢复寻路。原有受限脚手架和向上阶梯继续由导航恢复使用。
+
+`navigate_to` 的 `radius` 是受信任的近点导航参数，仅在 `walk_only: true` 时可用，取 0–3 的整数，按实际脚底方块到目标方块的三维欧氏距离验证。省略时仍要求到达指定格。新的 `movement` 取值 `water_recovery` 表示先完成了入水恢复，再验证导航到达。
+
+`GET /state` 增加可选的 `inventory_slots`（玩家窗口中实际已占用的槽位，含 `slot`）与 `player_positions`（当前有实体的玩家名到坐标的映射）。既有 `inventory` 和 `players` 保持原格式。
