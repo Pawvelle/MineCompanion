@@ -531,6 +531,11 @@ class TaskRunner:
             extra_note = ""
             if position_query:
                 extra_note = "请调用 get_state，使用实时坐标回答位置问题。"
+            elif not plan.owner and state.action:
+                extra_note = (
+                    "当前仅对话，不改变正在进行的动作。优先直接回答玩家的问题，"
+                    "谈感受时用自然语言，tool=null，不要用资源清单代替聊天。"
+                )
             elif plan.navigation_target is not None:
                 extra_note = f"单步导航目标为 {format_block(plan.navigation_target)}。"
             elif plan.target_item and plan.deliver_to and goal_hint and goal_hint.satisfied:

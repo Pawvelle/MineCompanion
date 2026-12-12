@@ -628,11 +628,7 @@ class Agent:
         if pending is None:
             pending = self.task_manager.pop_paused()
             self.paused_task = pending
-        if (
-            pending is None
-            or self.active_plan is not None
-            or not self.scheduler.is_current(generation)
-        ):
+        if pending is None:
             return False
         state = await self.game.state()
         if (
