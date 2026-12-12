@@ -20,9 +20,13 @@
 
 ![官方 Slim 皮肤正面与背面](skins/preview.png)
 
-短发以珍珠白为底，发缝从头顶斜向额前，刘海在中线偏右一格留出和图标对应的缺口。用淡粉反光和灰紫阴影区分鬓发、后脑和发尾。粉色交叉发夹、短竖眼和腮红沿用原来的位置。
+头发主色为浅樱粉 `#FFCAD9`，两束浅色沿发顶延伸到刘海，发缝与图标上的折角对齐。两侧耳边各有一枚 3 × 3 像素的叉形发夹。发夹与应用图标同为玫瑰粉 `#CE527C`，浅色发束用 `#FFF4F6` 衬出交叉的轮廓。基础层与外层都有发夹，关闭第二层也能看见。
 
-墨蓝裙装用 `#393F62`、`#5D618E` 和 `#858BB9` 表现褶裥。奶白袖、玫瑰色领结和背后系带呼应发色，浅金色只出现在领扣与鞋扣。基础层保留完整面部与服装，第二层在发缝、发尾和裙褶间留空。Slim 和 Classic 的手臂分别宽三像素和四像素，共用同一套配色。
+![图标与左右发夹对照](../docs/client/refresh/skin-clips.png)
+
+沿用 0.1.6 的奶白花瓣领、浅粉裙和搭扣鞋，略微加深领结中心和腰带两端，裙褶跨越上衣和腿部的接缝。Slim 与 Classic 共用头部，手臂分别宽三像素和四像素。
+
+发型设计参考了 [LDShadowLady 粉发造型](https://in.pinterest.com/pin/lizzie--399201954488906553/)的分束轮廓和 [Winnabu 的分层教程](https://www.planetminecraft.com/blog/tutorial-on-hair-skin/)对基础层及外层的处理。贴图由本项目独立绘制，未引入第三方皮肤或代码。
 
 - [默认 Slim](skins/companion_slim.png) · [Classic](skins/companion_classic.png) · [实际游戏截图](../docs/client/refresh/skin-world.png)
 - [像素源文件与色板](../scripts/build_skin.py) · [立体预览](../desktop/skin_panel.py) · [导入与本机显示范围](../docs/client/client-refresh.md#伙伴外观)
