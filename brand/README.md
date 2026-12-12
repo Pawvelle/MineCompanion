@@ -16,9 +16,20 @@
 
 透明 PNG 均为 1024 × 1024。深色模式使用近白轮廓 `#E2E8DF` 与鼠尾草绿 `#91B795`，浅色模式使用炭灰 `#242925` 与深苔绿 `#537755`。缩小后优先保留眼睛之间的负空间。头像下方的在线圆点属于界面状态，不能画进标识。
 
-## 开场动效
+## 伙伴形象
 
-[深浅色并排预览](../docs/client/refresh/intro.mp4)由首页控件按 60 帧每秒导出。正式客户端仅在第一次展示首页时运行一次 [Qt 动画](../desktop/intro.py)。图标、Dock 和游戏头像均使用静态资源。
+![官方 Slim 皮肤正面与背面](skins/preview.png)
+
+游戏里的伙伴留着奶油金短发，发夹和领结同为珊瑚色，外套用雾蓝紫和暖白分层。两只短竖眼沿用标识的表情，头部没有草皮。第二层绘制刘海、发夹、外套、袖口和鞋边。两种手臂宽度单独排布。
+
+- [默认 Slim](skins/companion_slim.png) · [Classic](skins/companion_classic.png) · [实际游戏截图](../docs/client/refresh/skin-world.png)
+- [像素源文件与色板](../scripts/build_skin.py) · [立体预览](../desktop/skin_panel.py) · [导入与本机显示范围](../docs/client/client-refresh.md#伙伴外观)
+
+运行 `python -m scripts.build_skin` 同时导出两套 64 × 64 RGBA 贴图、Mod 内置副本及静态预览。句点是第二层的透明像素。预览与游戏使用相同的贴图，光照和姿势会有差别。
+
+## 开场和眨眼
+
+[深浅色并排预览](../docs/client/refresh/intro.mp4)由 Cocoa 窗口取帧。启动时只显示居中的草方块，进入首页后按随机间隔眨眼。图标、Dock 和游戏头像均使用静态资源。节奏由 [Qt 动画](../desktop/intro.py) 控制。
 
 两个眼睛元素分别在自身中心建立局部原点，父组保留原稿的 −7° 倾角和旋转轴。眨眼只改变眼睛的 `scale(1 y)`，缩至原高度的 17% 再恢复。编辑时保留原点和局部缩放标记。切勿缩放整个眼睛组，否则两只眼睛的中心会因透视高度差而移动。
 

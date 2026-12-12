@@ -1,6 +1,6 @@
 # MineCompanion 极简客户端
 
-本次图标与动效更新基于 `cddf774`。macOS 开发版仍为 3.0.1，构建号 303。Minecraft 26.1 客户端 Mod 版本为 0.1.4。Agent、技能、Bridge、权限和 API v1 均保持不变。
+本轮基于 `dc58754`。macOS 开发版 3.0.1 构建号 304，Fabric 客户端 0.1.5。保持 SVG、Agent、游戏技能、Bridge、权限和 API v1 不变。
 
 ## 更新与日常使用
 
@@ -19,16 +19,38 @@
 
 [深色就绪](refresh/ready.png) · [浅色就绪](refresh/light.png) · [等待 LAN](refresh/lan.png) · [运行中](refresh/running.png) · [750 × 510](refresh/small-light.png) · [1060 × 765](refresh/large.png)
 
-- **[设置](refresh/model.png)**　模型、游戏连接、伙伴人格、外观与皮肤、高级选项各有入口。维护区保留 Mod 更新和日志。首次进入设置时才检查 Prism 和 JAR，日常启动不等待该检查。
-- **[外观与皮肤](refresh/appearance.png)**　桌面支持深色、浅色、跟随系统。改变外观立即保存，无需保存模型。游戏内头像默认使用线条方块，也可选择伙伴当前的 Minecraft 皮肤。下次打开聊天时生效，缺少皮肤时回退到方块。这个选项不改动角色皮肤或账号。游戏界面的深浅色在 G 面板的设置里切换。
+- **[设置](refresh/model.png)**　模型、游戏连接、伙伴人格、伙伴外观、界面设置、高级选项各有入口。维护区保留 Mod 更新和日志。首次进入设置时才检查 Prism 和 JAR，日常启动不等待该检查。
+- **[界面设置](refresh/appearance.png)**　桌面支持深色、浅色、跟随系统。改变外观立即保存，无需保存模型。游戏内头像默认使用线条方块，也可选择伙伴当前的 Minecraft 皮肤。下次打开聊天时生效，缺少皮肤时回退到方块。这个选项不改动角色皮肤或账号。游戏界面的深浅色在 G 面板的设置里切换。
 - **[运行日志](refresh/log.png)**　默认显示当前状态和重要事件。可按类型筛选、搜索和回到最新。需要查看端口及完整错误时，勾选「高级诊断」。对话可从「对话」或「全部记录」查看。
-- **本地偏好**　外观单独存为 `appearance.json`，只含桌面主题和头像选择。Fabric 仅在开面板时读取头像选择，文件缺失或异常时用内置标识。沿用现有模型配置和钥匙串，不在外观文件里保存凭证。
+- **本地偏好**　外观单独存为 `appearance.json`，保存桌面主题、动态效果偏好和头像选择。Fabric 仅在开面板时读取头像选择，文件缺失或异常时用内置标识。沿用现有模型配置和钥匙串，不在外观文件里保存凭证。
 
 以上桌面图中，带系统标题栏的等待页来自实际应用。其余界面用 macOS Cocoa 上的生产 Qt 控件捕获，玩家、世界、日志和运行状态为测试数据。
 
+## 伙伴外观
+
+![游戏中的官方 Slim 伙伴](refresh/skin-world.png)
+
+启动器的「设置 → 伙伴外观」会显示当前皮肤。默认是浅金短发、珊瑚色发夹和雾蓝紫外套。草方块留在软件标识中，游戏角色以两只短竖眼呼应标识。[默认 Slim 贴图](../../brand/skins/companion_slim.png)和 [Classic 贴图](../../brand/skins/companion_classic.png)可直接用作皮肤。
+
+1. 点击「查看背面」检查发尾、衣领和袖口。切换模型会立即保存。Slim 的手臂宽三像素，Classic 宽四像素。
+2. 导入前先选择匹配的模型，再选择标准 64 × 64 静态 PNG，文件上限 512 KB。若袖子错位，请确认模型与贴图布局一致。程序不会自动重绘用户的手臂像素。
+3. 点击「恢复官方默认」恢复 Slim 贴图和手臂模型。该操作只替换本地副本，原始 PNG 不会被改动。
+4. 如果希望聊天头像也使用角色面部，在「设置 → 界面设置」中选择「伙伴的 Minecraft 皮肤」，再打开 G 或 Y 面板。默认头像仍为线条方块。
+
+[深色正面](refresh/skin.png) · [浅色背面](refresh/skin-back.png) · [游戏内切换到测试用 Classic](refresh/skin-import.png) · [恢复默认 Slim](refresh/skin-reset.png) · [G 面板头像](refresh/skin-chat.png)
+
+**可见范围**　只对运行新版 Mod 且与桌面启动器共享本机配置目录的客户端生效。无需为此购买额外账号。皮肤不会写入账号、上传服务器或发送给其他玩家。其他客户端仍按各自的游戏环境显示伙伴。远程服务器、微软登录伙伴、独立 CLI 和未建立会话的玩家沿用游戏原来的材质。安装或更新 Mod 需要完全退出游戏，之后换皮无需重连。
+
+### 贴图、身份与回收
+
+- [桌面存储](../../desktop/skins.py)在解码前检查大小、文件签名、尺寸、块边界、校验和与结束标记，剔除附加元数据，检查每个身体部位的基础面是否有可见像素。通过后将 RGBA 副本与模型原子写入本机 `companion-skin.json`，默认外观只保存模型。导入或保存失败保留旧选择。
+- 本机安装的 [Mineflayer 4.39.0](https://github.com/PrismarineJS/mineflayer/blob/master/lib/loader.js) 使用 [minecraft-protocol 1.68.0 的离线登录逻辑](https://github.com/PrismarineJS/node-minecraft-protocol/blob/master/src/createClient.js)。核对了本机 `src/datatypes/uuid.js` 及 `lib/plugins/settings.js` 中的离线 UUID 和第二层设置。两个依赖的本地许可证分别为 MIT 与 BSD-3-Clause，未复制上游代码。
+- 启动器仅对离线回环连接生成 `skin-session.json`，只包含会话编号、世界标识与端口。自动发现使用进程号和本次世界的随机标识，手动回环连接按会话和端口匹配。退出及启动失败时清理自己的记录。
+- [Fabric 渲染](../../client-mod/src/main/java/com/minecompanion/client/mc/CompanionSkin.java) 还要求本机集成服务器已开放、WebSocket 和游戏均已连接、会话一致、非模拟模式、离线 UUID 和用户名精确匹配，并排除本机玩家。Mixin 只覆盖匹配的 `PlayerInfo` 对象。文件检查在后台约每 750 毫秒进行一次，渲染查询不读盘。仅贴图变化时注册新纹理，切换或断开时释放旧纹理。绑定缺失时退出覆盖，用户文件异常时回退内置贴图。
+
 ## 游戏内客户端
 
-**以下为 Minecraft 26.1 加载最终 JAR 后的实际游戏截图。** 测试程序在隔离单人世界中向客户端提供模拟聊天、任务和库存。游戏字体、界面、图标和物品贴图均由 Minecraft 实际绘制。
+**以下对话示例沿用 0.1.4 的 Minecraft 26.1 实际游戏截图。** 测试程序在隔离单人世界中向客户端提供模拟聊天、任务和库存。游戏字体、界面、图标和物品贴图均由 Minecraft 实际绘制。
 
 ![G 聊天面板，模拟对话](refresh/chat.png)
 
@@ -50,45 +72,46 @@
 
 新版保留原稿 130 × 66 的顶面菱形、71 单位竖棱、眼睛位置、朝向和淡绿色顶面。调整线宽并拉开右侧草皮与上棱的间隙。首页、系统图标、Fabric 头像共用这套投影。
 
-首次打开首页时，Logo 在 300 毫秒内淡入，330–410 毫秒轻轻闭眼，停留 25 毫秒，565 毫秒恢复睁眼。主页从一开始就可操作，最后由 89% 不透明度逐渐恢复至 100%，总时长 780 毫秒。计时与发现、加载并行。切页、隐藏窗口会结束动效，返回首页、切换主题或重新聚焦均不会重播。macOS 入口读取系统「减少动态效果」偏好，开启时直接展示静态标识。
+[深色开场](refresh/intro-dark.png) · [浅色开场](refresh/intro-light.png)
+
+开场与首次读取世界和控制器状态并行。纯色背景中央的标识淡入后，标识先淡出，再显示主页。无需点击，可点击跳过。读取失败时直接显示界面，检查超过 1.8 秒会结束遮盖并提示查看运行日志。首页每隔 4–9 秒眨眼一次，单次 188 毫秒，有 10% 的概率追加一次。切页、隐藏或最小化暂停，回来后重新计时。关闭「界面设置 → 角色动画」或在 macOS 打开「减少动态效果」即可静止显示。
 
 启动入口沿用 Swift 监督进程，Qt 仍使用本机指定的 Python。构建脚本在工程的 `.local/qt.noindex` 中生成供系统识别的本地应用名称和图标链接，不复制解释器。主应用只在链接解析到选定的解释器时使用它。缓存缺失或 Python 位置变动时回退至原启动方式，此时 Dock 名称可能显示为 Python，重新构建即可恢复。请从工程根目录的应用启动。
 
 ## 验证范围
 
-| 验证 | 结果 | 覆盖范围 |
-|---|---|---|
-| Ruff | 通过 | 全库检查与 11 个相关文件的格式检查 |
-| Python | 296 通过 | 既有回归、主题与头像偏好、单一主操作、日志筛选、Prism 延迟检查、Dock 标识、投影比例、眼睛中心、单次播放、中断与静态模式 |
-| Node.js | 38 通过 | Bridge 测试 |
-| Java 25 | 28 通过，无跳过 | 离线 Gradle 构建和 JUnit，包括偏好回退、资源透明度与窄屏布局 |
-| macOS | 通过 | 实际 Dock 的名称和图标、真实窗口、主应用严格签名校验、重复唤起信号与退出。比较了品牌包和应用中 10 份 ICNS 尺寸图，解码结果一致 |
-| Qt 视觉 | 通过 | Cocoa 深浅主题，750 × 510、830 × 628 和 1060 × 765 三种窗口尺寸。验证等待、就绪、启动、运行和停止控件 |
-| 开场动效 | 通过 | 原生 Cocoa 窗口从调用显示至结束，单次深色约 805 毫秒、浅色约 816 毫秒。注入减少动态效果标志后，两种主题均为 0 个动画帧。系统开关在测试机上实际为关闭，未改动用户偏好 |
-| 本地进程 | 3 条路径通过 | 真实 Qwen3.5-4B Q4_K_M 服务和 Node Bridge，模拟世界发现与 TCP 监听端。测试重复点击、主动停止、世界切换及关闭，检查子进程、线程和活动凭证回收 |
-| Fabric 开发实例 | 通过 | 隔离的 Minecraft 26.1、Loader 0.20.1、Fabric API 0.145.1+26.1，加载下方相同哈希的 JAR。测试程序通过 KeyMapping 触发默认 G、Y，使用中文和 GUI 缩放 2，截取 5 张游戏画面后正常退出 |
-| Java 模拟交互 | 通过 | 离线核对侧栏、复制、断线草稿、窄屏 Esc 与恢复后发送 |
-| Prism 更新 | 临时目录通过 | 只读识别现有 26.1 / Loader 0.20.1 实例的 0.1.1 → 0.1.4。使用两版实际 JAR 在临时实例验证 0.1.3 → 0.1.4 的备份、替换、哈希与无关文件保留 |
+| 检查 | 本轮结果 |
+|---|---|
+| 静态检查 | Ruff 全库检查通过，16 个相关 Python 文件格式通过 |
+| Python | 306 项通过。覆盖原稿投影与眼睛中心、开场成功与错误路径、最小化、双眨眼、关闭动画、两种 UV 布局、正背面、坏文件、保存失败回滚、恢复默认和会话清理 |
+| Node.js | Bridge 测试 38 项通过 |
+| Java 25 | 31 项通过，无跳过。新增跨会话、跨世界和端口隔离，偏好缺失、符号链接及受损贴图检查 |
+| macOS | 直接运行开发包的 AppKit 入口，检查 Qt 子进程、实际窗口、Dock 名称、重复激活信号、锁移除和退出。签名严格校验通过，应用与品牌包的十种 ICNS 位图一致 |
+| 深浅色与尺寸 | Cocoa 实际控件在 750 × 510、830 × 628 和 1060 × 765 下检查。伙伴外观页分别检查标准深色正面、小窗口浅色背面 |
+| 本机服务和模拟游戏端 | 实际 Qwen3.5-4B Q4_K_M 服务和 Node Bridge，合成世界信标和 TCP 端点。重复点击、停止、换世界、关闭三组检查通过，核对配对文件、活动凭证和子进程回收 |
+| Minecraft 与真实机器人 | Minecraft 26.1，Loader 0.20.1，Fabric API 0.145.1+26.1，安装下方相同哈希的 Mod。启动器自动识别临时世界和玩家，实际 Mineflayer 离线加入，G 面板显示已连接，伙伴在同一连接中实时换皮并恢复 |
+| Prism | 先用临时实例检查 0.1.4 升至 0.1.5，其他 JAR 内容未变。游戏与 Java 退出后，使用现有更新器备份指定实例的 0.1.1 并更新至 0.1.5。再次读取确认包内版本、备份哈希和安装哈希 |
 
-### 动效检查
+### 动画与实机证据
 
-- 预览文件是 Cocoa 首页局部逐帧导出，48 帧、60 fps，最后一帧为静态终态。应用运行时直接绘制 SVG，无视频解码、额外等待页或循环计时器。
-- 在 360 × 360 透明画布上分别测量两只眼睛的不透明度重心。深浅两套图中，闭眼相对睁眼的中心位置变化都小于 0.01 像素。两眼之外的像素逐一相同。
-- 初期中断测试发现，Qt 隐藏页面时若同时删除父页面的子对象，可能导致崩溃。修复后由控件单独持有透明度效果，动画结束立即释放。已复测播放中切页、隐藏后再次显示、操作按钮及静态模式。
-- 本地进程检查与游戏渲染检查分别进行，前者使用真实模型与模拟游戏端，后者使用实际游戏与模拟伙伴数据。
+- 深浅色并排视频使用两个实际 Cocoa 窗口分别取帧，按 40 fps 编码，应用运行时直接绘制 SVG。一次采样中，从调用窗口显示到主页完全可见，深色约 521 毫秒、浅色约 516 毫秒。首次眨眼分别在约 7.65 秒和 4.32 秒。该时间不包含 Python 进程启动。
+- 检查了两种主题下的隐藏、重新显示、最小化和恢复。注入系统减少动态效果标志或关闭应用内开关时未启动眨眼，未修改系统偏好。系统最小化有异步过渡，验收在窗口真正恢复显示后读取计时器。
+- 游戏检查由临时测试驱动在新建的隔离平坦世界执行。只有测试驱动设置离线回环监听及测试端口，地址限定为 `127.0.0.1`，没有对局域网广播、没有开启作弊、没有打开用户存档。测试驱动未打入 JAR。生产客户端只读取玩家已经开放的世界。
+- 临时驱动记录了同一实体的 `companion_slim.png / SLIM`、`local/companion_1 / WIDE`、`companion_slim.png / SLIM` 三个阶段。换装样例使用棕红短发和橙色外套。世界截图来自正常游戏视角，换装和恢复的近景使用 Minecraft 物品栏的人物渲染器展示实际伙伴实体。停止后确认解除覆盖并移除会话文件。
+- 测试期间有过「动作 follow 连续 8 秒位置未变化」提示。此时截图中的伙伴已在玩家近旁，未验证长距离跟随。本轮未修改跟随逻辑。
 
 ### 产物与复查
 
-安装包为 `client-mod/build/libs/minecompanion-client-0.1.4.jar`。SHA-256 为 `fc9cec6f7b785efd30872f15d912ca55ecdc758ab06b5756f27c4cd5136f4cfd`。已核对压缩包完整性、入口类、元数据、图标和所有随包纹理。应用和 JAR 是本地构建产物，Git 保留源文件、生成器与品牌资源。
+开发版为工程根目录的 `MineCompanion.app`，安装包为 `client-mod/build/libs/minecompanion-client-0.1.5.jar`。安装包 SHA-256 为 `3b4e5ab8231cbb9fd02dfc8ae18f376e3558780acf1dff9448f035b042b853b7`。Git 保存源码、皮肤、生成器与检查截图，应用和 JAR 位于本地构建目录。
 
-在已有开发环境的工程根目录使用以下命令。验证时各组分别设置进程超时，Python 190 秒、Node 90 秒、Gradle 290 秒、本地服务 340 秒、隔离游戏运行 120 秒。游戏检查使用临时测试驱动，未编入交付 Mod。
+在已配置的项目环境中，按需执行以下命令。验证时 Python、Node、Gradle 和本地服务检查的上限分别为 190、90、290 和 300 秒。隔离游戏进程设有 82 秒看门狗，Gradle 驱动上限 120 秒。
 
 ```sh
-python -m scripts.build_brand
+python -m scripts.build_skin
 python -m scripts.build_app
 codesign --verify --strict MineCompanion.app
 ruff check .
-ruff format --check desktop/app.py desktop/appearance.py desktop/brand.py desktop/discovery.py desktop/launch_view.py scripts/build_app.py scripts/build_brand.py tests/test_client_refresh.py tests/test_minimal_client.py desktop/intro.py tests/test_logo_intro.py
+ruff format --check desktop/{app,appearance,brand,discovery,intro,launch_view,skin_panel,skins}.py scripts/{build_app,build_brand,build_skin,check_quick_launch}.py tests/test_{client_refresh,companion_skin,logo_intro,minimal_client}.py
 QT_QPA_PLATFORM=offscreen MINECOMPANION_NO_KEYRING=1 MC_TEST_BRIDGE=1 python -m pytest -q -ra --tb=short -o faulthandler_timeout=18
 node --test --test-timeout=15000 tests/node/*.test.cjs
 (cd client-mod && JAVA_HOME="$(/usr/libexec/java_home -v 25)" ./gradlew --offline --no-daemon test --rerun build)
@@ -97,4 +120,4 @@ python -m scripts.check_quick_launch
 
 ### 限制
 
-本地开发版依赖当前工程、Python、Node 和模型运行时，未做公证或免环境分发。现有 Prism 实例及其存档和账号配置均未替换。临时测试世界没有开放 LAN。游戏检查覆盖按键映射和真实渲染，未验证用户的物理按键冲突、输入法、定制材质包、真人 LAN 会话或真实伙伴的库存与对话同步。微软账号首次认证仍沿用已有流程。未调用付费 API。后续实机体验可参照[游戏验收清单](ingame-client.md#6-真实-minecraft-lan-验收清单19-项)。
+未进行用户真实存档、物理 G 键、其他玩家视角、多人 LAN 或第三方渲染 Mod 的人工验收。未测试在线凭据或付费模型，未评价模型回答质量。开发包依赖当前工程与本机运行环境，使用本地签名，未做公证或免环境分发。
