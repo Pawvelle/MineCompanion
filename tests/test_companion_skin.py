@@ -72,9 +72,15 @@ def test_official_sheet_layers_and_uv(model, width):
             assert image.pixelColor(x + 32, y).alpha() == 0
     for x in (9, 14):
         assert image.pixelColor(x, 13).name() == "#ffafb9"
-    # The left side of the second layer carries the rose clip, never the face.
-    assert image.pixelColor(50, 11).name() == "#b96a85"
-    assert image.pixelColor(49, 10).name() == "#e182a3"
+    # The two clips match the app icon on the base and raised layers.
+    for outer in (False, True):
+        faces = parts(model)["head"].faces(outer)
+        for side, start in (("left", 1), ("right", 4)):
+            tile = image.copy(*faces[side])
+            for y in range(3):
+                for x in range(3):
+                    expected = "#ce527c" if x == y or x + y == 2 else "#fff4f6"
+                    assert tile.pixelColor(start + x, 2 + y).name() == expected
     assert preview(Skin(model)) != preview(Skin(model), back=True)
 
 
@@ -96,10 +102,40 @@ def test_official_hair_part_and_pleats(model):
     assert len({crown.pixel(x, 7) for x in range(8)}) >= 3
     # The pleats continue across the torso/leg UV boundary in both layers.
     for outer in (False, True):
-        hem = tile("body", "front", outer)
-        for start, leg in ((0, "right_leg"), (4, "left_leg")):
-            skirt = tile(leg, "front", outer)
-            assert hem.copy(start, 11, 4, 1) == skirt.copy(0, 0, 4, 1)
+        for side, legs in (
+            ("front", ("right_leg", "left_leg")),
+            ("back", ("left_leg", "right_leg")),
+        ):
+            hem = tile("body", side, outer)
+            for start, leg in zip((0, 4), legs, strict=True):
+                skirt = tile(leg, side, outer)
+                assert hem.copy(start, 11, 4, 1) == skirt.copy(0, 0, 4, 1)
+
+
+@pytest.mark.parametrize("model", ["classic", "slim"])
+def test_pink_crown_continues_into_fringe(model):
+    image = Skin(model).image()
+    for outer in (False, True):
+        faces = parts(model)["head"].faces(outer)
+        crown = image.copy(*faces["top"])
+        front = image.copy(*faces["front"])
+        assert crown.copy(0, 7, 8, 1) == front.copy(0, 0, 8, 1)
+        for y in range(8):
+            row = [crown.pixelColor(x, y) for x in range(8)]
+            visible = [color for color in row if color.alpha()]
+            assert len({color.name() for color in visible}) >= 2
+            assert all(color.red() > color.blue() > color.green() for color in visible)
+
+
+@pytest.mark.parametrize("back", [False, True])
+def test_preview_hair_part_does_not_show_background(back):
+    image = preview(Skin(), back=back, size=740)
+    # Scan the centre of the crown from its silhouette down to the forehead.
+    # Openings in the hat should reveal the hair beneath, even on dark themes.
+    for x in range(310, 430):
+        alpha = [image.pixelColor(x, y).alpha() for y in range(90)]
+        assert 255 in alpha
+        assert min(alpha[alpha.index(255) :]) > 0
 
 
 def test_import_validation_and_independent_saved_copy(monkeypatch, tmp_path):
