@@ -8,8 +8,10 @@ from typing import Annotated
 from pydantic import Field
 
 from .dialogue import english_for, item_label
+from .knowledge import RESOURCE_CATEGORIES
 from .mcdata import GameData, RecipeSpec
 from .schemas import State, StrictModel
+from .world import Cell, block_cell
 
 Count = Annotated[int, Field(ge=1, le=64)]
 
@@ -79,11 +81,46 @@ class RecipeQuery(StrictModel):
         return f"可以用{inputs}，在{station}里做出{product} × {output}。"
 
 
-def planner_catalog(can_obtain: bool) -> list[dict]:
+class SurveyObjective(StrictModel):
+    """Seek evidence of a named block or a resource class, without harvesting."""
+
+    target: str = Field(min_length=1, max_length=64)
+
+    def names(self, data: GameData) -> tuple[str, ...]:
+        name = self.target.removeprefix("minecraft:")
+        if name in {"food", "wood", "ore"}:
+            return RESOURCE_CATEGORIES[name]
+        if data.block_by_name(name):
+            return (name,)
+        raise ValueError("unknown survey target")
+
+    def closest(
+        self, data: GameData, state: State, discoveries: list[dict]
+    ) -> tuple[str, Cell] | None:
+        names = self.names(data)
+        observations = [(r.name, r.position) for r in (*state.resources, *state.entities)]
+        observations.extend(
+            (r.get("name"), r.get("position")) for r in discoveries if isinstance(r, dict)
+        )
+        origin = block_cell(state.position)
+        if origin is None:
+            return None
+        matches = [
+            (name, point)
+            for name, position in observations
+            if name in names
+            and isinstance(position, dict)
+            and (point := block_cell(position)) is not None
+            and math.dist(origin, point) <= 64
+        ]
+        return min(matches, key=lambda entry: math.dist(origin, entry[1]), default=None)
+
+
+def planner_catalog(can_obtain: bool, can_survey: bool) -> list[dict]:
     entries = [
         {
             "name": "recipe",
-            "description": "只查配方，不执行",
+            "description": "查配方，item 填最终成品 ID，count 填需要的成品数",
             "parameters": RecipeQuery.model_json_schema(),
         }
     ]
@@ -93,6 +130,14 @@ def planner_catalog(can_obtain: bool) -> list[dict]:
                 "name": "obtain",
                 "description": "自动备齐全部成品",
                 "parameters": InventoryObjective.model_json_schema(),
+            }
+        )
+    if can_survey:
+        entries.append(
+            {
+                "name": "locate",
+                "description": "只寻找并报告坐标，target 填方块 ID 或 food/wood/ore，不采集",
+                "parameters": SurveyObjective.model_json_schema(),
             }
         )
     return entries

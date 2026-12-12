@@ -24,13 +24,14 @@ from pydantic import ValidationError
 from .client import GameClient, GameError
 from .context import ContextBuilder
 from .cooperation import QUARRY_BLOCKS, STATIONS, HelpRequest, safe_to_work
+from .dialogue import english_for, item_label
 from .episode import Episode, Receipt, WorldIndex
 from .grounding import asks_current_position, conflicting_claim, is_hypothetical, premature_arrival
 from .item_goal import GoalStep, ItemGoalPlan, plan_item_batch
 from .knowledge import is_open_ended_request
 from .mcdata import ITEM_ALIASES_ZH, GameData, parse_chinese_number
 from .models import ModelClient, ModelError
-from .objectives import InventoryObjective, RecipeQuery, planner_catalog
+from .objectives import InventoryObjective, RecipeQuery, SurveyObjective, planner_catalog
 from .registry import Skill, SkillContext, SkillRegistry
 from .scheduler import StopReason, TaskScheduler
 from .schemas import Decision, SkillResult, State
@@ -177,6 +178,7 @@ class TaskPlan:
     handed_over: int = 0
     confirmed_all: bool = True
 
+    survey: SurveyObjective | None = None
     objective_retries: int = 0
     episode: Episode = field(default_factory=Episode)
 
@@ -559,7 +561,10 @@ class TaskRunner:
             and "craft_item" in self.registry.skills
         ):
             entries = planner_catalog(
-                plan.owner and self.enable_deterministic and "collect_block" in tools
+                plan.owner and self.enable_deterministic and "collect_block" in tools,
+                plan.owner and "explore_area" in tools and "heading" in (
+                    self.registry.skills["explore_area"].parameters.model_fields
+                ),
             )
             tools = [entry["name"] for entry in entries] + tools
             skills_catalog = entries + skills_catalog
@@ -575,6 +580,9 @@ class TaskRunner:
             plan.termination = "blocked"
             plan.final_reply = "上次交付中断，无法确认是否已经丢出物品。请先核对背包。"
             return plan
+
+        if plan.survey is not None:
+            return await self._survey(plan, context, plan.survey)
 
         # If resuming a deterministic item plan directly, skip Turn-1 re-intent call.
         if plan.deterministic_started and self._can_run_deterministic(plan, set(tools)):
@@ -607,7 +615,7 @@ class TaskRunner:
             if "obtain" in tools and not open_ended:
                 offered = [t for t in tools if t not in {"craft_item", "smelt_item"}]
                 if plan.target_item and not plan.navigation_target and not plan.return_to_player:
-                    offered = [t for t in offered if t in {"obtain", "recipe"}]
+                    offered = [t for t in offered if t in {"obtain", "recipe", "locate"}]
             else:
                 goal_hint = self._build_item_goal_hint(plan, state)
             extra_note = ""
@@ -629,9 +637,10 @@ class TaskRunner:
             elif goal_hint and goal_hint.steps:
                 extra_note = f"建议优先执行：{goal_hint.steps[0].detail}"
 
-            if "obtain" in offered:
-                candidates = self.data.resolve_item_alias(_normalize_tools(plan.goal))
-
+            candidates = (
+                self.data.resolve_item_alias(_normalize_tools(plan.goal))
+                if "recipe" in offered else ()
+            )
 
             messages = self.context_builder.build_messages(
                 player=plan.player,
@@ -642,7 +651,7 @@ class TaskRunner:
                 memory_context=memory_context,
                 persona_prompt=persona_prompt,
                 goal_plan=goal_hint,
-                goal_candidates=candidates if "obtain" in offered else (),
+                goal_candidates=candidates,
                 step_history=[s.summary() for s in plan.steps],
                 last_result_json=plan.episode.feedback or plan.last_result_json,
                 last_critique=plan.last_critique,
@@ -650,6 +659,7 @@ class TaskRunner:
                 allowed_tools=offered,
             )
 
+            decision_scope = plan.space.scope
             plan.phase = "planning"
             decision = await self._decide_cancellable(plan, messages, offered)
             plan.model_calls += 1
@@ -691,29 +701,37 @@ class TaskRunner:
                 plan.final_reply = "机器人当前未连接到世界。"
                 return plan
 
-            if decision.tool in {"obtain", "recipe"}:
+            if decision_scope != plan.space.scope:
+                return self._cancel_plan(plan)
+
+            if decision.tool in {"obtain", "recipe", "locate"}:
                 if decision.tool not in tools:
                     plan.termination = "blocked"
                     plan.final_reply = "当前请求不能执行这个操作。"
                     return plan
                 try:
-                    if decision.tool == "recipe":
+                    if decision.tool == "locate":
+                        survey = SurveyObjective.model_validate(decision.arguments)
+                        survey.names(self.data)
+                        plan.survey = survey
+                    elif decision.tool == "recipe":
                         query = RecipeQuery.model_validate(decision.arguments)
                         plan.final_reply = query.answer(self.data, state, plan.goal)
                         plan.termination = "completed"
                         return plan
-                    objective = InventoryObjective.model_validate(decision.arguments)
-                    targets = objective.bind(self.data, state)
-                    if plan.deliver_to and objective.additional:
-                        raise ValueError("ambiguous delivery")
-                    if plan.batch:
-                        # Never discard an explicitly parsed quantity or member.
-                        targets = plan.batch
-                    elif plan.target_item and self._explicit_item_request(plan):
-                        if plan.target_item not in dict(targets) and not (
-                            plan.generic_wood_goal or plan.generic_plank_goal
-                        ):
-                            raise ValueError("conflicting goal")
+                    else:
+                        objective = InventoryObjective.model_validate(decision.arguments)
+                        targets = objective.bind(self.data, state)
+                        if plan.deliver_to and objective.additional:
+                            raise ValueError("ambiguous delivery")
+                        if plan.batch:
+                            # Never discard an explicitly parsed quantity or member.
+                            targets = plan.batch
+                        elif plan.target_item and self._explicit_item_request(plan):
+                            if plan.target_item not in dict(targets) and not (
+                                plan.generic_wood_goal or plan.generic_plank_goal
+                            ):
+                                raise ValueError("conflicting goal")
                 except ValueError:
                     if not plan.objective_retries:
                         plan.objective_retries += 1
@@ -725,6 +743,8 @@ class TaskRunner:
                     plan.termination = "blocked"
                     plan.final_reply = "我没能确认物品种类和数量，能再说一下具体需求吗？"
                     return plan
+                if plan.survey is not None:
+                    return await self._survey(plan, context, plan.survey)
                 plan.target_item, plan.target_count = targets[0]
                 plan.batch = targets if len(targets) > 1 else ()
                 if plan.batch:
@@ -1141,23 +1161,24 @@ class TaskRunner:
                     for t in self.data.required_tools_for_block(preferred)
                     if t.endswith("_pickaxe")
                 )
-                basic_tool = any(
-                    t.startswith(("wooden_", "stone_")) and ready_inventory.get(t)
-                    for t in ready_inventory
-                    if t.endswith("_pickaxe")
-                )
                 preparation = dependencies.steps[: dependencies.steps.index(ore_step)]
-                can_craft_now = any(step.item in required for step in preparation) and all(
-                    step.action == "craft" for step in preparation
-                )
-                if (
-                    required
-                    and not can_craft_now
-                    and not self.data.can_harvest(preferred, ready_inventory)
-                    and (
-                        plan.target_item == ore_step.item
-                        or (not basic_tool and "wooden_pickaxe" not in required)
+                # A materialized or reachable dependency is a reason to proceed.
+                # Do not demand the final tool while its inputs are locally available.
+                unseen = {
+                    step.item for step in preparation
+                    if step.action == "collect"
+                    and not any(
+                        source in nearby or self.world.recall(source)
+                        for source in step.source_blocks
                     )
+                }
+                feasible = (
+                    any(step.item in required for step in preparation)
+                    and len(preparation) + len(unseen) < plan.max_steps - len(plan.steps)
+                    and (not unseen or (len(unseen) == 1 and explore_skill is not None))
+                )
+                if required and not feasible and not self.data.can_harvest(
+                    preferred, ready_inventory
                 ):
                     return self._wait_for_help(plan, HelpRequest("tool", ore_step.item, required))
 
@@ -1505,6 +1526,70 @@ class TaskRunner:
         plan.termination = "budget_exhausted"
         plan.final_reply = plan.last_failure or "已达到决策步数上限。"
         return plan
+
+    async def _survey(
+        self, plan: TaskPlan, context: SkillContext, goal: SurveyObjective
+    ) -> TaskPlan:
+        """Advance an observation predicate. Movement alone is never success."""
+        names = goal.names(self.data)
+        state = await self._observe(plan)
+        discoveries: list[dict] = []
+        while state.connected:
+            if match := goal.closest(self.data, state, discoveries):
+                name, (x, y, z) = match
+                en = english_for(plan.goal)
+                label = item_label(name, self.data, english=en)
+                pos = f"X {x} Y {y} Z {z}"
+                plan.final_reply = (
+                    f"I spotted {label} at {pos}." if en else f"在 {pos} 看到了{label}。"
+                )
+                plan.termination = "completed"
+                return plan
+            if len(plan.steps) >= plan.max_steps or time.monotonic() >= plan.deadline:
+                plan.termination = "budget_exhausted"
+                plan.final_reply = "探索预算已用完。"
+                return plan
+            if not safe_to_work(state):
+                return self._wait_for_help(plan, HelpRequest("safety"))
+            navigation = self.registry.skills.get("navigate_to")
+            if navigation:
+                for name in names:
+                    if view := self.world.recall(name):
+                        plan.space.resource_views.setdefault(name, view)
+                point = next((p for k in names if (p := plan.space.revisit(k))), None)
+                if point:
+                    await self._approach(plan, context, state, navigation, point)
+                    if plan.termination:
+                        return plan
+                    state = await self._observe(plan)
+                    discoveries = []
+                    continue
+            search = plan.space.search(goal.target, state, underground=False)
+            if not search:
+                plan.termination = "blocked"
+                plan.final_reply = (
+                    "I couldn't confirm a location nearby." if english_for(plan.goal)
+                    else "附近几个方向都找过了，还没确认位置。"
+                )
+                return plan
+            args = {"target": names[0]} if len(names) == 1 else {"category": goal.target}
+            args.update(strategy="surface", heading=search[1])
+            receipt = await self._act(plan, "explore_area", args, context, state)
+            if receipt is None:
+                return plan
+            state = receipt.after
+            discovered = receipt.result.data.get("discovered")
+            discoveries = (
+                discovered[:64] if isinstance(discovered, list)
+                and receipt.result.status == "succeeded" else []
+            )
+            if receipt.verdict.status == "failed":
+                plan.replan_count += 1
+                if not receipt.verdict.recoverable:
+                    plan.termination = "blocked"
+                    plan.final_reply = receipt.verdict.evidence
+                    return plan
+        return self._cancel_plan(plan)
 
     async def _prepare_quarry(
         self,

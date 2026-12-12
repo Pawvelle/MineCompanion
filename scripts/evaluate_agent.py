@@ -1,5 +1,6 @@
 """Offline paired evaluation. Real local model, synthetic game/skills, no network providers."""
 
+import argparse
 import asyncio
 import json
 import time
@@ -27,6 +28,17 @@ CASES = (
     ("reference", "做一把木铲|刚刚那种工具，我总共需要两把", {"wooden_shovel": 2}),
     ("question", "如果想造箱子，需要几块木板？只解释", {}),
     ("visitor", "做一个工作台", {}),
+)
+
+
+# Kept separate from development cases. Report first-run failures as well as successes.
+HOLDOUT = (
+    ("picnic", "给营地添四只碗和一个木桶，做完先自己留着", {"bowl": 4, "barrel": 1}),
+    ("storage_cart", "合成一个堆肥桶", {"composter": 1}),
+    ("panes", "我在装修，请制作十六块玻璃板", {"glass_pane": 16}),
+    ("fuel", "Could you make 4 torches and a furnace?", {"torch": 4, "furnace": 1}),
+    ("extras", "做一只箱子|再多添一只同款", {"chest": 2}),
+    ("hypothesis", "假如我们搬家，你会先做什么家具？", {}),
 )
 
 
@@ -82,12 +94,15 @@ async def evaluate(model, name: str, prompt: str, wanted: dict[str, int]) -> dic
 
 
 async def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--holdout", action="store_true")
+    args = parser.parse_args()
     cfg = load_settings("full", None, {"provider": "local"})
     if cfg.provider != "local":
         raise ValueError("Local model required")
     cfg.model.temperature = 0.0
     async with asyncio.timeout(600), model_provider(cfg) as model:
-        for case in CASES:
+        for case in HOLDOUT if args.holdout else CASES:
             print(json.dumps(await evaluate(model, *case), ensure_ascii=False), flush=True)
 
 

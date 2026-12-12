@@ -275,7 +275,6 @@ class ContextBuilder:
             for skill in filtered_skills:
                 if skill["name"] in {
                     "obtain",
-                    "recipe",
                     "craft_item",
                     "collect_block",
                     "smelt_item",

@@ -61,61 +61,72 @@ def _preferred_blocks(
     return tuple(ordered[:6])
 
 
-def _score_recipe(
+def _select_recipe(
     data: GameData,
-    recipe: RecipeSpec,
-    remaining_inv: Mapping[str, int],
-    nearby: set[str],
+    recipes: list[RecipeSpec],
+    quantity: int,
+    inventory: Mapping[str, int],
+    visible: set[str],
     blocked: set[str],
-) -> tuple[int, int, int, int, int, str]:
-    """Rank recipes to match actual inventory & nearby resources (lower score wins)."""
-    missing_cost = 0
-    nearby_bonus = 0
-    penalized = 0
-    wood_preference = 0
-    for ing, need in recipe.ingredients.items():
-        have = remaining_inv.get(ing, 0)
-        deficit = max(0, need - have)
-        missing_cost += deficit
-        if have > 0:
-            nearby_bonus -= 2
-        if ing.startswith("bamboo") and recipe.output == "stick":
-            penalized += 10
-        if ing == "blackstone" and ing not in nearby and have == 0:
-            penalized += 20
-        elif (
-            ing == "cobbled_deepslate"
-            and ing not in nearby
-            and "deepslate" not in nearby
-            and have == 0
-        ):
-            penalized += 8
-        if ing.endswith("_log") and ing in nearby and ing not in blocked:
-            nearby_bonus -= 4
-        if ing.endswith("_planks"):
-            species = ing.removesuffix("_planks")
-            matching_log = species + "_log"
-            wood_preference += {"oak": 0, "birch": 1, "spruce": 2}.get(species, 3)
-            if remaining_inv.get(matching_log, 0) > 0:
-                nearby_bonus -= 8
-            elif matching_log in nearby and matching_log not in blocked:
-                nearby_bonus -= 5
-            elif matching_log in blocked and deficit:
-                penalized += 5
-        if ing == "cobblestone" and ("stone" in nearby or "cobblestone" in nearby):
-            nearby_bonus -= 3
-        for src in data.source_blocks_for(ing):
-            if src in nearby and src not in blocked:
-                nearby_bonus -= 1
-                break
-    return (
-        penalized,
-        missing_cost,
-        nearby_bonus,
-        -recipe.output_count,
-        wood_preference,
-        ",".join(sorted(recipe.ingredients)),
-    )
+) -> RecipeSpec:
+    """Cost bounded alternatives before committing inventory to an expansion.
+
+    The estimate may reuse stock across siblings. Only _expand reserves units.
+    Compare observable routes first. A missing source is uncertainty, not free supply.
+    """
+    remaining = 256
+    cache: dict[tuple[str, int, int], float] = {}
+
+    def estimate(name: str, count: int, depth: int, ancestors: frozenset[str]) -> float:
+        nonlocal remaining
+        missing = count - inventory.get(name, 0)
+        if missing <= 0:
+            return 0
+        if name in ancestors:
+            return math.inf
+        key = (name, missing, depth)
+        if key in cache:
+            return cache[key]
+        if remaining <= 0:
+            return math.inf
+        remaining -= 1
+        costs = []
+        for block in data.source_blocks_for(name):
+            if block in visible and block not in blocked:
+                equipment = 0 if data.can_harvest(block, inventory) else 4
+                costs.append(missing + equipment)
+        if depth > 0:
+            path = ancestors | {name}
+            for route in data.recipes_for(name)[:32]:
+                runs = math.ceil(missing / route.output_count)
+                costs.append(
+                    1
+                    + sum(
+                        estimate(k, n * runs, depth - 1, path) for k, n in route.ingredients.items()
+                    )
+                )
+            for source in data.smelting_inputs_for(name):
+                costs.append(3 + estimate(source, missing, depth - 1, path))
+        best = min(costs, default=math.inf)
+        if math.isfinite(best):
+            cache[key] = best
+        return best
+
+    def rank(recipe: RecipeSpec) -> tuple:
+        runs = math.ceil(quantity / recipe.output_count)
+        costs = [
+            estimate(k, n * runs, 3, frozenset({recipe.output}))
+            for k, n in recipe.ingredients.items()
+        ]
+        unknown = sum(math.isinf(c) for c in costs)
+        work = sum(c for c in costs if math.isfinite(c))
+        # Stable fallback for unseen terrain, after evaluating every available route.
+        default = sum(
+            k not in {"oak_log", "oak_planks", "cobblestone", "coal"} for k in recipe.ingredients
+        )
+        return unknown, work, default, -recipe.output_count, tuple(sorted(recipe.ingredients))
+
+    return min(recipes, key=rank)
 
 
 def plan_item_goal(
@@ -202,7 +213,7 @@ def plan_item_batch(
         smelt = data.smelting_source(item)
 
         prefer_smelt = bool(smelt) and not any(
-            all(inv.get(ing, 0) > 0 for ing in r.ingredients) for r in recipes
+            all(inv.get(k, 0) >= n for k, n in r.ingredients.items()) for r in recipes
         )
         raw_items = {
             "cobblestone",
@@ -223,7 +234,6 @@ def plan_item_batch(
                 or item in raw_items
                 or item.endswith("_log")
                 or item.startswith("raw_")
-                or any(b in nearby and b not in blocked for b in source_blocks)
                 or all(
                     all(
                         ing.endswith(("_block", "_nugget")) and inv.get(ing, 0) == 0
@@ -257,7 +267,7 @@ def plan_item_batch(
             return
 
         if recipes and not prefer_smelt:
-            best = min(recipes, key=lambda r: _score_recipe(data, r, inv, nearby, blocked))
+            best = _select_recipe(data, recipes, deficit, inv, nearby, blocked)
             crafts = math.ceil(deficit / best.output_count)
             for ing, qty in best.ingredients.items():
                 _expand(ing, qty * crafts, depth + 1, next_visiting)
@@ -290,6 +300,18 @@ def plan_item_batch(
 
         if smelt:
             raw_input, input_qty = smelt
+            inputs = data.smelting_inputs_for(item)
+            raw_input = next(
+                (source for source in inputs if inv.get(source, 0) > 0),
+                next(
+                    (
+                        source
+                        for source in inputs
+                        if source in nearby - blocked and source in data.block_drops(source)
+                    ),
+                    raw_input,
+                ),
+            )
             if not planned_furnace:
                 _expand("furnace", 1, depth + 1, next_visiting)
                 planned_furnace = True
@@ -373,6 +395,10 @@ def plan_item_batch(
         _expand(item, max(1, int(amount)), 0, frozenset())
         if item.endswith("_pickaxe"):
             tools.add(item)
+        if item == "crafting_table":
+            planned_table = True
+        if item == "furnace":
+            planned_furnace = True
     satisfied = len(steps) == 0 and not missing_raw
     merged_steps = _consolidate_steps_topological(steps)
     summary = format_plan_hint_parts(target, target_count, satisfied, merged_steps, missing_raw)
