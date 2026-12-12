@@ -20,7 +20,9 @@
 
 ![官方 Slim 皮肤正面与背面](skins/preview.png)
 
-游戏伙伴是奶白短发、粉色交叉发夹和一双纯色短竖眼。白色花瓣领、粉裙、系带和深色搭扣鞋组成整套服装。基础层保留完整面部和衣装，第二层加上刘海、发夹、领口、袖子与裙摆。Slim 与 Classic 分别使用三像素和四像素手臂。
+短发以珍珠白为底，发缝从头顶斜向额前，刘海在中线偏右一格留出和图标对应的缺口。用淡粉反光和灰紫阴影区分鬓发、后脑和发尾。粉色交叉发夹、短竖眼和腮红沿用原来的位置。
+
+墨蓝裙装用 `#393F62`、`#5D618E` 和 `#858BB9` 表现褶裥。奶白袖、玫瑰色领结和背后系带呼应发色，浅金色只出现在领扣与鞋扣。基础层保留完整面部与服装，第二层在发缝、发尾和裙褶间留空。Slim 和 Classic 的手臂分别宽三像素和四像素，共用同一套配色。
 
 - [默认 Slim](skins/companion_slim.png) · [Classic](skins/companion_classic.png) · [实际游戏截图](../docs/client/refresh/skin-world.png)
 - [像素源文件与色板](../scripts/build_skin.py) · [立体预览](../desktop/skin_panel.py) · [导入与本机显示范围](../docs/client/client-refresh.md#伙伴外观)
