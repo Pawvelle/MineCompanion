@@ -11,17 +11,20 @@ MineCompanion 是 Minecraft Java Edition 的中文陪玩智能体。它用独立
 
 ## 启动器与游戏内面板
 
-按下文创建并激活环境、准备资源。已有环境需同步项目和桌面依赖。
+macOS 开发版已有运行环境时，直接双击工程内的 `MineCompanion.app`。参见[新版客户端的界面、更新与验证说明](docs/client/client-refresh.md)。
+
+1. 在装有 [Fabric 客户端](client-mod/README.md) 的 Minecraft 26.1 单人世界按 Esc，选择「对局域网开放」并确认。是否分享世界由你决定。
+2. 打开 MineCompanion。启动器会自动读取已开放的端口和玩家名。首次找不到本地模型或运行程序时，打开「设置 → 模型」选择文件并保存。
+3. 点击「启动伙伴」。看到「伙伴已加入世界」后回到游戏，按 G 打开面板，按 Y 快速输入。关闭面板保留任务，「停止伙伴」结束受管会话。
+
+本地启动时会检查推理服务，不需要先测试连接。在线测试和使用在线模型可能产生费用。密钥存放在 macOS 钥匙串，无法存储时仅在本次运行中生效。多个世界或其他服务器可在「设置 → 游戏连接」手动指定。开发者可继续使用以下入口。
 
 ```sh
 python -m pip install -r requirements.txt -r desktop/requirements.txt
 python -m desktop.app
 ```
 
-1. 本地模式选择 GGUF 和 llama-server，点击「测试模型连接」会临时加载并执行推理。测试结束后再启动。已有独立服务可选择 OpenAI 兼容接口，明确填写回环地址（含 /v1）与模型 ID，外部服务由用户管理。在线测试会发起真实请求，可能产生费用。
-2. 填写局域网地址、端口、主玩家及独立伙伴身份，按服务器要求选择认证方式。启动后按 G 打开面板或按 Y 快速发送。安装方式见 [Fabric 客户端](client-mod/README.md)。请使用 JDK 25 构建，并将 Mod 与匹配的 Fabric API 安装到 26.1 实例后重启。
-3. 关闭面板保留后台任务。用启动器停止服务或退出窗口可结束受管会话。凭据自动发现使用 `~/.minecompanion/active-client.json`。macOS 密钥使用系统钥匙串，存储不可用时仅保留在进程内。
-4. CLI 可使用下文命令，Fabric 需要追加 `--client-port 0 --no-native-chat`。后者关闭伙伴的原版聊天收发，玩家仍可使用 T。
+CLI 配合 Fabric 时可追加 `--client-port 0 --no-native-chat`。后者关闭伙伴的原版聊天收发，玩家仍可使用 T。客户端自动查找 `~/.minecompanion/active-client.json`。
 
 当前验证范围与限制见[独立审计](docs/agent-v3/independent-audit.md)。下文早期 LAN 记录属于历史版本。
 

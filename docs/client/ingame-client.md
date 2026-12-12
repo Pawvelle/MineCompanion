@@ -2,7 +2,7 @@
 
 ## 1. 概述与架构设计
 
-`client-mod/` 为 MineCompanion v2.1 提供 Minecraft Java Edition `26.1`（Fabric）游戏内客户端。Java 仅负责游戏内界面、本机异步通信与交互逻辑；全部智能体规划、对话记忆、协作状态和技能执行仍由 Python 后端（基线 `fbddc0a`）及 Node.js Mineflayer Bridge 负责。客户端**不要求**服务端安装 Mod。
+`client-mod/` 为 MineCompanion v3 提供 Minecraft Java Edition `26.1`（Fabric）游戏内客户端。Java 仅负责游戏内界面、本机异步通信与交互逻辑；全部智能体规划、对话记忆、协作状态和技能执行仍由 Python 后端及 Node.js Mineflayer Bridge 负责。客户端**不要求**服务端安装 Mod。
 
 ### 模块分层
 
@@ -15,7 +15,7 @@
 
 2. **Minecraft 26.1 / Fabric 适配层 (`com.minecompanion.client.mc.*`)**
    - `MineCompanionClientMod` / `MineCompanionKeys` / `CompanionSessionController`：注册 `G`（完整面板）与 `Y`（快捷对话）快捷键（仅在 `mc.screen == null` 时响应，不影响正常移动/挖掘/物品栏），定时自动发现凭证并通过 `Minecraft.execute(...)` 回到渲染线程更新 UI。
-   - `CompanionChatScreen`（`G` 键）：现代深色/浅色主题居中面板，支持欢迎建议、平滑滚动与滚动条拖动、回复气泡悬停复制、轻量文字呈现动画、思考中提示、无边框原生 `EditBox`（原生中文 IME 候选框支持）与 Enter 发送 / Esc 关闭（关闭后不取消后台任务）。
+   - `CompanionChatScreen`（`G` 键）：现代深色/浅色主题居中面板，支持欢迎建议、平滑滚动与滚动条拖动、回复气泡悬停复制、按消息缓存换行、思考中提示、无边框原生 `EditBox`（原生中文 IME 候选框支持）与 Enter 发送 / Esc 关闭（关闭后不取消后台任务）。
    - `QuickChatScreen`（`Y` 键）：快捷栏上方轻量输入胶囊，无背景模糊，Enter 发送并立即恢复游戏视角，Esc 取消。
    - `CompanionHudOverlay`（`HudElementRegistry`）：右上角紧凑任务状态条与自动淡出的最新回复卡片（可在设置中关闭，完整面板打开时自动隐藏）。
    - `CompanionProfilePane` / `CompanionInventoryView` / `HelpRequestCard`：可折叠侧栏（「状态」与「背包」页签），使用 `BuiltInRegistries.ITEM`、`ItemStack` 与 `GuiGraphicsExtractor.item/itemDecorations` 原生只读绘制伙伴库存（绝不读取本地玩家背包），展示已知剩余耐久，绝不伪造最大耐久、NBT、附魔或氧气值；`waiting_for_player` 时展示紧凑协作请求卡片（「跟我去」「继续任务」「停止任务」）。
@@ -36,31 +36,24 @@
 
 ```bash
 cd client-mod
-JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-25.jdk/Contents/Home ./gradlew build test
+JAVA_HOME="$(/usr/libexec/java_home -v 25)" ./gradlew --no-daemon build test
 ```
 
-产物：`client-mod/build/libs/minecompanion-client-0.1.0.jar`。
+产物：`client-mod/build/libs/minecompanion-client-0.1.2.jar`。
 
 ## 4. Prism Launcher 安装与连接说明
 
-> 请新建独立 Fabric `26.1` 实例（例如 `MineCompanion-Fabric-26.1`），**不要修改**现有 Vanilla 实例（`MineCompanion`、`MineCompanion-Test`、`MineCompanion-V2-Bench`）及其世界存档。
+已安装旧版的 `MineCompanion-Fabric-26.1` 实例可用启动器更新。请先退出 Minecraft，详见[新版客户端说明](client-refresh.md)。
 
-1. **创建实例**：在 Prism Launcher 中点击「添加实例」→ Minecraft 版本选择 `26.1` → 模组加载器选择 `Fabric Loader`（`>= 0.18.4`，推荐 `0.20.1`）→ 名称填 `MineCompanion-Fabric-26.1`。
-2. **Java 设置**：实例设置 → Java → 选择 JDK 25（本机已验证：`/Library/Java/JavaVirtualMachines/temurin-25.jdk/Contents/Home/bin/java`）。
-3. **安装 Mod**：打开实例的 `mods/` 目录，放入以下两个 JAR：
-   - Fabric API `0.145.1+26.1`
-   - 本客户端 Mod：`client-mod/build/libs/minecompanion-client-0.1.0.jar`
-4. **凭证发现**。v3 启动器或启用客户端接口的 CLI 自动写入 `~/.minecompanion/active-client.json`。升级后可清空旧配置路径。兼容旧版 CLI 时，仍可在设置中选择对应的 `.local` 目录。
-5. **启动 Minecraft 并开放 LAN**：
-   - 启动 `MineCompanion-Fabric-26.1`，进入或新建世界，按 `Esc` →「对局域网开放」，记录 LAN 端口号（例如 `63374`）。
-6. **启动 Python v2.1 后端**：
-   ```bash
-   python main.py --edition full --provider local --auth offline --port <LAN端口> \
-     --owner <你的Minecraft用户名> --bot-username MineCompanion --client-port 0 --no-native-chat
-   ```
-   后端将在启动目录生成 `.local/client-v1-<端口>.json`，客户端会自动扫描并连接（状态点变为绿色）。
+1. 新实例请使用 Minecraft 26.1、JDK 25、Fabric Loader 0.18.4 或更高版本。构建基线为 Loader 0.20.1、Fabric API 0.145.1+26.1。
+2. 初装时将对应的 Fabric API 和 `minecompanion-client-0.1.2.jar` 放入实例的 `mods/`，每个 Mod 保留一个版本。
+3. 进入单人世界，在 Esc 菜单明确开放局域网。启动器会读取本机客户端发布的世界信息，再点击「启动伙伴」。
+4. 看到已加入提示后，关闭其他游戏菜单，按 G 开始聊天。按「资料」查看任务和背包。按 Y 快速输入。
+5. 客户端自动寻找启动器发布的本机凭证。旧版 CLI 用户仍可用游戏内「设置 → 手动连接」指定文件或目录。
 
-## 5. 自动化测试与启动冒烟报告
+## 5. 历史版本测试与启动冒烟记录
+
+以下数据保留作历史参考。本轮 0.1.2 的结果见[验证范围](client-refresh.md#验证范围)，本轮未运行 Minecraft。
 
 ### 自动化测试（Java / JUnit 5，JDK 25）
 
@@ -96,10 +89,10 @@ JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-25.jdk/Contents/Home ./gradl
 
 ## 6. 真实 Minecraft LAN 验收清单（19 项）
 
-> 以下清单需在真实 Prism Launcher Fabric 26.1 实例 + 开放 LAN 世界 + 本地 Qwen v2.1 后端环境下逐项实测并附截图：
+> 以下清单需在真实 Prism Launcher Fabric 26.1 实例 + 开放 LAN 世界 + 本地 Qwen 后端环境下逐项实测并附截图：
 
-- [ ] 1. Minecraft 正常启动并加载 Mod（Prism Launcher 实例实测待验证；`./gradlew runClient` 启动冒烟已通过）
-- [ ] 2. 能够连接真实 v2.1 Python 后端
+- [ ] 1. Minecraft 正常启动并加载 Mod（请核对 0.1.2 版本）
+- [ ] 2. 能够连接真实 v3 Python 后端
 - [ ] 3. G 键正常打开完整聊天界面
 - [ ] 4. Y 键正常打开快捷对话
 - [ ] 5. 能够正确输入中文并发送消息
@@ -120,5 +113,5 @@ JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-25.jdk/Contents/Home ./gradl
 
 ## 7. 已知限制与参考声明
 
-- **冻结 v1 接口边界**：不支持运行时切换模型或供应商；`chat.delta` 为完整回复后发出的整段文本而非逐 Token 流式输出（客户端仅做轻量局部呈现动画）；不提供氧气值、最大耐久、NBT、附魔列表与选中快捷栏索引。
+- **冻结 v1 接口边界**：不支持运行时切换模型或供应商；`chat.delta` 为完整回复后发出的整段文本而非逐 Token 流式输出；不提供氧气值、最大耐久、NBT、附魔列表与选中快捷栏索引。
 - **第三方参考**：界面分层与交互设计参考了 `Dwinovo/minecraft-numen`（提交 `051c8e8efe982a6b3ef49a08af7b50262576d1bf`，LGPL-3.0）及 `docs/adr/ui/`；`client-mod/` 为 MIT 独立洁净室实现，未复制任何 Numen 源码。
