@@ -15,8 +15,9 @@ from pathlib import Path
 import httpx
 
 from .client import HTTPGameClient
-from .config import ROOT, GameSettings, ModelSettings, Settings, api_key
-from .models import APIProvider, LocalProvider, ModelClient
+from .config import ROOT, GameSettings, ModelSettings, Settings
+from .models import LocalProvider, ModelClient
+from .providers import PROVIDER_KEY_ENV_VARS, async_online_model
 
 
 @asynccontextmanager
@@ -94,20 +95,22 @@ async def bridge(
 
 
 def child_env(key_env: str) -> dict[str, str]:
-    return {
-        key: value
-        for key, value in os.environ.items()
-        if key not in {key_env, "MINECOMPANION_API_KEY"}
-    }
+    strip_keys = {key_env, *PROVIDER_KEY_ENV_VARS}
+    return {key: value for key, value in os.environ.items() if key not in strip_keys}
 
 
 def runtime_path(model: ModelSettings) -> Path:
     if model.llama_server:
         return (ROOT / model.llama_server).resolve()
     server = "llama-server.exe" if platform.system() == "Windows" else "llama-server"
-    bundled = sorted((ROOT / "runtime").rglob(server))
-    if bundled:
-        return bundled[0]
+    search_roots = [ROOT / "runtime"]
+    if ROOT.parent.name == ".worktrees":
+        search_roots.append(ROOT.parent.parent / "runtime")
+    for base in search_roots:
+        if base.is_dir():
+            bundled = sorted(base.rglob(server))
+            if bundled:
+                return bundled[0]
     on_path = shutil.which(server)
     if on_path:
         return Path(on_path)
@@ -187,16 +190,5 @@ async def model_provider(config: Settings) -> AsyncIterator[ModelClient]:
         async with local_provider(settings) as model:
             yield model
         return
-    key = api_key(settings)
-    if not (settings.base_url and settings.model and key):
-        raise ValueError("在线模式需要 model.base_url、model.model 和 API Key")
-    try:
-        url = httpx.URL(settings.base_url)
-    except httpx.InvalidURL:
-        raise ValueError("model.base_url 不是有效的 API 地址") from None
-    if url.scheme not in {"https", "http"} or not url.host or url.userinfo:
-        raise ValueError("model.base_url 必须是 HTTP(S) API 地址")
-    async with httpx.AsyncClient(
-        base_url=str(url).rstrip("/") + "/", headers={"Authorization": f"Bearer {key}"}
-    ) as http:
-        yield APIProvider(http, settings.model, **inference_settings(settings))
+    async with async_online_model(config) as model:
+        yield model

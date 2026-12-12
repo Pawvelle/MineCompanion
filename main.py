@@ -29,9 +29,17 @@ def arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("play", "mock"), default="play")
     parser.add_argument("--edition", choices=("full", "lite"), default="full")
-    parser.add_argument("--provider", choices=("local", "api"))
+    parser.add_argument(
+        "--provider",
+        choices=("local", "api", "openai", "anthropic", "gemini", "deepseek", "openai_compatible"),
+    )
     parser.add_argument("--config", type=Path)
     parser.add_argument("--llama-server")
+    parser.add_argument("--model")
+    parser.add_argument("--base-url", dest="base_url")
+    parser.add_argument(
+        "--cognitive-mode", choices=("lightweight", "advanced"), dest="cognitive_mode"
+    )
     parser.add_argument("--host")
     parser.add_argument("--port", type=int)
     parser.add_argument("--version")
@@ -59,12 +67,24 @@ def settings(args: argparse.Namespace) -> Settings:
         if getattr(args, key) is not None
     }
     overrides: dict = {"game": game}
+    agent_override: dict = {}
     if getattr(args, "no_native_chat", False):
-        overrides["agent"] = {"native_chat": False}
+        agent_override["native_chat"] = False
+    if getattr(args, "cognitive_mode", None):
+        agent_override["cognitive_mode"] = args.cognitive_mode
+    if agent_override:
+        overrides["agent"] = agent_override
     if args.provider:
         overrides["provider"] = args.provider
+    model_override: dict = {}
     if args.llama_server:
-        overrides["model"] = {"llama_server": args.llama_server}
+        model_override["llama_server"] = args.llama_server
+    if getattr(args, "model", None):
+        model_override["model"] = args.model
+    if getattr(args, "base_url", None):
+        model_override["base_url"] = args.base_url
+    if model_override:
+        overrides["model"] = model_override
     config = load_settings(args.edition, args.config, overrides)
     if args.mode == "play":
         if config.game.port is None:

@@ -51,7 +51,15 @@ class AgentSettings(StrictModel):
 
 
 class Settings(StrictModel):
-    provider: Literal["local", "api"]
+    provider: Literal[
+        "local",
+        "api",
+        "openai",
+        "anthropic",
+        "gemini",
+        "deepseek",
+        "openai_compatible",
+    ]
     resources: Literal["bundled", "optional"]
     game: GameSettings
     model: ModelSettings

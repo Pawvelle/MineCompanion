@@ -52,6 +52,19 @@ _LABELS: dict[str, str] = {
     "stone": "石头",
     "oak_planks": "橡木木板",
     "spruce_planks": "云杉木板",
+    "sweet_berry_bush": "甜浆果丛",
+    "sweet_berries": "甜浆果",
+    "beef": "生牛肉",
+    "porkchop": "生猪排",
+    "mutton": "生羊肉",
+    "chicken": "生鸡肉",
+    "rabbit": "生兔肉",
+    "melon_slice": "西瓜片",
+    "wheat": "小麦",
+    "carrot": "胡萝卜",
+    "potato": "马铃薯",
+    "scan_surroundings": "观察周围",
+    "hunt_food": "狩猎获取食物",
 }
 for label, identifiers in ITEM_ALIASES_ZH.items():
     if len(identifiers) == 1:
@@ -278,20 +291,24 @@ def task_reply(plan: TaskPlan, data: GameData) -> str:
         if step.tool == "explore_area":
             if "参数无效" in plan.final_reply:
                 return (
-                    "I'm not sure where to start looking. Could you point the way?"
+                    "The exploration arguments didn't line up; let me adjust and look around."
                     if english
-                    else "我还没确定该往哪儿找。你能给我指个方向吗？"
+                    else "我刚才探索参数有点没对齐，换个方式再试试看。"
                 )
+            if plan.final_reply:
+                return readable(plan.final_reply, data, english=english)
             return (
-                "I looked around but haven't found a safe way to the target yet."
+                "I looked around nearby, though I haven't spotted that target yet."
                 if english
-                else "我找了一圈，目前没有发现能安全到达的目标。"
+                else "我刚在附近转了一圈，暂未发现这个目标。"
             )
     return readable(plan.final_reply, data, english=english) if plan.final_reply else ""
 
 
 def progress_reply(tool: str, *, english: bool) -> str | None:
     phrases = {
+        "scan_surroundings": ("我先观察一下周围情况。", "Let me check our surroundings first."),
+        "hunt_food": ("我去附近找点食材。", "I'll go gather some food nearby."),
         "explore_area": ("我先到附近看看。", "I'll have a look nearby."),
         "collect_block": ("我这就去采。", "I'll go gather it."),
         "craft_item": ("我来把材料合成一下。", "I'll put the materials together."),
