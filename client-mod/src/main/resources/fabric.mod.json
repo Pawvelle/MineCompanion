@@ -3,7 +3,8 @@
   "id": "minecompanion_client",
   "version": "${version}",
   "name": "MineCompanion Client",
-  "description": "In-game AI companion chat, status, inventory, and collaboration UI for MineCompanion v2.1.",
+  "icon": "assets/minecompanion_client/icon.png",
+  "description": "In-game AI companion chat, status, inventory, and collaboration UI for MineCompanion.",
   "authors": [
     "MineCompanion Contributors"
   ],

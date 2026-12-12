@@ -12,6 +12,13 @@ import net.minecraft.client.multiplayer.PlayerInfo;
  * status dots, and companion avatars.
  */
 public final class UiDraw {
+    private static final String[] MARK = {
+        "    lllllllllll ", "   lllhhllhhllls", "  llllllllllllss", " ggggggggggggsss",
+        "gggggggggggggsss", "ggggggwwgggggsss", "wwggwwwwwwwggssa", "wwwwwwwwwwwwwaaa",
+        "wwwddwwwddwwwaaa", "wwwddwwwddwwwaaa", "wwwddwwwddwwwaaa", "wwwwwwwwwwwwwaa ",
+        "wwwwwwwwwwwwwa  ", " wwwwwwwwwww    ", "  www           ", "  ww            "
+    };
+
     private UiDraw() {}
 
     public static void drawText(
@@ -204,12 +211,35 @@ public final class UiDraw {
             outlineRoundedRect(g, x, y, size, size, 2, theme.outline());
             return;
         }
-        fillRoundedRect(g, x, y, size, size, Math.max(3, size / 4), theme.accent());
-        outlineRoundedRect(g, x, y, size, size, Math.max(3, size / 4), theme.withAlpha(theme.onAccent(), 0.3f));
-        String initial = (companionName != null && !companionName.isBlank())
-                ? companionName.substring(0, 1).toUpperCase() : "M";
-        int tw = font.width(initial);
-        drawText(g, font, initial, x + (size - tw) / 2, y + (size - 8) / 2, theme.onAccent(), false);
+        drawMark(g, x, y, size);
+    }
+
+    /** Pixel-sized variant of the launcher speech block. No skin or network required. */
+    public static void drawMark(GuiGraphicsExtractor g, int x, int y, int size) {
+        int u = Math.max(1, size / 16);
+        int left = x + (size - 16 * u) / 2;
+        int top = y + (size - 16 * u) / 2;
+        for (int row = 0; row < MARK.length; row++) {
+            for (int col = 0; col < 16;) {
+                char tone = MARK[row].charAt(col);
+                int end = col + 1;
+                while (end < 16 && MARK[row].charAt(end) == tone) end++;
+                int color = switch (tone) {
+                    case 'l' -> 0xFFB7ECAB;
+                    case 'h' -> 0xFFE6FFD4;
+                    case 'g' -> 0xFF88D18D;
+                    case 's' -> 0xFF6BB882;
+                    case 'a' -> 0xFF9AC1AA;
+                    case 'w' -> 0xFFE5F2DE;
+                    case 'd' -> 0xFF19372F;
+                    default -> 0;
+                };
+                if (color != 0) {
+                    g.fill(left + col * u, top + row * u, left + end * u, top + (row + 1) * u, color);
+                }
+                col = end;
+            }
+        }
     }
 
     private static PlayerInfo findPlayerInfo(Minecraft mc, String username) {

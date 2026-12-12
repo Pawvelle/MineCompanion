@@ -8,6 +8,7 @@ import com.minecompanion.client.core.CredentialFile.CredentialCandidate;
 import com.minecompanion.client.core.SecretRedactor;
 import com.minecompanion.client.core.TextWrapper;
 import com.minecompanion.client.mc.CompanionSessionController;
+import com.minecompanion.client.mc.ui.ChatLayout;
 import com.minecompanion.client.mc.ui.McTheme;
 import com.minecompanion.client.mc.ui.UiDraw;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -34,6 +35,7 @@ public class CompanionSettingsScreen extends Screen {
     private final Screen parent;
     private EditBox pathBox;
     private String preservedPath;
+    private boolean advanced;
     private List<CredentialCandidate> discovered = List.of();
     private final List<HitAction> hitActions = new ArrayList<>();
 
@@ -61,7 +63,7 @@ public class CompanionSettingsScreen extends Screen {
     protected void init() {
         super.init();
         computeLayout();
-        this.discovered = controller.discoverCredentials();
+        if (advanced) this.discovered = controller.discoverCredentials();
         if (this.pathBox != null) {
             this.preservedPath = this.pathBox.getValue();
         }
@@ -76,8 +78,9 @@ public class CompanionSettingsScreen extends Screen {
         this.pathBox.setMaxLength(512);
         this.pathBox.setBordered(false);
         this.pathBox.setTextColor(theme().text());
-        this.pathBox.setHint(Component.literal(".local 目录或 client-v1-<端口>.json（留空自动查找）"));
+        this.pathBox.setHint(Component.literal("凭证文件路径，留空自动查找"));
         this.pathBox.setValue(preservedPath == null ? "" : preservedPath);
+        pathBox.visible = advanced;
         this.addWidget(this.pathBox);
     }
 
@@ -118,7 +121,7 @@ public class CompanionSettingsScreen extends Screen {
         UiDraw.drawButton(g, font, panelX + 10, panelY + 7, 46, 20, "← 返回",
                 UiDraw.hit(mouseX, mouseY, panelX + 10, panelY + 7, 46, 20), true, t.s2(), t.hair(), t.text());
         hitActions.add(new HitAction(panelX + 10, panelY + 7, 46, 20, this::onClose));
-        UiDraw.drawText(g, font, "客户端与后端设置", panelX + 66, panelY + 13, t.text(), false);
+        UiDraw.drawText(g, font, "MineCompanion 设置", panelX + 66, panelY + 13, t.text(), false);
 
         int bodyY = panelY + HEADER_H + 6;
         int bodyH = panelH - HEADER_H - 12;
@@ -129,58 +132,28 @@ public class CompanionSettingsScreen extends Screen {
         int scrollInt = Math.round(scrollPos);
         int curY = bodyY + 4 - scrollInt;
 
-        // Section 1: Connection & Credentials
-        UiDraw.drawText(g, font, "连接与本机凭证", x, curY, t.text2(), false);
+        UiDraw.drawText(g, font, "伙伴连接", x, curY, t.text2(), false);
         curY += 13;
-
-        int listExtra = discovered.isEmpty() ? 22 : Math.min(3, discovered.size()) * 22 + 8;
-        int connH = 82 + listExtra;
+        int listExtra = Math.max(1, Math.min(3, discovered.size())) * 22;
+        int connH = advanced ? 110 + listExtra : 56;
         UiDraw.drawCard(g, x, curY, w, connH, 6, t.s1(), t.hair());
-
-        CredentialFile active = controller.apiClient().activeCredential();
-        String connLine = active != null
-                ? "当前：" + active.hostHeader() + " · 会话 " + SecretRedactor.shortSession(
-                        store.session().isEmpty() ? active.session() : store.session())
-                : "当前：未加载凭证";
         String wsLabel = switch (ws) {
-            case CONNECTED -> "已连接";
-            case CONNECTING -> "连接中";
-            case RECONNECTING -> "重连中";
-            case DISCONNECTED -> "已断开";
-            case ERROR -> "异常";
+            case CONNECTED -> "已连接到伙伴";
+            case CONNECTING -> "正在连接";
+            case RECONNECTING -> "正在重新连接";
+            case DISCONNECTED -> "尚未连接";
+            case ERROR -> "连接失败";
         };
-        int wsColor = ws == WsStatus.CONNECTED ? t.ok() : (ws == WsStatus.ERROR ? t.err() : t.waiting());
-        UiDraw.drawText(g, font, TextWrapper.ellipsize(connLine, w - 70, font::width), x + 10, curY + 8, t.text(), false);
-        UiDraw.drawText(g, font, wsLabel, x + w - 10 - font.width(wsLabel), curY + 8, wsColor, false);
+        boolean online = ws == WsStatus.CONNECTED;
+        int buttonX = x + w - 82;
+        UiDraw.drawText(g, font, wsLabel, x + 10, curY + 11, online ? t.ok() : t.text(), false);
+        UiDraw.drawButton(g, font, buttonX, curY + 6, 72, 18, online ? "断开连接" : "连接伙伴",
+                UiDraw.hit(mouseX, mouseY, buttonX, curY + 6, 72, 18), true,
+                online ? t.s2() : t.accent(), 0, online ? t.text() : t.onAccent());
+        hitActions.add(new HitAction(buttonX, curY + 6, 72, 18,
+                online ? controller::disconnect : controller::connectAutoOrLatest));
 
-        // Path EditBox row
-        int boxY = curY + 24;
-        int boxW = Math.max(100, w - 116);
-        UiDraw.drawCard(g, x + 10, boxY, boxW, 20, 4, t.panelSolid(),
-                pathBox != null && pathBox.isFocused() ? t.withAlpha(t.accent(), 0.75f) : t.hair());
-        if (pathBox != null) {
-            pathBox.setX(x + 15);
-            pathBox.setY(boxY + 6);
-            pathBox.setWidth(Math.max(80, boxW - 10));
-            pathBox.setTextColor(t.text());
-            pathBox.extractRenderState(g, mouseX, mouseY, partialTick);
-        }
-
-        int connBtnX = x + 16 + boxW;
-        boolean connHov = UiDraw.hit(mouseX, mouseY, connBtnX, boxY + 1, 44, 18);
-        UiDraw.drawButton(g, font, connBtnX, boxY + 1, 44, 18, "连接", connHov, true, t.accent(), 0, t.onAccent());
-        hitActions.add(new HitAction(connBtnX, boxY + 1, 44, 18, () -> {
-            String rawPath = pathBox != null ? pathBox.getValue() : "";
-            controller.connectFromPath(rawPath);
-        }));
-
-        int discBtnX = connBtnX + 48;
-        boolean discHov = UiDraw.hit(mouseX, mouseY, discBtnX, boxY + 1, 44, 18);
-        UiDraw.drawButton(g, font, discBtnX, boxY + 1, 44, 18, "断开", discHov, true, t.s2(), t.hair(), t.text());
-        hitActions.add(new HitAction(discBtnX, boxY + 1, 44, 18, controller::disconnect));
-
-        // Auto reconnect toggle + Refresh scan
-        int optY = curY + 51;
+        int optY = curY + 34;
         UiDraw.drawText(g, font, "断线自动重连", x + 10, optY + 2, t.text(), false);
         int togX = x + 94;
         UiDraw.drawToggle(g, togX, optY, prefs.autoReconnect(), UiDraw.hit(mouseX, mouseY, togX, optY, 24, 12), t);
@@ -189,52 +162,29 @@ public class CompanionSettingsScreen extends Screen {
             controller.savePreferences();
         }));
 
-        int scanX = x + w - 82;
-        boolean scanHov = UiDraw.hit(mouseX, mouseY, scanX, optY - 2, 72, 16);
-        UiDraw.drawButton(g, font, scanX, optY - 2, 72, 16, "刷新凭证列表", scanHov, true, t.s2(), t.hair(), t.text2());
-        hitActions.add(new HitAction(scanX, optY - 2, 72, 16, () -> this.discovered = controller.discoverCredentials()));
-
-        // Discovered credential candidates
-        int listY = curY + 72;
-        if (discovered.isEmpty()) {
-            UiDraw.drawText(g, font, "未在默认 .local/ 目录扫描到凭证文件（请先用 --client-port 0 启动后端）",
-                    x + 10, listY + 4, t.text3(), false);
-        } else {
-            int maxItems = Math.min(3, discovered.size());
-            for (int i = 0; i < maxItems; i++) {
-                CredentialCandidate cand = discovered.get(i);
-                CredentialFile cf = cand.credential();
-                boolean isCurrent = active != null && active.equals(cf);
-                int ry = listY + i * 22;
-                boolean hov = UiDraw.hit(mouseX, mouseY, x + 10, ry, w - 20, 19);
-                UiDraw.drawCard(g, x + 10, ry, w - 20, 19, 4,
-                        isCurrent ? t.accentSoft() : (hov ? t.s2() : t.panelSolid()),
-                        isCurrent ? t.withAlpha(t.accent(), 0.7f) : t.hair());
-                String fileName = cf.sourcePath() != null ? cf.sourcePath().getFileName().toString() : "credential";
-                String label = fileName + "  (" + cf.hostHeader() + " · " + SecretRedactor.shortSession(cf.session()) + ")";
-                UiDraw.drawText(g, font, TextWrapper.ellipsize(label, w - 76, font::width),
-                        x + 16, ry + 5, t.text(), false);
-                String actionTag = isCurrent ? "使用中" : "切换";
-                UiDraw.drawText(g, font, actionTag, x + w - 18 - font.width(actionTag), ry + 5,
-                        isCurrent ? t.ok() : t.accent(), false);
-                hitActions.add(new HitAction(x + 10, ry, w - 20, 19, () -> {
-                    if (pathBox != null && cf.sourcePath() != null) {
-                        pathBox.setValue(cf.sourcePath().toString());
-                    }
-                    controller.connectCredential(cf);
-                }));
-            }
+        UiDraw.drawButton(g, font, buttonX, optY - 3, 72, 18, advanced ? "收起" : "手动连接",
+                UiDraw.hit(mouseX, mouseY, buttonX, optY - 3, 72, 18), true,
+                t.s2(), t.hair(), t.text2());
+        hitActions.add(new HitAction(buttonX, optY - 3, 72, 18, () -> {
+            advanced = !advanced;
+            if (advanced) discovered = controller.discoverCredentials();
+            else setFocused(null);
+        }));
+        pathBox.visible = advanced && ChatLayout.accessible(curY + 58, 20, bodyY, bodyH);
+        if (!pathBox.visible && pathBox.isFocused()) setFocused(null);
+        if (advanced) {
+            drawManualConnection(g, mouseX, mouseY, partialTick, t, ws, x, curY, w);
         }
         curY += connH + 12;
 
         // Section 2: Client UI Preferences
-        UiDraw.drawText(g, font, "游戏内界面设置", x, curY, t.text2(), false);
+        UiDraw.drawText(g, font, "显示", x, curY, t.text2(), false);
         curY += 13;
         int uiCardH = 74;
         UiDraw.drawCard(g, x, curY, w, uiCardH, 6, t.s1(), t.hair());
 
         // HUD Toggle
-        UiDraw.drawText(g, font, "快捷回复 HUD（游戏画面右上角简洁提示）", x + 10, curY + 10, t.text(), false);
+        UiDraw.drawText(g, font, "在游戏画面显示伙伴提示", x + 10, curY + 10, t.text(), false);
         int hudTogX = x + w - 34;
         UiDraw.drawToggle(g, hudTogX, curY + 8, prefs.hudEnabled(),
                 UiDraw.hit(mouseX, mouseY, hudTogX, curY + 8, 24, 12), t);
@@ -255,7 +205,7 @@ public class CompanionSettingsScreen extends Screen {
         }));
 
         // Scale Mode
-        UiDraw.drawText(g, font, "面板尺寸预设", x + 10, curY + 54, t.text(), false);
+        UiDraw.drawText(g, font, "面板大小", x + 10, curY + 54, t.text(), false);
         String scaleLabel = prefs.scaleMode().label();
         UiDraw.drawButton(g, font, themeBtnX, curY + 50, 66, 17, scaleLabel,
                 UiDraw.hit(mouseX, mouseY, themeBtnX, curY + 50, 66, 17), true, t.s2(), t.hair(), t.text());
@@ -266,14 +216,14 @@ public class CompanionSettingsScreen extends Screen {
         curY += uiCardH + 12;
 
         // Section 3: Backend Public Config (v1 frozen)
-        UiDraw.drawText(g, font, "智能体后端公开参数（实时同步）", x, curY, t.text2(), false);
+        UiDraw.drawText(g, font, "伙伴行为", x, curY, t.text2(), false);
         curY += 13;
         int beCardH = 88;
         UiDraw.drawCard(g, x, curY, w, beCardH, 6, t.s1(), t.hair());
         boolean connected = ws == WsStatus.CONNECTED;
 
         // native_chat
-        UiDraw.drawText(g, font, "原版 T 键聊天栏兼容（native_chat）", x + 10, curY + 10, t.text(), false);
+        UiDraw.drawText(g, font, "接收原版 T 键聊天", x + 10, curY + 10, t.text(), false);
         UiDraw.drawToggle(g, hudTogX, curY + 8, cfg.nativeChat(),
                 UiDraw.hit(mouseX, mouseY, hudTogX, curY + 8, 24, 12), t);
         if (connected) {
@@ -295,7 +245,7 @@ public class CompanionSettingsScreen extends Screen {
                 () -> controller.updateBackendConfig(Map.of("eat_threshold", Math.max(1, Math.round(cfg.eatThreshold()) - 1))),
                 () -> controller.updateBackendConfig(Map.of("eat_threshold", Math.min(19, Math.round(cfg.eatThreshold()) + 1))));
 
-        UiDraw.drawText(g, font, "注：模型与供应商在 Python 后端启动时选择，v1 接口不支持运行中切换模型。",
+        UiDraw.drawText(g, font, "更换模型请先停止伙伴，再打开启动器设置。",
                 x + 10, curY + 73, t.text3(), false);
         curY += beCardH + 10;
 
@@ -305,6 +255,78 @@ public class CompanionSettingsScreen extends Screen {
             scrollPos = maxScroll;
         }
         g.disableScissor();
+        hitActions.subList(1, hitActions.size()).removeIf(
+                hit -> !ChatLayout.accessible(hit.y(), hit.h(), bodyY, bodyH));
+        if (maxScroll > 0) {
+            int thumb = Math.max(16, bodyH * bodyH / contentHeight);
+            int top = bodyY + Math.round((bodyH - thumb) * scrollPos / maxScroll);
+            UiDraw.fillRoundedRect(g, panelX + panelW - 7, top, 3, thumb, 1, t.s3());
+        }
+    }
+
+    private void drawManualConnection(
+            GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick, McTheme t,
+            WsStatus ws, int x, int curY, int w
+    ) {
+        CredentialFile active = controller.apiClient().activeCredential();
+        // Path EditBox row
+        int boxY = curY + 58;
+        int boxW = Math.max(100, w - 70);
+        UiDraw.drawCard(g, x + 10, boxY, boxW, 20, 4, t.panelSolid(),
+                pathBox != null && pathBox.visible && pathBox.isFocused() ? t.withAlpha(t.accent(), 0.75f) : t.hair());
+        if (pathBox != null) {
+            pathBox.setX(x + 15);
+            pathBox.setY(boxY + 6);
+            pathBox.setWidth(Math.max(80, boxW - 10));
+            pathBox.setTextColor(t.text());
+            pathBox.extractRenderState(g, mouseX, mouseY, partialTick);
+        }
+
+        int connBtnX = x + 16 + boxW;
+        boolean connHov = UiDraw.hit(mouseX, mouseY, connBtnX, boxY + 1, 44, 18);
+        UiDraw.drawButton(g, font, connBtnX, boxY + 1, 44, 18, "连接", connHov, true, t.accent(), 0, t.onAccent());
+        hitActions.add(new HitAction(connBtnX, boxY + 1, 44, 18, () -> {
+            String rawPath = pathBox != null ? pathBox.getValue() : "";
+            controller.connectFromPath(rawPath);
+        }));
+
+        int scanX = x + w - 82;
+        boolean scanHov = UiDraw.hit(mouseX, mouseY, scanX, curY + 83, 72, 16);
+        UiDraw.drawButton(g, font, scanX, curY + 83, 72, 16, "刷新列表", scanHov, true, t.s2(), t.hair(), t.text2());
+        hitActions.add(new HitAction(scanX, curY + 83, 72, 16, () -> this.discovered = controller.discoverCredentials()));
+
+        // Discovered credential candidates
+        UiDraw.drawText(g, font, "本机可用连接", x + 10, curY + 87, t.text2(), false);
+        int listY = curY + 104;
+        if (discovered.isEmpty()) {
+            UiDraw.drawText(g, font, "请在启动器中启动伙伴，再刷新列表",
+                    x + 10, listY + 4, t.text3(), false);
+        } else {
+            int maxItems = Math.min(3, discovered.size());
+            for (int i = 0; i < maxItems; i++) {
+                CredentialCandidate cand = discovered.get(i);
+                CredentialFile cf = cand.credential();
+                boolean isCurrent = ws == WsStatus.CONNECTED && cf.equals(active);
+                int ry = listY + i * 22;
+                boolean hov = UiDraw.hit(mouseX, mouseY, x + 10, ry, w - 20, 19);
+                UiDraw.drawCard(g, x + 10, ry, w - 20, 19, 4,
+                        isCurrent ? t.accentSoft() : (hov ? t.s2() : t.panelSolid()),
+                        isCurrent ? t.withAlpha(t.accent(), 0.7f) : t.hair());
+                String fileName = cf.sourcePath() != null ? cf.sourcePath().getFileName().toString() : "credential";
+                String label = fileName + "  (" + cf.hostHeader() + " · " + SecretRedactor.shortSession(cf.session()) + ")";
+                UiDraw.drawText(g, font, TextWrapper.ellipsize(label, w - 76, font::width),
+                        x + 16, ry + 5, t.text(), false);
+                String actionTag = isCurrent ? "使用中" : "切换";
+                UiDraw.drawText(g, font, actionTag, x + w - 18 - font.width(actionTag), ry + 5,
+                        isCurrent ? t.ok() : t.accent(), false);
+                hitActions.add(new HitAction(x + 10, ry, w - 20, 19, () -> {
+                    if (pathBox != null && cf.sourcePath() != null) {
+                        pathBox.setValue(cf.sourcePath().toString());
+                    }
+                    controller.connectCredential(cf);
+                }));
+            }
+        }
     }
 
     private void drawStepper(
@@ -351,11 +373,11 @@ public class CompanionSettingsScreen extends Screen {
             return true;
         }
         if ((event.key() == InputConstants.KEY_RETURN || event.key() == InputConstants.KEY_NUMPADENTER)
-                && pathBox != null && pathBox.isFocused()) {
+                && pathBox != null && pathBox.visible && pathBox.isFocused()) {
             controller.connectFromPath(pathBox.getValue());
             return true;
         }
-        if (pathBox != null && pathBox.isFocused() && pathBox.keyPressed(event)) {
+        if (pathBox != null && pathBox.visible && pathBox.isFocused() && pathBox.keyPressed(event)) {
             return true;
         }
         return super.keyPressed(event);
@@ -363,7 +385,7 @@ public class CompanionSettingsScreen extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
-        if (pathBox != null && pathBox.isFocused() && pathBox.charTyped(event)) {
+        if (pathBox != null && pathBox.visible && pathBox.isFocused() && pathBox.charTyped(event)) {
             return true;
         }
         return super.charTyped(event);
@@ -381,7 +403,7 @@ public class CompanionSettingsScreen extends Screen {
                     return true;
                 }
             }
-            if (pathBox != null && UiDraw.hit(mx, my, pathBox.getX() - 6, pathBox.getY() - 6, pathBox.getWidth() + 12, 22)) {
+            if (pathBox != null && pathBox.visible && UiDraw.hit(mx, my, pathBox.getX() - 6, pathBox.getY() - 6, pathBox.getWidth() + 12, 22)) {
                 setFocused(pathBox);
                 pathBox.setFocused(true);
                 pathBox.mouseClicked(event, doubleClick);

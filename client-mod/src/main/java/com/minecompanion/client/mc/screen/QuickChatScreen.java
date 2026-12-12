@@ -3,6 +3,7 @@ package com.minecompanion.client.mc.screen;
 import com.minecompanion.client.core.ClientModels.TaskState;
 import com.minecompanion.client.core.ClientModels.WsStatus;
 import com.minecompanion.client.mc.CompanionSessionController;
+import com.minecompanion.client.mc.ui.ChatAvailability;
 import com.minecompanion.client.mc.ui.McTheme;
 import com.minecompanion.client.mc.ui.UiDraw;
 import com.mojang.blaze3d.platform.InputConstants;
@@ -64,7 +65,7 @@ public class QuickChatScreen extends Screen {
         this.inputBox.setBordered(false);
         McTheme t = McTheme.of(controller.preferences().themeMode());
         this.inputBox.setTextColor(t.text());
-        this.inputBox.setHint(Component.literal("快速对伙伴说… (Enter 发送 / Esc 取消)"));
+        this.inputBox.setHint(Component.literal("发消息给伙伴…"));
         this.inputBox.setValue(this.preservedDraft);
         this.addWidget(this.inputBox);
         this.setInitialFocus(this.inputBox);
@@ -78,7 +79,8 @@ public class QuickChatScreen extends Screen {
         this.pillY = Math.max(12, height - 74);
 
         TaskState task = controller.store().snapshot().task();
-        this.hasStopBtn = task != null && task.isActive();
+        this.hasStopBtn = task != null && task.isActive()
+                && controller.store().wsStatus() == WsStatus.CONNECTED;
         this.sendW = 36;
         this.sendX = pillX + pillW - sendW - 4;
         this.sendY = pillY + 4;
@@ -103,8 +105,10 @@ public class QuickChatScreen extends Screen {
         // Compact status badge above pill if disconnected or waiting
         String hintTop = null;
         int hintColor = t.text2();
-        if (wsStatus != WsStatus.CONNECTED) {
-            hintTop = "后端未连接 · 发送将自动尝试连接";
+        var availability = ChatAvailability.of(wsStatus, store.snapshot());
+        if (availability != ChatAvailability.READY) {
+            hintTop = availability == ChatAvailability.OFFLINE
+                    ? "请先在启动器中启动伙伴" : availability.status;
             hintColor = t.waiting();
         } else if (store.snapshot().task() != null && store.snapshot().task().isWaitingForPlayer()) {
             hintTop = "伙伴正在等待你的协助（按 G 打开完整面板）";
@@ -117,10 +121,13 @@ public class QuickChatScreen extends Screen {
             UiDraw.drawText(g, font, hintTop, hx + 7, pillY - 14, hintColor, false);
         }
 
-        UiDraw.drawCard(g, pillX, pillY, pillW, pillH, 6, t.panelBg(), t.withAlpha(t.accent(), 0.7f));
+        UiDraw.drawCard(g, pillX, pillY, pillW, pillH, 10, t.panelBg(), t.withAlpha(t.accent(), 0.7f));
         UiDraw.drawCompanionAvatar(g, minecraft, font, store.companionName(), pillX + 5, pillY + 5, 16, t);
-        int dotColor = wsStatus == WsStatus.CONNECTED ? t.ok()
-                : (wsStatus == WsStatus.CONNECTING || wsStatus == WsStatus.RECONNECTING ? t.waiting() : t.err());
+        int dotColor = switch (availability) {
+            case READY -> t.ok();
+            case OFFLINE -> t.err();
+            case CONNECTING, JOINING -> t.waiting();
+        };
         UiDraw.drawStatusDot(g, pillX + 20, pillY + 20, 5, dotColor);
 
         int reservedRight = sendW + 10 + (hasStopBtn ? stopW + 4 : 0);
@@ -135,12 +142,12 @@ public class QuickChatScreen extends Screen {
         if (hasStopBtn) {
             boolean stopHov = UiDraw.hit(mouseX, mouseY, stopX, stopY, stopW, 18);
             UiDraw.drawButton(g, font, stopX, stopY, stopW, 18, "停止", stopHov, true,
-                    t.withAlpha(t.err(), 0.85f), 0, t.onAccent());
+                    t.s2(), 0, t.err());
         }
 
-        boolean canSend = inputBox != null && !inputBox.getValue().trim().isEmpty();
+        boolean canSend = availability.enabled(inputBox.getValue());
         boolean sendHov = UiDraw.hit(mouseX, mouseY, sendX, sendY, sendW, 18);
-        UiDraw.drawButton(g, font, sendX, sendY, sendW, 18, "发送", sendHov, canSend,
+        UiDraw.drawButton(g, font, sendX, sendY, sendW, 18, availability.action, sendHov, canSend,
                 t.accent(), 0, t.onAccent());
     }
 
@@ -150,9 +157,14 @@ public class QuickChatScreen extends Screen {
             return;
         }
         String text = inputBox.getValue();
-        if (text != null && !text.trim().isEmpty()) {
-            controller.sendChat(text);
+        var store = controller.store();
+        var availability = ChatAvailability.of(store.wsStatus(), store.snapshot());
+        if (!availability.enabled(text)) return;
+        if (availability == ChatAvailability.OFFLINE) {
+            controller.connectAutoOrLatest();
+            return;
         }
+        controller.sendChat(text);
         onClose();
     }
 

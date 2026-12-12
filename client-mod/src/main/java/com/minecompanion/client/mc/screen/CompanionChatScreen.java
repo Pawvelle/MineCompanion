@@ -6,16 +6,18 @@ import com.minecompanion.client.core.ClientModels.MessageRole;
 import com.minecompanion.client.core.ClientModels.MessageStatus;
 import com.minecompanion.client.core.ClientModels.TaskState;
 import com.minecompanion.client.core.ClientModels.WsStatus;
-import com.minecompanion.client.core.ClientPreferences.ScaleMode;
-import com.minecompanion.client.core.ErrorLocalizer;
 import com.minecompanion.client.core.HelpCardLogic.HelpCardModel;
 import com.minecompanion.client.core.TextWrapper;
 import com.minecompanion.client.mc.CompanionSessionController;
+import com.minecompanion.client.mc.ui.ChatAvailability;
+import com.minecompanion.client.mc.ui.ChatLayout;
 import com.minecompanion.client.mc.ui.McTheme;
 import com.minecompanion.client.mc.ui.UiDraw;
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -29,10 +31,11 @@ import net.minecraft.network.chat.Component;
  * Closing this screen preserves all backend tasks, chat history, and state.
  */
 public class CompanionChatScreen extends Screen {
-    private static final int HEADER_H = 34;
-    private static final int COMPOSER_H = 34;
-    private static final int SIDEBAR_MIN_WINDOW_W = 460;
-    private static final int SIDEBAR_DEFAULT_W = 206;
+    private static final int HEADER_H = ChatLayout.HEADER;
+    private static final int COMPOSER_H = ChatLayout.COMPOSER;
+    private ChatLayout layout;
+    private boolean narrowDetails;
+    private final Map<ChatMessage, TextBlock> wrapping = new HashMap<>();
 
     private final CompanionSessionController controller;
     private final CompanionProfilePane profilePane = new CompanionProfilePane();
@@ -85,6 +88,7 @@ public class CompanionChatScreen extends Screen {
     @Override
     protected void init() {
         super.init();
+        wrapping.clear();
         computeLayout();
 
         if (this.inputBox != null) {
@@ -105,11 +109,14 @@ public class CompanionChatScreen extends Screen {
         this.inputBox.setBordered(false);
         this.inputBox.setTextColor(theme().text());
         this.inputBox.setTextColorUneditable(theme().text3());
-        this.inputBox.setHint(Component.literal("和伙伴对话、指派任务，Enter 发送…"));
+        this.inputBox.setHint(Component.literal("给伙伴发消息…"));
         this.inputBox.setValue(this.preservedDraft);
         this.addWidget(this.inputBox);
-        this.setInitialFocus(this.inputBox);
-        this.inputBox.setFocused(true);
+        if (!layout.detailsOnly()) {
+            setInitialFocus(inputBox);
+            inputBox.setFocused(true);
+        }
+        repositionInputBox();
     }
 
     @Override
@@ -125,29 +132,20 @@ public class CompanionChatScreen extends Screen {
     }
 
     private void computeLayout() {
-        ScaleMode scaleMode = controller.preferences().scaleMode();
-        int maxW = switch (scaleMode) {
-            case COMPACT -> 520;
-            case STANDARD -> 640;
-            case COMFORTABLE -> 760;
-            case AUTO -> 680;
-        };
-        int maxH = switch (scaleMode) {
-            case COMPACT -> 300;
-            case STANDARD -> 360;
-            case COMFORTABLE -> 440;
-            case AUTO -> 390;
-        };
-        int marginX = width < 400 ? 8 : 20;
-        int marginY = height < 280 ? 8 : 20;
-        this.panelW = Math.min(maxW, Math.max(280, width - marginX * 2));
-        this.panelH = Math.min(maxH, Math.max(220, height - marginY * 2));
-        this.panelX = (width - panelW) / 2;
-        this.panelY = (height - panelH) / 2;
-
-        boolean canFitSide = panelW >= SIDEBAR_MIN_WINDOW_W;
-        this.sidebarVisible = canFitSide && !controller.preferences().profileCollapsed();
-        this.sideW = sidebarVisible ? Math.min(SIDEBAR_DEFAULT_W, Math.max(168, panelW / 3)) : 0;
+        var prefs = controller.preferences();
+        layout = ChatLayout.measure(width, height, prefs.scaleMode(),
+                prefs.profileCollapsed(), narrowDetails);
+        if (layout.chatWidth() != chatW) {
+            wrapping.clear();
+            draggingScrollbar = false;
+            snapNext = pinBottom;
+        }
+        panelW = layout.width();
+        panelH = layout.height();
+        panelX = (width - panelW) / 2;
+        panelY = (height - panelH) / 2;
+        sideW = layout.sideWidth();
+        sidebarVisible = sideW > 0;
         this.chatX = panelX;
         this.chatW = panelW - sideW;
         this.sideX = chatX + chatW;
@@ -166,6 +164,8 @@ public class CompanionChatScreen extends Screen {
         computeLayout();
         hitActions.clear();
         bubbleHits.clear();
+        sbTrackH = 0;
+        lastMaxScroll = 0;
 
         long nowNs = System.nanoTime();
         float dt = lastFrameNs == 0L ? 0.016f : Math.min(0.05f, (nowNs - lastFrameNs) / 1_000_000_000f);
@@ -180,15 +180,15 @@ public class CompanionChatScreen extends Screen {
         UiDraw.drawCard(g, panelX, panelY, panelW, panelH, 8, t.panelBg(), t.outline());
 
         // Header bar
-        UiDraw.fillRoundedRect(g, panelX, panelY, panelW, HEADER_H, 8, t.panelSolid());
+        UiDraw.fillRoundedRect(g, panelX + 1, panelY + 1, panelW - 2, HEADER_H - 1, 7, t.panelSolid());
         g.fill(panelX, panelY + HEADER_H - 1, panelX + panelW, panelY + HEADER_H, t.hair());
 
         drawHeader(g, t, snap, wsStatus, mouseX, mouseY);
 
-        // Optional sidebar divider & placeholder/summary (expanded in Stage D with full ProfilePane)
         if (sidebarVisible) {
             g.fill(sideX, panelY + HEADER_H, sideX + 1, panelY + panelH, t.hair());
             renderSidebarContent(g, t, snap, wsStatus, mouseX, mouseY);
+            if (layout.detailsOnly()) return;
         }
 
         // Connection banner / transient notice at top of chat area
@@ -204,12 +204,15 @@ public class CompanionChatScreen extends Screen {
         }
 
         // Chat transcript area + optional collaboration card above composer
-        HelpCardModel helpCard = HelpRequestCard.resolve(controller);
+        HelpCardModel helpCard = ChatAvailability.of(wsStatus, snap) == ChatAvailability.READY
+                ? HelpRequestCard.resolve(controller) : null;
         int helpCardH = helpCard != null
                 ? HelpRequestCard.measureHeight(font, helpCard, Math.max(120, chatW - 20))
                 : 0;
-        int transcriptH = helpCard != null ? Math.max(40, msgAreaH - helpCardH - 8) : msgAreaH;
-        drawTranscript(g, t, snap, msgAreaY, transcriptH, mouseX, mouseY, dt);
+        int transcriptH = helpCard != null ? Math.max(1, msgAreaH - helpCardH - 8) : msgAreaH;
+        if (transcriptH >= 16) {
+            drawTranscript(g, t, helpCard != null, msgAreaY, transcriptH, mouseX, mouseY, dt);
+        }
         if (helpCard != null) {
             int cardY = msgAreaY + transcriptH + 4;
             for (HelpRequestCard.CardHit hit : HelpRequestCard.render(
@@ -236,20 +239,23 @@ public class CompanionChatScreen extends Screen {
         int avatarY = panelY + (HEADER_H - 18) / 2;
         UiDraw.drawCompanionAvatar(g, minecraft, font, store.companionName(), avatarX, avatarY, 18, t);
 
-        int wsColor = switch (wsStatus) {
-            case CONNECTED -> t.ok();
-            case CONNECTING, RECONNECTING -> t.waiting();
-            case DISCONNECTED, ERROR -> t.err();
+        var availability = ChatAvailability.of(wsStatus, snap);
+        int wsColor = switch (availability) {
+            case READY -> t.ok();
+            case CONNECTING, JOINING -> t.waiting();
+            case OFFLINE -> t.err();
         };
         UiDraw.drawStatusDot(g, avatarX + 16, avatarY + 16, 6, wsColor);
 
-        int nameX = avatarX + 24;
-        String titleText = store.companionName();
-        UiDraw.drawText(g, font, titleText, nameX, panelY + 7, t.text(), false);
-
-        String sub = buildStatusLine(wsStatus, snap);
-        String clippedSub = TextWrapper.ellipsize(sub, Math.max(60, panelW - 260), font::width);
-        UiDraw.drawText(g, font, clippedSub, nameX, panelY + 19, t.text2(), false);
+        int nameX = avatarX + 26;
+        TaskState task = availability == ChatAvailability.READY ? snap.task() : null;
+        int actions = task != null && task.isPausedOrWaiting() ? 88
+                : task != null && task.isActive() ? 44 : 0;
+        int titleWidth = panelW - 158 - actions;
+        String title = TextWrapper.ellipsize(store.companionName(), titleWidth, font::width);
+        UiDraw.drawText(g, font, title, nameX, panelY + 7, t.text(), false);
+        String sub = TextWrapper.ellipsize(availability.subtitle(snap), titleWidth, font::width);
+        UiDraw.drawText(g, font, sub, nameX, panelY + 20, t.text2(), false);
 
         // Right header controls (built right-to-left)
         int rx = panelX + panelW - 8;
@@ -263,23 +269,14 @@ public class CompanionChatScreen extends Screen {
         rx -= 40;
         addHeaderButton(g, t, rx, btnY, 36, 20, "设置", t.s2(), t.text(), mouseX, mouseY, this::openSettings);
 
-        // Sidebar toggle button (if window wide enough)
-        if (panelW >= SIDEBAR_MIN_WINDOW_W) {
-            rx -= 44;
-            String sideLabel = sidebarVisible ? "收起" : "状态";
-            addHeaderButton(g, t, rx, btnY, 40, 20, sideLabel, t.s2(), t.text(), mouseX, mouseY, () -> {
-                controller.preferences().setProfileCollapsed(!controller.preferences().profileCollapsed());
-                controller.savePreferences();
-                computeLayout();
-                repositionInputBox();
-            });
-        }
+        rx -= 44;
+        String label = layout.detailsOnly() ? "对话" : (sidebarVisible ? "收起" : "资料");
+        addHeaderButton(g, t, rx, btnY, 40, 20, label, sidebarVisible ? t.accentSoft() : t.s2(),
+                t.text(), mouseX, mouseY, this::toggleDetails);
 
-        // Stop / Resume quick button
-        TaskState task = snap.task();
         if (task != null && task.isActive()) {
             rx -= 44;
-            addHeaderButton(g, t, rx, btnY, 40, 20, "停止", t.withAlpha(t.err(), 0.85f), t.onAccent(),
+            addHeaderButton(g, t, rx, btnY, 40, 20, "停止", t.s1(), t.err(),
                     mouseX, mouseY, controller::stopTask);
         } else if (task != null && task.isPausedOrWaiting()) {
             rx -= 44;
@@ -289,22 +286,18 @@ public class CompanionChatScreen extends Screen {
             addHeaderButton(g, t, rx, btnY, 40, 20, "停止", t.s2(), t.text(),
                     mouseX, mouseY, controller::stopTask);
         }
+    }
 
-        // Task status pill if room remains
-        if (task != null) {
-            String taskLabel = ErrorLocalizer.localizeTaskStatus(task.status());
-            int pillW = Math.min(86, font.width(taskLabel) + 14);
-            rx -= pillW + 6;
-            if (rx > nameX + font.width(titleText) + 12) {
-                int pillColor = task.isWaitingForPlayer() ? t.waiting() : (task.isActive() ? t.accent() : t.s2());
-                int pillBg = task.isWaitingForPlayer() ? t.withAlpha(t.waiting(), 0.22f)
-                        : (task.isActive() ? t.accentSoft() : t.s2());
-                UiDraw.drawCard(g, rx, btnY + 1, pillW, 18, 9, pillBg, t.withAlpha(pillColor, 0.55f));
-                int tw = font.width(taskLabel);
-                UiDraw.drawText(g, font, taskLabel, rx + (pillW - tw) / 2, btnY + 6,
-                        task.isWaitingForPlayer() ? t.waiting() : t.text(), false);
-            }
+    private void toggleDetails() {
+        if (layout.narrow()) {
+            narrowDetails = !narrowDetails;
+        } else {
+            controller.preferences().setProfileCollapsed(sidebarVisible);
+            controller.savePreferences();
         }
+        computeLayout();
+        repositionInputBox();
+        setFocused(layout.detailsOnly() ? null : inputBox);
     }
 
     private void addHeaderButton(
@@ -326,20 +319,6 @@ public class CompanionChatScreen extends Screen {
         hitActions.add(new HitAction(x, y, w, h, action));
     }
 
-    private String buildStatusLine(WsStatus wsStatus, AgentSnapshot snap) {
-        String wsLabel = switch (wsStatus) {
-            case CONNECTED -> "服务已连接";
-            case CONNECTING -> "连接中";
-            case RECONNECTING -> "重连中";
-            case DISCONNECTED -> "未连接";
-            case ERROR -> "连接异常";
-        };
-        String worldLabel = snap.connected() ? "世界在线" : "未入世界";
-        String modelLabel = "模型" + ErrorLocalizer.localizeModel(snap.model());
-        String simLabel = snap.simulated() ? " · 模拟" : "";
-        return wsLabel + " · " + worldLabel + " · " + modelLabel + simLabel;
-    }
-
     private int drawTopBanner(
             GuiGraphicsExtractor g,
             McTheme t,
@@ -351,8 +330,12 @@ public class CompanionChatScreen extends Screen {
     ) {
         int pad = 8;
         int btnW = showReconnect ? 44 : 0;
-        int textMaxW = Math.max(80, chatW - 24 - (showReconnect ? btnW + 8 : 0));
+        int textMaxW = Math.max(80, chatW - 32 - (showReconnect ? btnW + 8 : 0));
         List<String> lines = TextWrapper.wrap(message, textMaxW, font::width);
+        if (lines.size() > 2) {
+            lines = List.of(lines.getFirst(),
+                    TextWrapper.ellipsize(lines.get(1) + "…", textMaxW, font::width));
+        }
         int h = Math.max(24, lines.size() * 11 + 10);
         int bx = chatX + pad;
         int bw = chatW - pad * 2;
@@ -375,7 +358,7 @@ public class CompanionChatScreen extends Screen {
     private void drawTranscript(
             GuiGraphicsExtractor g,
             McTheme t,
-            AgentSnapshot snap,
+            boolean hasHelpCard,
             int areaY,
             int areaH,
             int mouseX,
@@ -385,12 +368,7 @@ public class CompanionChatScreen extends Screen {
         var store = controller.store();
         List<ChatMessage> messages = store.messages();
         boolean awaiting = store.isAwaitingReply();
-        TaskState task = snap.task();
-        boolean hasHelpCard = task != null && task.isWaitingForPlayer() && task.help() != null;
-
-        int padX = 12;
-        int contentW = Math.max(120, chatW - padX * 2 - 6);
-
+        int padX = 14;
         if (messages.isEmpty() && !awaiting && !hasHelpCard) {
             drawWelcome(g, t, areaY, areaH, mouseX, mouseY);
             return;
@@ -399,36 +377,42 @@ public class CompanionChatScreen extends Screen {
         // Measure all blocks
         List<MeasuredBlock> blocks = new ArrayList<>();
         int totalH = 8;
-        int maxBubbleW = Math.min(340, (int) (contentW * 0.78f));
+        int copyWidth = font.width("已复制") + 10;
+        // ChatMessage records are immutable. Only streaming updates and reflow need measuring.
+        if (wrapping.size() > 512) wrapping.clear();
         long nowMs = System.currentTimeMillis();
 
-        String activeHelpTaskId = hasHelpCard ? task.id() : null;
+        TaskState task = store.snapshot().task();
+        String activeHelpTaskId = hasHelpCard && task != null ? task.id() : null;
         for (ChatMessage msg : messages) {
             if (activeHelpTaskId != null && activeHelpTaskId.equals(msg.linkedHelpTaskId())) {
                 // Skip full duplicate bubble while the structured help card is shown directly below.
                 continue;
             }
-            String displayText = revealText(msg, nowMs);
-            List<String> lines = TextWrapper.wrap(displayText, Math.max(60, maxBubbleW - 18), font::width);
-            int textW = 0;
-            for (String line : lines) {
-                textW = Math.max(textW, font.width(line));
-            }
+            TextBlock text = wrapping.computeIfAbsent(msg, key -> {
+                boolean player = key.role() == MessageRole.PLAYER;
+                int limit = layout.maxBubbleWidth(player, copyWidth);
+                var lines = TextWrapper.wrap(key.text(), limit - 18, font::width);
+                int measured = 0;
+                for (String line : lines) measured = Math.max(measured, font.width(line));
+                int minimum = key.proactive() || "vanilla".equals(key.origin()) ? 108 : 60;
+                return new TextBlock(lines, Math.min(limit, Math.max(minimum, measured + 18)));
+            });
             int headerSpace = msg.role() == MessageRole.COMPANION && msg.proactive() ? 12 : 0;
             if (msg.role() == MessageRole.PLAYER && "vanilla".equals(msg.origin())) {
                 headerSpace = 12;
             }
-            int bw = Math.min(maxBubbleW, Math.max(48, textW + 18));
-            int bh = lines.size() * 11 + 12 + headerSpace;
+            int bw = text.width();
+            int bh = text.lines().size() * 13 + 12 + headerSpace;
             if (msg.errorText() != null) {
                 bh += 12;
             }
-            blocks.add(new MeasuredBlock(msg, lines, totalH, bw, bh, headerSpace));
+            blocks.add(new MeasuredBlock(msg, text.lines(), totalH, bw, bh, headerSpace));
             totalH += bh + 8;
         }
 
         if (awaiting) {
-            blocks.add(new MeasuredBlock(null, List.of("正在思考并处理中…"), totalH, 134, 24, 0));
+            blocks.add(new MeasuredBlock(null, List.of(), totalH, 80, 24, 0));
             totalH += 32;
         }
         if (hasHelpCard) {
@@ -445,6 +429,7 @@ public class CompanionChatScreen extends Screen {
                 snapNext = false;
             }
         }
+        scrollPos = Math.min(maxScroll, scrollPos);
         scrollTarget = Math.max(0f, Math.min(maxScroll, scrollTarget));
         if (Math.abs(scrollTarget - scrollPos) < 0.5f) {
             scrollPos = scrollTarget;
@@ -461,45 +446,51 @@ public class CompanionChatScreen extends Screen {
                 continue;
             }
             if (block.message == null) {
-                // Thinking pill
                 int bx = chatX + padX;
-                UiDraw.drawCard(g, bx, y, block.w, block.h, 6, t.companionBubble(), t.hair());
+                UiDraw.drawMark(g, bx, y + 4, 16);
                 int dots = (int) ((nowMs / 350L) % 4);
-                String label = "思考中" + ".".repeat(dots);
-                UiDraw.drawText(g, font, label, bx + 10, y + 8, t.text2(), false);
+                String label = "正在回复" + ".".repeat(dots);
+                UiDraw.drawText(g, font, label, bx + 26, y + 8, t.text2(), false);
                 continue;
             }
             ChatMessage msg = block.message;
             boolean isPlayer = msg.role() == MessageRole.PLAYER;
-            int bx = isPlayer ? (chatX + chatW - padX - 6 - block.w) : (chatX + padX);
-            int bg = isPlayer
-                    ? (msg.status() == MessageStatus.SENDING ? t.withAlpha(t.playerBubble(), 0.7f) : t.playerBubble())
-                    : t.companionBubble();
-            int border = msg.status() == MessageStatus.FAILED ? t.err() : t.hair();
-            UiDraw.drawCard(g, bx, y, block.w, block.h, 6, bg, border);
+            int bx = isPlayer ? chatX + chatW - padX - block.w : chatX + padX + 18;
+            if (isPlayer) {
+                int fill = msg.status() == MessageStatus.SENDING
+                        ? t.withAlpha(t.playerBubble(), 0.7f) : t.playerBubble();
+                int border = msg.status() == MessageStatus.FAILED ? t.err() : 0;
+                UiDraw.drawCard(g, bx, y, block.w, block.h, 10, fill, border);
+            } else if (msg.role() == MessageRole.COMPANION) {
+                UiDraw.drawMark(g, chatX + padX, y + 3, 16);
+            }
 
             int textStartY = y + 6;
             if (block.headerSpace > 0) {
                 String tag = isPlayer ? (msg.from() + " · 原版聊天") : (store.companionName() + " · 主动消息");
-                UiDraw.drawText(g, font, tag, bx + 9, textStartY, isPlayer ? t.withAlpha(t.onAccent(), 0.78f) : t.text3(), false);
+                UiDraw.drawText(g, font, TextWrapper.ellipsize(tag, block.w - 18, font::width),
+                        bx + 9, textStartY, t.text2(), false);
                 textStartY += block.headerSpace;
             }
-            int ink = isPlayer ? t.onAccent() : t.text();
+            int ink = msg.role() == MessageRole.SYSTEM ? t.text2() : t.text();
             for (int i = 0; i < block.lines.size(); i++) {
-                UiDraw.drawText(g, font, block.lines.get(i), bx + 9, textStartY + i * 11, ink, false);
+                UiDraw.drawText(g, font, block.lines.get(i), bx + 9, textStartY + i * 13, ink, false);
             }
             if (msg.errorText() != null) {
                 UiDraw.drawText(g, font, "发送失败", bx + 9, y + block.h - 13, t.err(), false);
             }
 
-            boolean hovered = UiDraw.hit(mouseX, mouseY, bx, y, block.w, block.h)
-                    && UiDraw.hit(mouseX, mouseY, chatX, areaY, chatW, areaH);
             boolean copied = msg.id().equals(copiedMessageId) && nowMs < copiedUntilMs;
-            if ((hovered || copied) && !msg.text().isEmpty()) {
-                String copyLabel = copied ? "已复制" : "复制";
-                int cw = font.width(copyLabel) + 10;
-                int cx = isPlayer ? (bx - cw - 4) : (bx + block.w + 4);
-                int cy = y + 2;
+            String copyLabel = copied ? "已复制" : "复制";
+            int cw = font.width(copyLabel) + 10;
+            int cx = isPlayer ? bx - cw - 4 : bx + block.w + 4;
+            int cy = Math.max(areaY, y + 2);
+            // Keep the hover target contiguous while the cursor travels to the action.
+            boolean hovered = UiDraw.hit(mouseX, mouseY, Math.min(bx, cx), y,
+                    block.w + cw + 4, block.h)
+                    && UiDraw.hit(mouseX, mouseY, chatX, areaY, chatW, areaH);
+            if ((hovered || copied) && !msg.text().isEmpty() && cy + 15 <= y + block.h
+                    && ChatLayout.accessible(cy, 15, areaY, areaH)) {
                 boolean copyHovered = UiDraw.hit(mouseX, mouseY, cx, cy, cw, 15);
                 UiDraw.drawButton(g, font, cx, cy, cw, 15, copyLabel, copyHovered, true,
                         copied ? t.withAlpha(t.ok(), 0.25f) : t.panelSolid(), t.hair(),
@@ -512,8 +503,8 @@ public class CompanionChatScreen extends Screen {
         if (maxScroll > 1f) {
             this.sbTrackX = chatX + chatW - 6;
             this.sbTrackY = areaY + 4;
-            this.sbTrackH = Math.max(20, areaH - 8);
-            this.sbThumbH = Math.max(18, Math.round(sbTrackH * (areaH / (float) totalH)));
+            this.sbTrackH = areaH - 8;
+            this.sbThumbH = Math.max(Math.min(16, sbTrackH), Math.round(sbTrackH * (areaH / (float) totalH)));
             float ratio = maxScroll <= 0 ? 0 : scrollPos / maxScroll;
             this.sbThumbY = sbTrackY + Math.round((sbTrackH - sbThumbH) * ratio);
             UiDraw.fillRoundedRect(g, sbTrackX, sbThumbY, 3, sbThumbH, 1, t.s3());
@@ -522,7 +513,7 @@ public class CompanionChatScreen extends Screen {
         }
 
         // Floating Jump to Bottom button when scrolled up
-        if (!pinBottom && maxScroll - scrollPos > 24f) {
+        if (areaH >= 28 && !pinBottom && maxScroll - scrollPos > 24f) {
             String jumpLabel = "回到底部 ↓";
             int jw = font.width(jumpLabel) + 16;
             int jx = chatX + (chatW - jw) / 2;
@@ -548,20 +539,28 @@ public class CompanionChatScreen extends Screen {
     ) {
         var store = controller.store();
         int cx = chatX + chatW / 2;
-        int cy = areaY + Math.max(24, areaH / 2 - 54);
-        UiDraw.drawCompanionAvatar(g, minecraft, font, store.companionName(), cx - 18, cy, 36, t);
-        String greeting = store.companionName() + " 已就绪";
-        UiDraw.drawText(g, font, greeting, cx - font.width(greeting) / 2, cy + 44, t.text(), false);
-        String hint = "发送消息开始对话，或选择常用指令：";
-        UiDraw.drawText(g, font, hint, cx - font.width(hint) / 2, cy + 58, t.text2(), false);
+        var availability = ChatAvailability.of(store.wsStatus(), store.snapshot());
+        boolean ready = availability == ChatAvailability.READY;
+        boolean suggest = ready && inputBox.getValue().isBlank() && areaH >= 106;
+        int cy = areaY + (areaH - (suggest ? 100 : 68)) / 2;
+        UiDraw.drawMark(g, cx - 16, cy, 32);
+        String greeting = ready ? "今天想一起做什么？" : availability.status;
+        UiDraw.drawText(g, font, greeting, cx - font.width(greeting) / 2, cy + 42, t.text(), false);
+        String hint = switch (availability) {
+            case READY -> "按 Enter 发送消息";
+            case OFFLINE -> "先在 MineCompanion 中启动伙伴";
+            case JOINING, CONNECTING -> "连接好后就可以发消息了";
+        };
+        UiDraw.drawText(g, font, hint, cx - font.width(hint) / 2, cy + 57, t.text2(), false);
+        if (!suggest) return;
 
-        String[] starters = {"跟着我。", "你现在在哪里？", "帮我挖一块铁矿。"};
+        String[] starters = {"跟我来", "你在哪里？", "背包里有什么？"};
         int chipY = cy + 78;
         int totalChipW = 0;
         for (String s : starters) {
             totalChipW += font.width(s) + 16 + 6;
         }
-        int sx = cx - Math.min(chatW - 24, totalChipW) / 2;
+        int sx = cx - Math.min(chatW - 24, totalChipW - 6) / 2;
         for (String starter : starters) {
             int cw = font.width(starter) + 16;
             if (sx + cw > chatX + chatW - 10) {
@@ -570,24 +569,13 @@ public class CompanionChatScreen extends Screen {
             boolean hov = UiDraw.hit(mouseX, mouseY, sx, chipY, cw, 20);
             UiDraw.drawButton(g, font, sx, chipY, cw, 20, starter, hov, true, t.s1(), t.hair(), t.text());
             hitActions.add(new HitAction(sx, chipY, cw, 20, () -> {
-                controller.sendChat(starter);
+                if (inputBox.getValue().isBlank()) inputBox.setValue(starter);
+                setFocused(inputBox);
+                inputBox.setFocused(true);
                 pinBottom = true;
             }));
             sx += cw + 6;
         }
-    }
-
-    private String revealText(ChatMessage msg, long nowMs) {
-        if (msg.role() != MessageRole.COMPANION || msg.completedAtMs() <= 0L) {
-            return msg.text();
-        }
-        long elapsed = nowMs - msg.completedAtMs();
-        if (elapsed >= 320L || msg.text().length() <= 16) {
-            return msg.text();
-        }
-        int targetCp = Math.max(1, (int) Math.ceil(msg.text().codePointCount(0, msg.text().length()) * (elapsed / 320.0)));
-        int offset = msg.text().offsetByCodePoints(0, Math.min(targetCp, msg.text().codePointCount(0, msg.text().length())));
-        return msg.text().substring(0, offset);
     }
 
     private void drawComposer(
@@ -598,13 +586,12 @@ public class CompanionChatScreen extends Screen {
             float partialTick
     ) {
         int barY = panelY + panelH - COMPOSER_H;
-        g.fill(chatX, barY, chatX + chatW, barY + 1, t.hair());
         int boxX = chatX + 10;
-        int boxY = barY + 6;
+        int boxY = barY + 3;
         int boxW = chatW - 20;
         int boxH = COMPOSER_H - 12;
         int border = inputBox != null && inputBox.isFocused() ? t.withAlpha(t.accent(), 0.75f) : t.hair();
-        UiDraw.drawCard(g, boxX, boxY, boxW, boxH, 5, t.s1(), border);
+        UiDraw.drawCard(g, boxX, boxY, boxW, boxH, 10, t.s1(), border);
 
         repositionInputBox();
         if (inputBox != null) {
@@ -614,12 +601,14 @@ public class CompanionChatScreen extends Screen {
 
         int sendW = 46;
         int sendX = boxX + boxW - sendW - 4;
-        int sendY = boxY + 2;
-        boolean canSend = inputBox != null && !inputBox.getValue().trim().isEmpty();
-        boolean sendHov = UiDraw.hit(mouseX, mouseY, sendX, sendY, sendW, boxH - 4);
-        UiDraw.drawButton(g, font, sendX, sendY, sendW, boxH - 4, "发送",
+        int sendY = boxY + 4;
+        var store = controller.store();
+        var availability = ChatAvailability.of(store.wsStatus(), store.snapshot());
+        boolean canSend = availability.enabled(inputBox.getValue());
+        boolean sendHov = UiDraw.hit(mouseX, mouseY, sendX, sendY, sendW, boxH - 8);
+        UiDraw.drawButton(g, font, sendX, sendY, sendW, boxH - 8, availability.action,
                 sendHov, canSend, t.accent(), 0, t.onAccent());
-        hitActions.add(new HitAction(sendX, sendY, sendW, boxH - 4, this::submitCurrentInput));
+        hitActions.add(new HitAction(sendX, sendY, sendW, boxH - 8, this::submitCurrentInput));
     }
 
     private void repositionInputBox() {
@@ -627,8 +616,13 @@ public class CompanionChatScreen extends Screen {
             return;
         }
         int barY = panelY + panelH - COMPOSER_H;
-        inputBox.setX(chatX + 17);
-        inputBox.setY(barY + 13);
+        inputBox.visible = !layout.detailsOnly();
+        if (!inputBox.visible) {
+            inputBox.setFocused(false);
+            return;
+        }
+        inputBox.setX(chatX + 20);
+        inputBox.setY(barY + 14);
         inputBox.setWidth(Math.max(60, chatW - 88));
     }
 
@@ -660,9 +654,11 @@ public class CompanionChatScreen extends Screen {
     }
 
     protected void submitCurrentInput() {
-        if (inputBox == null) {
-            return;
-        }
+        if (inputBox == null || layout.detailsOnly()) return;
+        var store = controller.store();
+        var availability = ChatAvailability.of(store.wsStatus(), store.snapshot());
+        if (availability == ChatAvailability.OFFLINE) controller.connectAutoOrLatest();
+        if (availability != ChatAvailability.READY) return;
         String raw = inputBox.getValue();
         if (raw == null || raw.trim().isEmpty()) {
             return;
@@ -677,9 +673,11 @@ public class CompanionChatScreen extends Screen {
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
         if (key == InputConstants.KEY_ESCAPE) {
-            onClose();
+            if (layout.detailsOnly()) toggleDetails();
+            else onClose();
             return true;
         }
+        if (layout.detailsOnly()) return false;
         if ((key == InputConstants.KEY_RETURN || key == InputConstants.KEY_NUMPADENTER)
                 && inputBox != null && inputBox.isFocused()) {
             submitCurrentInput();
@@ -693,6 +691,7 @@ public class CompanionChatScreen extends Screen {
 
     @Override
     public boolean charTyped(CharacterEvent event) {
+        if (layout.detailsOnly()) return false;
         if (inputBox != null && inputBox.isFocused() && inputBox.charTyped(event)) {
             return true;
         }
@@ -741,7 +740,7 @@ public class CompanionChatScreen extends Screen {
                 return true;
             }
         }
-        return super.mouseClicked(event, doubleClick);
+        return !layout.detailsOnly() && super.mouseClicked(event, doubleClick);
     }
 
     @Override
@@ -799,5 +798,6 @@ public class CompanionChatScreen extends Screen {
 
     private record HitAction(int x, int y, int w, int h, Runnable run) {}
     private record BubbleHit(int x, int y, int w, int h, ChatMessage message) {}
+    private record TextBlock(List<String> lines, int width) {}
     private record MeasuredBlock(ChatMessage message, List<String> lines, int yOffset, int w, int h, int headerSpace) {}
 }

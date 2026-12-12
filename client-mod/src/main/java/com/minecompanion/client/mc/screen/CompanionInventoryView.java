@@ -67,7 +67,7 @@ public final class CompanionInventoryView {
         int gridX = x + Math.max(0, (width - gridW) / 2);
 
         // Equipment row: 4 armor slots (5-8), spacer, main hand (ref), off-hand (45)
-        UiDraw.drawText(g, font, "装备与手持（只读）", x, curY, t.text2(), false);
+        UiDraw.drawText(g, font, "装备与手持", x, curY, t.text2(), false);
         curY += 12;
 
         // Armor 5..8
@@ -82,14 +82,14 @@ public final class CompanionInventoryView {
 
         // Main hand (reference from equipment.hand, never double counted)
         int mainX = gridX + 5 * SLOT_SIZE;
-        HoveredSlot mainHover = drawSlot(g, font, inv.mainHand(), mainX, curY, "主手（引用快捷栏）", mouseX, mouseY, t);
+        HoveredSlot mainHover = drawSlot(g, font, inv.mainHand(), mainX, curY, "主手", mouseX, mouseY, t);
         if (mainHover != null) {
             hovered = mainHover;
         }
 
         // Off-hand (slot 45)
         int offX = gridX + 6 * SLOT_SIZE + 4;
-        HoveredSlot offHover = drawSlot(g, font, inv.offHand(), offX, curY, "副手（槽位 45）", mouseX, mouseY, t);
+        HoveredSlot offHover = drawSlot(g, font, inv.offHand(), offX, curY, "副手", mouseX, mouseY, t);
         if (offHover != null) {
             hovered = offHover;
         }
@@ -174,7 +174,7 @@ public final class CompanionInventoryView {
             McTheme t
     ) {
         int curY = y;
-        UiDraw.drawText(g, font, "库存摘要（旧后端聚合）", x, curY, t.text2(), false);
+        UiDraw.drawText(g, font, "背包概览", x, curY, t.text2(), false);
         curY += 13;
 
         HoveredSlot hovered = null;
@@ -193,7 +193,7 @@ public final class CompanionInventoryView {
             if (sy + SLOT_SIZE > y + height) {
                 break;
             }
-            HoveredSlot h = drawSlot(g, font, items.get(i), sx, sy, "聚合库存", mouseX, mouseY, t);
+            HoveredSlot h = drawSlot(g, font, items.get(i), sx, sy, "背包", mouseX, mouseY, t);
             if (h != null) {
                 hovered = h;
             }

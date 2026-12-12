@@ -27,7 +27,7 @@ public final class HelpRequestCard {
         }
         int textW = Math.max(80, width - 24);
         List<String> subLines = TextWrapper.wrap(card.subtitle(), textW, font::width);
-        int h = 18 + subLines.size() * 11 + 26;
+        int h = 18 + Math.min(2, subLines.size()) * 11 + 26;
         if (!card.itemOptions().isEmpty()) {
             h += 22;
         }
@@ -54,11 +54,16 @@ public final class HelpRequestCard {
         UiDraw.drawCard(g, x, y, width, cardH, 6, t.helpCardBg(), t.helpCardBorder());
 
         UiDraw.drawStatusDot(g, x + 10, y + 10, 5, t.waiting());
-        UiDraw.drawText(g, font, "协作请求 · " + card.title(), x + 17, y + 6, t.waiting(), false);
+        UiDraw.drawText(g, font, TextWrapper.ellipsize("协作请求 · " + card.title(),
+                width - 26, font::width), x + 17, y + 6, t.waiting(), false);
 
         int curY = y + 18;
-        List<String> subLines = TextWrapper.wrap(card.subtitle(), Math.max(80, width - 20), font::width);
-        for (String line : subLines) {
+        List<String> subLines = TextWrapper.wrap(card.subtitle(), Math.max(80, width - 24), font::width);
+        for (int i = 0; i < Math.min(2, subLines.size()); i++) {
+            String line = subLines.get(i);
+            if (i == 1 && subLines.size() > 2) {
+                line = TextWrapper.ellipsize(line + "…", width - 20, font::width);
+            }
             UiDraw.drawText(g, font, line, x + 10, curY, t.text(), false);
             curY += 11;
         }

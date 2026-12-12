@@ -88,7 +88,9 @@ public final class CompanionSessionController {
     public void onClientTick() {
         long now = System.currentTimeMillis();
         WsStatus status = store.wsStatus();
-        if (status == WsStatus.DISCONNECTED && apiClient.canAutoDiscover()
+        // Opening the panel before the launcher may have produced a missing-file error.
+        boolean missing = status == WsStatus.ERROR && apiClient.activeCredential() == null;
+        if ((status == WsStatus.DISCONNECTED || missing) && apiClient.canAutoDiscover()
                 && now - lastDiscoverAttemptMs >= AUTO_DISCOVER_INTERVAL_MS) {
             lastDiscoverAttemptMs = now;
             CredentialFile cred = resolvePreferredCredential();

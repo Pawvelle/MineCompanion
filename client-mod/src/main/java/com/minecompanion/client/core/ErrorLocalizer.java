@@ -9,14 +9,14 @@ public final class ErrorLocalizer {
     public static String localizeApiError(int httpStatus, String errorCode) {
         if (errorCode != null) {
             return switch (errorCode) {
-                case "unauthorized" -> "连接凭证已失效或权限不匹配，请重新选择或刷新本机凭证。";
+                case "unauthorized" -> "连接已失效，请在设置里重新连接伙伴。";
                 case "invalid_host_or_origin" -> "客户端安全校验未通过，仅允许本机回环连接。";
-                case "session_changed" -> "智能体服务会话已刷新，正在同步最新状态。";
+                case "session_changed" -> "伙伴已重新启动，正在同步状态。";
                 case "id_conflict" -> "命令编号冲突，请稍后重新发送。";
                 case "nothing_to_resume" -> "当前没有可继续的暂停任务。";
-                case "queue_full" -> "消息队列已满，请等智能体处理完当前指令后再发。";
+                case "queue_full" -> "消息队列已满，请等伙伴处理完当前指令后再发。";
                 case "too_many_subscriptions" -> "连接订阅数已达上限，请关闭多余客户端连接后重试。";
-                case "agent_unavailable" -> "智能体核心尚未就绪，请等待后端完成游戏连接。";
+                case "agent_unavailable" -> "伙伴正在加入世界，请稍候。";
                 case "invalid_text" -> "消息不能为空，且长度不能超过 512 个字符。";
                 case "invalid_config" -> "设置参数超出允许范围（最大步数 1–30，进食阈值 1–19）。";
                 case "invalid_cursor" -> "事件同步游标无效，正在重新获取完整快照。";
@@ -25,7 +25,7 @@ public final class ErrorLocalizer {
             };
         }
         return switch (httpStatus) {
-            case 401 -> "连接凭证可能已失效，请检查最新 .local 凭证文件。";
+            case 401 -> "连接已过期，请重新连接伙伴。";
             case 403 -> "本机连接校验被拒绝（403）。";
             case 413 -> "消息体超出后端限制（8192 字节）。";
             case 429 -> "请求过于频繁或队列已满，请稍后再试。";
@@ -36,13 +36,13 @@ public final class ErrorLocalizer {
 
     public static String localizeTransportFailure(String detail) {
         if (detail != null && detail.toLowerCase().contains("timed out")) {
-            return "等待后端响应超时，请检查 MineCompanion Python 服务是否仍在运行。";
+            return "伙伴暂时没有回应，请检查启动器中的连接状态。";
         }
-        return "无法连接到 MineCompanion 后端，请确认 Python 服务已启动并生成了最新凭证。";
+        return "连接中断，请确认启动器里的伙伴仍在运行。";
     }
 
     public static String localizeCredentialMissing() {
-        return "未找到有效的 .local/client-v1-*.json 凭证文件，请先使用 --client-port 0 启动后端，或在设置中手动选择。";
+        return "请先在 MineCompanion 中启动伙伴，再点「重连」。";
     }
 
     public static String localizeLifecycle(String lifecycle) {
@@ -114,6 +114,25 @@ public final class ErrorLocalizer {
             case "failed" -> "已失败";
             case "cancelled" -> "已取消";
             default -> status;
+        };
+    }
+
+    public static String activity(ClientModels.TaskState task) {
+        if (task == null) return "空闲";
+        if (task.isPausedOrWaiting() || task.skill() == null || !task.isActive()) {
+            return localizeTaskStatus(task.status());
+        }
+        return switch (task.skill()) {
+            case "follow" -> "正在跟随";
+            case "navigate_to" -> "正在赶路";
+            case "collect_block" -> "正在采集";
+            case "craft_item" -> "正在合成";
+            case "smelt_item" -> "正在烧炼";
+            case "give_item" -> "正在交付";
+            case "explore_area", "scan_surroundings" -> "正在探索";
+            case "eat_food" -> "正在进食";
+            case "hunt_food" -> "正在寻找食物";
+            default -> localizeTaskStatus(task.status());
         };
     }
 

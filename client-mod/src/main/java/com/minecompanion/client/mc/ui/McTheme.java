@@ -31,53 +31,21 @@ public record McTheme(
         int helpCardBorder
 ) {
     public static final McTheme DARK = new McTheme(
-            true,
-            0x66000000,
-            0xF01C1C1F,
-            0xFF1C1C1F,
-            0x12FFFFFF,
-            0x1DFFFFFF,
-            0x2EFFFFFF,
-            0x1AFFFFFF,
-            0x20FFFFFF,
-            0xFFF3F3F5,
-            0xFFA6A6B0,
-            0xFF70707A,
-            0xFF2F80ED,
-            0x2E2F80ED,
-            0xFFFFFFFF,
-            0xFF32D74B,
-            0xFFFF9F0A,
-            0xFFFF453A,
-            0xFF254C82,
-            0xFF26272C,
-            0x28FF9F0A,
-            0x80FF9F0A
+            true, 0x68090C0B, 0xFB1A1C1D, 0xFF1A1C1D,
+            0xFF242728, 0xFF303434, 0xFF59605D, 0xFF323637, 0xFF424745,
+            0xFFF1F3F1, 0xFFBBC4C0, 0xFF9CA5A1,
+            0xFFBDE9BB, 0xFF334438, 0xFF16291B,
+            0xFFA6D8AA, 0xFFECC689, 0xFFFFABA2,
+            0xFF34483C, 0xFF242728, 0xFF332F26, 0xFF66563F
     );
 
     public static final McTheme LIGHT = new McTheme(
-            false,
-            0x44000000,
-            0xF2F7F7FA,
-            0xFFF7F7FA,
-            0x0C000000,
-            0x15000000,
-            0x24000000,
-            0x18000000,
-            0x1E000000,
-            0xFF121216,
-            0xFF5D5D66,
-            0xFF8C8C96,
-            0xFF0A84FF,
-            0x240A84FF,
-            0xFFFFFFFF,
-            0xFF28B446,
-            0xFFE68600,
-            0xFFE53935,
-            0xFF1A73E8,
-            0xFFE9EBEF,
-            0x22E68600,
-            0x88E68600
+            false, 0x530F1513, 0xFCF9FAF7, 0xFFF9FAF7,
+            0xFFEEF0ED, 0xFFE4E8E4, 0xFFB0BCB4, 0xFFDFE5DF, 0xFFCAD4CA,
+            0xFF18231E, 0xFF44554B, 0xFF647269,
+            0xFF275E42, 0xFFD8E9D9, 0xFFFFFFFF,
+            0xFF276445, 0xFF855313, 0xFFAD3931,
+            0xFFDDECDD, 0xFFEDF1EC, 0xFFFBF2DF, 0xFFDAC9AC
     );
 
     public static McTheme of(ThemeMode mode) {

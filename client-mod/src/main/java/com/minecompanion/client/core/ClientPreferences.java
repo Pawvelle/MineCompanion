@@ -50,7 +50,7 @@ public final class ClientPreferences {
     private long hudDurationMs = 9000L;
     private ThemeMode themeMode = ThemeMode.DARK;
     private ScaleMode scaleMode = ScaleMode.AUTO;
-    private boolean profileCollapsed = false;
+    private boolean profileCollapsed = true;
 
     public static ClientPreferences load(Path file) {
         ClientPreferences prefs = new ClientPreferences();

@@ -92,7 +92,7 @@ public final class CompanionHudOverlay {
         if (task.isWaitingForPlayer()) {
             return "等待协助 · 按 G 查看";
         }
-        String skill = task.skill() != null ? task.skill() : ErrorLocalizer.localizeTaskStatus(task.status());
+        String skill = ErrorLocalizer.activity(task);
         String steps = task.steps() != null ? " (" + task.steps() + "步)" : "";
         return skill + steps;
     }
