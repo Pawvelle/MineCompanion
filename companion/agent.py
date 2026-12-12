@@ -36,6 +36,7 @@ from .scheduler import TaskScheduler
 from .schemas import Action, Event, SkillResult, State
 from .skills.navigation import parse_absolute_navigation
 from .survival import SurvivalMonitor, SuspendedTask
+from .task_manager import TaskManager
 from .verifier import ExecutionVerifier
 from .world import block_cell
 
@@ -110,6 +111,7 @@ class Agent:
         events: EventJournal | None = None,
         native_chat: bool = True,
         auto_follow: bool = False,
+        cognitive_mode: Literal["lightweight", "advanced"] = "lightweight",
         on_error: Callable[[str], None] | None = None,
     ):
         self.game = game
@@ -143,10 +145,12 @@ class Agent:
             data=self.data,
             context_builder=self.context_builder,
             verifier=self.verifier,
+            cognitive_mode=cognitive_mode,
             on_step=self._task_step,
         )
         self.persona = persona
         self.survival = survival if survival is not None else SurvivalMonitor()
+        self.task_manager = TaskManager()
         self.active_plan: TaskPlan | None = None
         self.paused_task: SuspendedTask | None = None
         self.last_plan: TaskPlan | None = None
@@ -257,17 +261,30 @@ class Agent:
 
     async def _handle(self, player: str, text: str, generation: int) -> None:
         owner = player == self.owner
-        fast_stop = owner and bool(STOP.match(text.strip()))
-        concurrent_chat = bool(
-            (self.active_plan or self.paused_task or self.scheduler.active)
-            and (QUIET_CHAT.match(text.strip()) or asks_current_position(text))
+        stripped = text.strip()
+        asks_pos = asks_current_position(text)
+        hypothetical = is_hypothetical(text)
+        has_paused = self.paused_task is not None or self.task_manager.peek_paused() is not None
+        turn_kind = self.task_manager.classify_turn(
+            stripped,
+            has_active_plan=self.active_plan is not None,
+            has_paused=has_paused,
+            has_help=self.help_needed is not None,
+            has_active_action=self.scheduler.active is not None,
+            asks_position=asks_pos,
+            is_hypothetical_msg=hypothetical,
         )
-        if owner and self.help_needed and not fast_stop and not concurrent_chat:
-            concurrent_chat = (
-                not NEW_ACTION.match(text.strip())
-                and parse_goal_intent(self.data, text, player)[0] is None
-            )
-        can_command = owner and not is_hypothetical(text) and not concurrent_chat
+        if (
+            turn_kind == "command"
+            and (self.active_plan or has_paused or self.scheduler.active)
+            and QUIET_CHAT.match(stripped)
+        ):
+            turn_kind = "chat"
+        fast_stop = owner and (bool(STOP.match(stripped)) or turn_kind == "urgent_stop")
+        concurrent_chat = turn_kind == "chat"
+        if not fast_stop and self.help_needed and NEW_ACTION.match(stripped) and owner:
+            concurrent_chat = False
+        can_command = owner and not hypothetical and not concurrent_chat and turn_kind != "queue"
         if owner and not fast_stop and generation != self.scheduler.generation:
             return
         if can_command:
@@ -290,12 +307,29 @@ class Agent:
                 can_command and request != self._owner_request
             ):
                 return
-            if owner and self.paused_task and RESUME.fullmatch(text.strip()):
+            if owner and turn_kind == "queue" and self.active_plan is not None:
+                turn = self._turn.get()
+                queued = self.task_manager.enqueue_followup(
+                    stripped,
+                    turn.id if turn else None,
+                    turn.origin if turn else "vanilla",
+                    generation,
+                )
+                reply = (
+                    "好的，我先把眼前这件事处理完，紧接着就去办。"
+                    if queued
+                    else "待办队列已经排满，等手头忙完再告诉我吧。"
+                )
+                await self.report(reply, generation=generation)
+                return
+            if owner and has_paused and (turn_kind == "resume" or RESUME.fullmatch(stripped)):
+                if self.paused_task is None:
+                    self.paused_task = self.task_manager.pop_paused()
                 if not await self.resume_paused(generation):
-                    request = self.help_needed
+                    help_req = self.help_needed
                     await self.report(
-                        help_reply(request, self.data, english=english_for(text))
-                        if request
+                        help_reply(help_req, self.data, english=english_for(text))
+                        if help_req
                         else (
                             "I can't safely resume yet."
                             if english_for(text)
@@ -342,12 +376,35 @@ class Agent:
                 or guiding
                 or switch_from_follow
             ):
+                captured = self.survival.capture(self)
+                if (
+                    captured is not None
+                    and captured.kind == "plan"
+                    and captured.plan is not None
+                    and (captured.plan.steps or captured.plan.target_item)
+                    and not STOP.match(captured.plan.goal.strip())
+                    and not asks_current_position(captured.plan.goal)
+                ):
+                    self.task_manager.push_paused(
+                        replace(
+                            captured,
+                            plan=replace(
+                                captured.plan,
+                                steps=list(captured.plan.steps),
+                                seen_fingerprints=set(captured.plan.seen_fingerprints),
+                            ),
+                        )
+                    )
+                elif self.paused_task is not None and self.paused_task.plan is not None:
+                    self.task_manager.push_paused(self.paused_task)
                 self.survival.clear_suspended()
                 preempted = await self.scheduler.preempt()
                 generation = preempted.data["stop_generation"]
                 if generation != self.scheduler.generation or request != self._owner_request:
                     return
             if can_command:
+                if self.paused_task is not None and self.paused_task.plan is not None:
+                    self.task_manager.push_paused(self.paused_task)
                 self.paused_task = None
             completed = await self._react_plan(player, text, can_command, generation)
             if completed.final_reply:
@@ -358,6 +415,17 @@ class Agent:
                     state.username,
                     expected_generation=completed.reply_generation,
                 )
+            if (
+                can_command
+                and completed.termination
+                not in {"cancelled", "waiting_for_player", "continuous_started"}
+                and self.active_plan is None
+                and self.paused_task is None
+                and not self._stay_put
+                and self.scheduler.active is None
+                and self.task_manager.task_queue
+            ):
+                await self._drain_followup_queue(self.scheduler.generation)
         except (ModelError, GameError) as exc:
             if self.on_error:
                 self.on_error(str(exc))
@@ -538,6 +606,7 @@ class Agent:
             )
         if self.paused_task:
             self.paused_task.resume_when_safe = False
+            self.task_manager.push_paused(self.paused_task)
         self.active_plan = None
         self.survival.clear_suspended()
         return await self.scheduler.stop(reason="player_stop")
@@ -555,6 +624,9 @@ class Agent:
         self, generation: int, *, guidance: tuple[int, int, int] | None = None
     ) -> bool:
         pending = self.paused_task
+        if pending is None:
+            pending = self.task_manager.pop_paused()
+            self.paused_task = pending
         if (
             pending is None
             or self.active_plan is not None
@@ -584,7 +656,15 @@ class Agent:
             if request.kind != "route" or not pending.guide_action_id:
                 return False
         if self.scheduler.active:
-            if self.scheduler.active[0] != pending.guide_action_id:
+            preemptable = (
+                self.scheduler.active[0] == pending.guide_action_id
+                or self._background_follow
+                or (
+                    self.scheduler.last_continuous is not None
+                    and self.scheduler.last_continuous[0] == "follow"
+                )
+            )
+            if not preemptable:
                 return False
             stopped = await self.scheduler.preempt()
             generation = stopped.data["stop_generation"]
@@ -606,6 +686,11 @@ class Agent:
                 pending.plan.space.last_discovery = None
         self._stay_put = False
         self._background_follow = False
+        if pending.plan is not None:
+            for queued_paused in list(self.task_manager.paused_stack):
+                if queued_paused.plan and queued_paused.plan.goal_id == pending.plan.goal_id:
+                    self.task_manager.paused_stack.remove(queued_paused)
+                    break
         self.paused_task = None
         source = self._turn.get()
         if pending.client_only and source is None:
@@ -783,6 +868,7 @@ class Agent:
                     waiting_since=time.monotonic(),
                     client_only=bool((source := self._turn.get()) and source.origin == "client"),
                 )
+                self.task_manager.push_paused(self.paused_task)
                 if self.events:
                     self._start_task_event(finished)
                     self.events.publish(
@@ -1031,6 +1117,22 @@ class Agent:
                         )
                         tasks.add(ftask)
                         ftask.add_done_callback(lambda done: self._chat_done(tasks, done))
+                if (
+                    self.task_manager.task_queue
+                    and self.active_plan is None
+                    and self.paused_task is None
+                    and not self._stay_put
+                    and (self.scheduler.active is None or self._background_follow)
+                    and not any(t.get_name() == "followup_task" and not t.done() for t in tasks)
+                ):
+                    if self._background_follow and self.scheduler.active is not None:
+                        await self.scheduler.preempt()
+                    ft = asyncio.create_task(
+                        self._drain_followup_queue(self.scheduler.generation),
+                        name="followup_task",
+                    )
+                    tasks.add(ft)
+                    ft.add_done_callback(lambda done: self._chat_done(tasks, done))
                 await asyncio.sleep(0.2)
         finally:
             for task in tasks:
@@ -1092,10 +1194,53 @@ class Agent:
         else:
             self._auto_follow_cooldown_until = time.monotonic() + 4.0
 
+    async def _drain_followup_queue(self, generation: int) -> None:
+        while self.task_manager.task_queue:
+            if (
+                not self.scheduler.is_current(generation)
+                or self.active_plan is not None
+                or self.paused_task is not None
+                or self._stay_put
+                or (self.scheduler.active is not None and not self._background_follow)
+            ):
+                return
+            queued = self.task_manager.pop_followup()
+            if queued is None:
+                return
+            origin: Literal["vanilla", "client"] = (
+                "client" if queued.origin == "client" else "vanilla"
+            )
+            turn = InputTurn(queued.command_id or uuid4().hex, origin)
+            token = self._turn.set(turn)
+            try:
+                completed = await self._react_plan(self.owner, queued.goal, True, generation)
+                if completed.final_reply:
+                    state = await self.game.state()
+                    await self._send_reply(
+                        self.owner,
+                        queued.goal,
+                        task_reply(completed, self.data),
+                        state.username,
+                        expected_generation=completed.reply_generation,
+                    )
+                if completed.termination in {
+                    "cancelled",
+                    "waiting_for_player",
+                    "continuous_started",
+                }:
+                    return
+                generation = self.scheduler.generation
+            finally:
+                if not turn.finished and self.events:
+                    self.events.publish("chat.completed", {"id": turn.id, "status": "interrupted"})
+                self._turn.reset(token)
+
     async def _invalidate(self, *, death: bool = False) -> None:
         self._background_follow = False
         if death:
             self.paused_task = None
+            self.task_manager.clear_paused()
+            self.task_manager.clear_queue()
             self._stay_put = False
             self._auto_follow_cooldown_until = time.monotonic() + 2.0
         elif self.help_needed and self.paused_task:

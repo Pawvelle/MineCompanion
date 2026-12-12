@@ -61,18 +61,38 @@ class SkillRegistry:
             for skill in self.skills.values()
         ]
 
-    async def run(self, name: str, arguments: dict, context: SkillContext) -> SkillResult:
+    def resolve(self, name: str) -> Skill | None:
         skill = self.skills.get(name)
+        if skill is not None:
+            return skill
+        lowered = name.strip().lower()
+        for key, candidate in self.skills.items():
+            if key.lower() == lowered:
+                return candidate
+        return None
+
+    async def run(self, name: str, arguments: dict, context: SkillContext) -> SkillResult:
+        skill = self.resolve(name)
         if not skill:
-            return SkillResult(status="failed", message="该技能未注册。")
+            return SkillResult(status="failed", message=f"该技能未注册：{name}。")
         if skill.owner_only and not context.owner:
             return SkillResult(status="failed", message="只有授权玩家可以下达动作指令。")
         if context.is_cancelled():
             return SkillResult(status="cancelled", message="指令已失效。")
         try:
             parameters = skill.parameters.model_validate(arguments)
-        except ValidationError:
-            return SkillResult(status="failed", message="技能参数无效。")
+        except ValidationError as exc:
+            fields = ", ".join(
+                ".".join(map(str, err["loc"])) or "arguments"
+                for err in exc.errors(include_input=False)
+            )
+            return SkillResult(
+                status="failed",
+                message=(
+                    f"技能参数无效（字段 {fields} 不符合 schema，"
+                    "请按参数类型与范围修正或省略可选字段）。"
+                ),
+            )
 
         scheduler = context.scheduler
         action_owner = ActionOwner()

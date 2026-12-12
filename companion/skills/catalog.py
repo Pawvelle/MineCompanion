@@ -1,7 +1,7 @@
 """Explicit allowlist maintained alongside the matching Bridge action modules."""
 
 from ..registry import SkillRegistry
-from . import collect, craft, eat, explore, give, navigation, smelt
+from . import collect, craft, eat, explore, give, hunt, navigation, perception, smelt
 from .basic import basic_registry
 
 
@@ -14,4 +14,6 @@ def create_registry() -> SkillRegistry:
     give.register(registry)
     eat.register(registry)
     explore.register(registry)
+    hunt.register(registry)
+    perception.register(registry)
     return registry

@@ -14,6 +14,21 @@ const {
 
 const seenCode = error => error ? 'no_safe_route' : 'resource_unseen'
 const posKey = pos => `${pos.x},${pos.y},${pos.z}`
+const CROP_MATURE_AGE = {
+  wheat: 7,
+  carrots: 7,
+  potatoes: 7,
+  beetroots: 3,
+  sweet_berry_bush: 2
+}
+
+function isMatureCrop(block, blockName) {
+  const minAge = CROP_MATURE_AGE[blockName]
+  if (minAge === undefined) return true
+  const rawAge = block?._properties?.age ?? block?.getProperties?.()?.age
+  if (rawAge === undefined || rawAge === null) return true
+  return Number(rawAge) >= minAge
+}
 
 const { clearLeafNear, leaveCanopy, limitDescent, protectsFooting, visibleBlock, walkWithRecovery } = require('./terrain')
 
@@ -120,10 +135,12 @@ module.exports = {
         const seen = (bot.findBlocks({
           matching: blockDef.id, point: origin, maxDistance: 24, count: 16,
           useExtraInfo: block => !isUnderBotFeet(bot, block.position) &&
-            !protectsFooting(bot, block.position) && visibleBlock(bot, block)
+            !protectsFooting(bot, block.position) && visibleBlock(bot, block) &&
+            isMatureCrop(block, blockName)
         })).filter(pos => !failedKeys.has(posKey(pos)) && !isUnderBotFeet(bot, pos) &&
           !protectsFooting(bot, pos) &&
-          visibleBlock(bot, bot.blockAt(pos)))
+          visibleBlock(bot, bot.blockAt(pos)) &&
+          isMatureCrop(bot.blockAt(pos), blockName))
         const score = pos => distanceToCenter(origin, pos) + Math.abs(pos.y - origin.y) * 2.5
         const targetPos = seen.sort((a, b) => score(a) - score(b))[0]
         if (!targetPos) break
@@ -221,7 +238,11 @@ module.exports = {
         if (signal.aborted) return
 
         try {
-          await digWithTimeout(bot, targetBlock, signal, 12000)
+          if (blockName === 'sweet_berry_bush' && typeof bot.activateBlock === 'function') {
+            await bot.activateBlock(targetBlock)
+          } else {
+            await digWithTimeout(bot, targetBlock, signal, 12000)
+          }
           minedBlocks += 1
         } catch {
           if (signal.aborted) return

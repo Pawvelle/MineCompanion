@@ -4,35 +4,95 @@ const { goals } = require('mineflayer-pathfinder')
 const { stopMovement, validIdentifier } = require('./helpers')
 const { directions, protectsFooting, staircaseStep, visibleBlock, walkWithRecovery } = require('./terrain')
 
-const allowed = new Set(['target', 'distance', 'strategy', 'heading', 'relocate'])
+const allowed = new Set(['target', 'category', 'distance', 'strategy', 'heading', 'relocate'])
 const explorations = new WeakMap()
 const point = ({ x, y, z }) => ({ x, y, z })
+
+const CATEGORY_BLOCKS = {
+  food: ['sweet_berry_bush', 'melon', 'pumpkin', 'wheat', 'carrots', 'potatoes', 'beetroots', 'hay_block', 'red_mushroom', 'brown_mushroom'],
+  wood: ['oak_log', 'birch_log', 'spruce_log', 'dark_oak_log', 'jungle_log', 'acacia_log', 'mangrove_log', 'cherry_log'],
+  ore: ['coal_ore', 'deepslate_coal_ore', 'iron_ore', 'deepslate_iron_ore', 'copper_ore', 'deepslate_copper_ore', 'gold_ore', 'deepslate_gold_ore', 'diamond_ore', 'deepslate_diamond_ore'],
+  any: ['sweet_berry_bush', 'melon', 'pumpkin', 'wheat', 'carrots', 'oak_log', 'birch_log', 'spruce_log', 'coal_ore', 'iron_ore', 'crafting_table', 'chest']
+}
+const FOOD_ANIMALS = new Set(['cow', 'pig', 'sheep', 'chicken', 'rabbit'])
+
+function isUsableBlock(bot, block, nearbyFace = false) {
+  if (!visibleBlock(bot, block)) return false
+  const feet = bot.entity.position.floored()
+  const { x, y, z } = block.position
+  if (protectsFooting(bot, block.position)) return false
+  if (nearbyFace && (y < feet.y - 1 || y > feet.y + 3 ||
+      Math.hypot(x - feet.x, z - feet.z) > 3)) return false
+  return !(x === feet.x && z === feet.z && y < feet.y)
+}
 
 function inspect(bot, target, nearbyFace = false) {
   const id = target && bot.registry.blocksByName[target]?.id
   if (!Number.isInteger(id)) return null
-  const feet = bot.entity.position.floored()
-  const usable = block => {
-    if (!visibleBlock(bot, block)) return false
-    const { x, y, z } = block.position
-    if (protectsFooting(bot, block.position)) return false
-    if (nearbyFace && (y < feet.y - 1 || y > feet.y + 3 ||
-        Math.hypot(x - feet.x, z - feet.z) > 3)) return false
-    return !(x === feet.x && z === feet.z && y < feet.y)
-  }
-  const [pos] = bot.findBlocks({ matching: id, maxDistance: 16, count: 1, useExtraInfo: usable })
-  return pos && usable(bot.blockAt(pos)) ? point(pos) : null
+  const [pos] = bot.findBlocks({ matching: id, maxDistance: 16, count: 1, useExtraInfo: b => isUsableBlock(bot, b, nearbyFace) })
+  return pos && isUsableBlock(bot, bot.blockAt(pos), nearbyFace) ? point(pos) : null
 }
 
-async function explore(bot, { target, distance = 16, strategy = 'surface', heading, relocate = false }, signal) {
+function inspectCategory(bot, category) {
+  const discovered = []
+  let firstPos = null
+  const blockNames = CATEGORY_BLOCKS[category] || []
+  const ids = blockNames.map(n => bot.registry.blocksByName[n]?.id).filter(Number.isInteger)
+  if (ids.length > 0) {
+    const positions = bot.findBlocks({
+      matching: ids,
+      maxDistance: 16,
+      count: 6,
+      useExtraInfo: b => isUsableBlock(bot, b, false)
+    })
+    for (const pos of positions) {
+      const block = bot.blockAt(pos)
+      if (!block) continue
+      const p = point(pos)
+      if (!firstPos) firstPos = p
+      discovered.push({ kind: 'block', name: block.name, position: p })
+    }
+  }
+  if (category === 'food' || category === 'any') {
+    const origin = bot.entity.position
+    const animals = Object.values(bot.entities || {})
+      .filter(e => e && e !== bot.entity && e.position && FOOD_ANIMALS.has(e.name) && e.position.distanceTo(origin) <= 16)
+      .sort((a, b) => a.position.distanceTo(origin) - b.position.distanceTo(origin))
+      .slice(0, 4)
+    for (const animal of animals) {
+      const p = point(animal.position)
+      if (!firstPos) firstPos = p
+      discovered.push({ kind: 'animal', name: animal.name, position: p })
+    }
+  }
+  return { firstPos, discovered }
+}
+
+async function explore(bot, { target, category, distance = 16, strategy = 'surface', heading, relocate = false }, signal) {
   const start = bot.entity.position.clone()
   const position = () => point(bot.entity.position)
-  const metrics = found => ({
-    position: position(), moved: bot.entity.position.distanceTo(start),
-    found_target: Boolean(found), target_position: found
+  const scanNow = () => {
+    if (target) {
+      const found = inspect(bot, target, strategy === 'stairs')
+      return { found, discovered: found ? [{ kind: 'block', name: target, position: found }] : [] }
+    }
+    if (category) {
+      const { firstPos, discovered } = inspectCategory(bot, category)
+      return { found: firstPos, discovered }
+    }
+    const { discovered } = inspectCategory(bot, 'any')
+    return { found: null, discovered }
+  }
+  const metrics = ({ found, discovered }) => ({
+    position: position(),
+    moved: bot.entity.position.distanceTo(start),
+    found_target: Boolean(found),
+    target_position: found,
+    ...(discovered.length > 0 ? { discovered } : {})
   })
-  const initial = inspect(bot, target, strategy === 'stairs')
-  if (initial && !relocate) return { ...metrics(initial), strategy }
+
+  const initial = scanNow()
+  if (initial.found && !relocate) return { ...metrics(initial), strategy }
 
   const last = explorations.get(bot) ?? 0
   const first = heading ?? last
@@ -49,11 +109,11 @@ async function explore(bot, { target, distance = 16, strategy = 'surface', headi
         trail.push(point(bot.entity.position.floored()))
         const found = inspect(bot, target, true)
         if (found) {
-          return { ...metrics(found), strategy, trail, heading: directions.indexOf(direction) }
+          return { ...metrics({ found, discovered: [{ kind: 'block', name: target, position: found }] }), strategy, trail, heading: directions.indexOf(direction) }
         }
       }
       if (trail.length > 1) {
-        return { ...metrics(null), strategy, trail, heading: directions.indexOf(direction) }
+        return { ...metrics({ found: null, discovered: [] }), strategy, trail, heading: directions.indexOf(direction) }
       }
     }
     return null
@@ -71,7 +131,7 @@ async function explore(bot, { target, distance = 16, strategy = 'surface', headi
       } catch {
         signal.throwIfAborted()
       }
-      const result = metrics(inspect(bot, target))
+      const result = metrics(scanNow())
       if (result.moved >= 4 || (result.moved >= 2 && result.found_target)) {
         return { ...result, strategy }
       }
@@ -86,6 +146,8 @@ module.exports = {
   validate(args) {
     return Object.keys(args).every(key => allowed.has(key)) &&
       (args.target === undefined || args.target === null || validIdentifier(args.target)) &&
+      (args.category === undefined || args.category === null ||
+        ['food', 'wood', 'ore', 'any'].includes(args.category)) &&
       (args.distance === undefined ||
         (Number.isSafeInteger(args.distance) && args.distance >= 4 && args.distance <= 64)) &&
       (args.strategy === undefined || ['surface', 'stairs'].includes(args.strategy)) &&

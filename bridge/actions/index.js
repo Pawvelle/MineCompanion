@@ -23,6 +23,7 @@ module.exports = {
     require('./smelt'),
     require('./give'),
     require('./eat'),
-    require('./explore')
+    require('./explore'),
+    require('./hunt')
   ])
 }

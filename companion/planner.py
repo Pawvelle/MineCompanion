@@ -25,6 +25,7 @@ from .context import ContextBuilder
 from .cooperation import QUARRY_BLOCKS, STATIONS, HelpRequest, safe_to_work
 from .grounding import asks_current_position, conflicting_claim, is_hypothetical, premature_arrival
 from .item_goal import ItemGoalPlan, plan_item_goal
+from .knowledge import is_open_ended_request
 from .mcdata import GameData, parse_chinese_number
 from .models import ModelClient, ModelError
 from .registry import Skill, SkillContext, SkillRegistry
@@ -154,6 +155,7 @@ class TaskPlan:
     deterministic_steps: int = 0
     replan_count: int = 0
     grounding_retries: int = 0
+    repeat_pivots: int = 0
     prompt_tokens: int = 0
     completion_tokens: int = 0
     seen_fingerprints: set[tuple[str, str, str]] = field(default_factory=set)
@@ -282,6 +284,7 @@ class TaskRunner:
         verifier: ExecutionVerifier,
         *,
         enable_deterministic: bool = True,
+        cognitive_mode: Literal["lightweight", "advanced"] = "lightweight",
         on_step: Callable[[TaskPlan, str, str], None] | None = None,
     ) -> None:
         self.game = game
@@ -292,6 +295,7 @@ class TaskRunner:
         self.context_builder = context_builder
         self.verifier = verifier
         self.enable_deterministic = enable_deterministic
+        self.cognitive_mode = cognitive_mode
         self.on_step = on_step
         self.stations = StationMemory()
 
@@ -401,7 +405,14 @@ class TaskRunner:
         if (
             decision.tool is None
             or decision.tool not in tools
+            or decision.tool in {"scan_surroundings", "hunt_food"}
             or not _is_item_workflow_tool(decision.tool)
+        ):
+            return False
+        if (
+            decision.tool == "explore_area"
+            and decision.arguments.get("category")
+            and not decision.arguments.get("target")
         ):
             return False
         try:
@@ -489,6 +500,12 @@ class TaskRunner:
             tools = ["get_state"]
         skills_catalog = self.registry.catalog()
         context = SkillContext(self.game, self.scheduler, plan.player, plan.owner, plan.generation)
+        open_ended = is_open_ended_request(plan.goal)
+        max_model_turns = (
+            max(plan.max_steps * 2, 14)
+            if self.cognitive_mode == "advanced"
+            else max(plan.max_steps + 2, 8)
+        )
 
         # If resuming a deterministic item plan directly, skip Turn-1 re-intent call.
         if plan.deterministic_started and self._can_run_deterministic(plan, set(tools)):
@@ -496,7 +513,11 @@ class TaskRunner:
             if done is not None:
                 return done
 
-        while len(plan.steps) < plan.max_steps and time.monotonic() < plan.deadline:
+        while (
+            len(plan.steps) < plan.max_steps
+            and plan.model_calls < max_model_turns
+            and time.monotonic() < plan.deadline
+        ):
             if self._is_stale(plan):
                 return self._cancel_plan(plan)
 
@@ -580,6 +601,7 @@ class TaskRunner:
 
             if (
                 not plan.steps
+                and not open_ended
                 and (
                     decision.tool is None
                     or (decision.tool == "explore_area" and plan.grounding_retries > 0)
@@ -648,8 +670,25 @@ class TaskRunner:
                 plan.final_reply = "我暂时无法确认已到达目的地。"
                 return plan
 
+            if decision.tool is not None:
+                resolved_skill = self.registry.resolve(decision.tool)
+                if resolved_skill is not None and resolved_skill.name != decision.tool:
+                    decision = Decision(
+                        tool=resolved_skill.name,
+                        arguments=dict(decision.arguments),
+                        reply=decision.reply,
+                        continue_task=decision.continue_task,
+                    )
+
             # Infer target_item/count from Turn-1 tool arguments if natural language omitted them.
-            item_decision = plan.owner and self._valid_item_decision(decision, tools)
+            non_item_tools = {"scan_surroundings", "hunt_food"}
+            item_decision = (
+                plan.owner
+                and not open_ended
+                and decision.tool not in non_item_tools
+                and (decision.tool != "explore_area" or bool(plan.target_item))
+                and self._valid_item_decision(decision, tools)
+            )
             if item_decision:
                 if plan.target_item is None:
                     for key in ("item", "block", "target", "recipe"):
@@ -709,6 +748,18 @@ class TaskRunner:
             fp = _state_fingerprint(self.data, state)
             step_key = (decision.tool, canonical_args, fp)
             if step_key in plan.seen_fingerprints:
+                if (
+                    plan.owner
+                    and (open_ended or self.cognitive_mode == "advanced")
+                    and plan.repeat_pivots < 2
+                ):
+                    plan.repeat_pivots += 1
+                    plan.last_critique = (
+                        f"同一操作 {decision.tool} 在当前状态下已执行过且状态未变化。"
+                        "请换一种策略（如先调用 scan_surroundings、换探索方向或类别、"
+                        "改用其他技能，或向玩家坦诚说明原因）。"
+                    )
+                    continue
                 plan.termination = "stalled"
                 plan.final_reply = (
                     plan.last_failure or "动作请求重复且状态未推进，请换个指令或补充资源。"
@@ -802,6 +853,44 @@ class TaskRunner:
                     and post_inv.get(plan.target_item or "", 0) >= plan.target_count
                     and has_deliver_tool
                 )
+                if (
+                    skill_obj is not None
+                    and skill_obj.name == "scan_surroundings"
+                    and plan.owner
+                    and len(plan.steps) < plan.max_steps
+                ):
+                    plan.last_critique = (
+                        f"环境扫描结果：{verification.evidence}。"
+                        "请结合真实环境信息决定下一步行动（采集、狩猎或探索），或如果无法获取则说明原因并建议方案。"
+                    )
+                    continue
+                if (
+                    skill_obj is not None
+                    and skill_obj.name == "explore_area"
+                    and open_ended
+                    and plan.owner
+                    and len(plan.steps) < plan.max_steps
+                ):
+                    goal_lower = plan.goal.lower()
+                    food_req = any(k in goal_lower for k in ("吃", "食物", "饿", "food", "hungry"))
+                    if result.data.get("found_target") and food_req:
+                        discovered = result.data.get("discovered") or {}
+                        found_json = json.dumps(discovered, ensure_ascii=False)
+                        plan.last_critique = (
+                            f"探索发现了可利用食物目标：{found_json}。"
+                            "请立即采取 collect_block 或 hunt_food 等具体行动获取食物。"
+                        )
+                        continue
+                    if (
+                        not result.data.get("found_target")
+                        and self.cognitive_mode == "advanced"
+                        and len(plan.steps) < 3
+                    ):
+                        plan.last_critique = (
+                            "刚才这个方向暂未发现目标。请换个方向或方案继续尝试，"
+                            "或向玩家自然说明当前周围情况。"
+                        )
+                        continue
                 if not ((decision.continue_task or pending_delivery) and plan.owner):
                     plan.termination = (
                         "completed" if verification.status == "succeeded" else "blocked"

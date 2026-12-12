@@ -7,11 +7,16 @@ const resourceNames = new Set([
   'copper_ore', 'deepslate_copper_ore', 'gold_ore', 'deepslate_gold_ore',
   'diamond_ore', 'deepslate_diamond_ore',
   'stone', 'cobblestone', 'sand',
-  'crafting_table', 'furnace', 'chest'
+  'crafting_table', 'furnace', 'chest',
+  'sweet_berry_bush', 'wheat', 'carrots', 'potatoes', 'beetroots',
+  'melon', 'pumpkin', 'hay_block', 'red_mushroom', 'brown_mushroom'
 ])
 const threats = new Set([
   'zombie', 'zombie_villager', 'skeleton', 'creeper', 'spider', 'cave_spider',
   'drowned', 'husk', 'stray', 'pillager', 'witch', 'slime', 'phantom', 'warden'
+])
+const edibleAnimals = new Set([
+  'cow', 'pig', 'sheep', 'chicken', 'rabbit', 'salmon', 'cod'
 ])
 const cache = new WeakMap()
 const point = ({ x, y, z }) => ({ x, y, z })
@@ -27,8 +32,11 @@ function observe(bot) {
     .filter(entity => entity !== bot.entity && typeof entity.name === 'string' &&
       entity.position.distanceTo(origin) <= 16)
     .map(entity => ({
-      name: entity.name, position: point(entity.position),
-      distance: entity.position.distanceTo(origin), threat: threats.has(entity.name)
+      name: entity.name,
+      position: point(entity.position),
+      distance: entity.position.distanceTo(origin),
+      threat: threats.has(entity.name),
+      ...(edibleAnimals.has(entity.name) ? { edible_source: true } : {})
     }))
     .sort((a, b) => a.distance - b.distance).slice(0, 12)
   const resources = bot.findBlocks({
@@ -54,13 +62,34 @@ function observe(bot) {
       }
     }
   }
+  const foodBlockIds = [
+    'sweet_berry_bush', 'wheat', 'carrots', 'potatoes', 'beetroots',
+    'melon', 'pumpkin', 'hay_block', 'red_mushroom', 'brown_mushroom'
+  ].map(name => bot.registry.blocksByName[name]?.id).filter(Number.isInteger)
+  if (foodBlockIds.length > 0) {
+    const seen = new Set(resources.map(r => `${r.position.x},${r.position.y},${r.position.z}`))
+    for (const position of bot.findBlocks({
+      matching: foodBlockIds, point: origin, maxDistance: 16, count: 4,
+      useExtraInfo: block => bot.canSeeBlock(block)
+    })) {
+      const key = `${position.x},${position.y},${position.z}`
+      if (seen.has(key)) continue
+      const block = bot.blockAt(position)
+      if (block) {
+        seen.add(key)
+        resources.push({ name: block.name, position: point(position) })
+      }
+    }
+  }
   const utilityIds = ['crafting_table', 'furnace']
     .map(name => bot.registry.blocksByName[name]?.id)
     .filter(Number.isInteger)
   if (utilityIds.length > 0) {
     const seen = new Set(resources.map(r => `${r.position.x},${r.position.y},${r.position.z}`))
-    for (const position of bot.findBlocks({ matching: utilityIds, point: origin, maxDistance: 16, count: 4,
-      useExtraInfo: block => bot.canSeeBlock(block) })) {
+    for (const position of bot.findBlocks({
+      matching: utilityIds, point: origin, maxDistance: 16, count: 4,
+      useExtraInfo: block => bot.canSeeBlock(block)
+    })) {
       const key = `${position.x},${position.y},${position.z}`
       if (seen.has(key)) continue
       const block = bot.blockAt(position)

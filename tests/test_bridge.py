@@ -70,6 +70,7 @@ async def test_real_bridge_disconnected_contract():
                 "give_item": {"continuous": False, "cancel": True},
                 "eat_food": {"continuous": False, "cancel": True},
                 "explore_area": {"continuous": False, "cancel": True},
+                "hunt_food": {"continuous": False, "cancel": True},
             }
             assert capabilities == expected_actions
             assert state.resources == state.entities == []

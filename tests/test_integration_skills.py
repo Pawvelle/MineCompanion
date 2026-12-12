@@ -326,8 +326,9 @@ def test_catalog_registers_all_phase4_skills_with_strict_schemas_and_permissions
         "eat_food",
         "explore_area",
     }
-    assert set(registry.skills) == expected
-    for name in expected - {"get_state"}:
+    assert expected <= set(registry.skills)
+    assert {"hunt_food", "scan_surroundings"} <= set(registry.skills)
+    for name in (expected - {"get_state"}) | {"hunt_food"}:
         assert registry.skills[name].owner_only is True
         assert registry.skills[name].cancellation == "scheduler"
 

@@ -46,7 +46,17 @@ def _compute_inventory_delta(pre: Mapping[str, int], post: Mapping[str, int]) ->
 def _classify_failure(message: str, data: Mapping[str, Any]) -> tuple[FailureKind, bool, str]:
     match data.get("code"):
         case "resource_unseen":
-            return ("transient", True, "在当前位置未观察到目标资源，可换区域探索。")
+            return ("transient", True, "在当前位置未观察到目标资源，可换方向探索或改变寻找策略。")
+        case "animal_unseen":
+            return (
+                "transient",
+                True,
+                "当前 16 格内未发现目标动物，可换方向探索或寻找浆果/农作物。",
+            )
+        case "no_drops_collected":
+            return ("transient", True, "已击倒目标但暂未拾取掉落，可继续寻找附近食物。")
+        case "unsafe":
+            return ("transient", True, "附近有威胁或生命偏低，请先避险或补充状态。")
         case "no_safe_route" | "route_interrupted" | "return_blocked":
             return ("transient", True, "当前路线受阻，可重新观察并寻找安全路线。")
     text = message.lower()
@@ -118,6 +128,17 @@ def _extract_count_arg(arguments: Mapping[str, Any]) -> int:
         if isinstance(val, int) and not isinstance(val, bool) and val > 0:
             return val
     return 1
+
+
+_HARVEST_DROPS: dict[str, tuple[str, ...]] = {
+    "sweet_berry_bush": ("sweet_berries",),
+    "wheat": ("wheat", "wheat_seeds"),
+    "carrots": ("carrot",),
+    "potatoes": ("potato", "poisonous_potato"),
+    "beetroots": ("beetroot", "beetroot_seeds"),
+    "melon": ("melon_slice", "melon"),
+    "hay_block": ("hay_block", "wheat"),
+}
 
 
 class ExecutionVerifier:
@@ -281,6 +302,7 @@ class ExecutionVerifier:
                 inventory_delta=delta,
             )
         expected_drops = set(self.data.block_drops(target))
+        expected_drops.update(_HARVEST_DROPS.get(target, ()))
         expected_drops.add(target)
         acquired = {
             name: count for name, count in delta.items() if name in expected_drops and count > 0
