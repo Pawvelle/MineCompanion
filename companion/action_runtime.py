@@ -101,6 +101,7 @@ class TaskPlan:
     batch: tuple[tuple[str, int], ...] = ()
     handed_over: int = 0
     confirmed_all: bool = True
+    verified_stock: dict[str, int] = field(default_factory=dict)
 
     survey: SurveyObjective | None = None
     objective_retries: int = 0

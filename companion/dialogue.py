@@ -87,8 +87,10 @@ def item_label(identifier: str, data: GameData, *, english: bool = False) -> str
     spec = data.item_by_name(identifier) or data.block_by_name(identifier)
     if english:
         return spec.display_name.lower() if spec else identifier.replace("_", " ")
-    return _LABELS.get(identifier) or data.labels.get(identifier) or (
-        spec.display_name if spec else "这个材料"
+    return (
+        _LABELS.get(identifier)
+        or data.labels.get(identifier)
+        or (spec.display_name if spec else "这个材料")
     )
 
 
@@ -232,17 +234,23 @@ def task_reply(plan: TaskPlan, data: GameData) -> str:
     if plan.termination == "waiting_for_player" and plan.help:
         return help_reply(plan.help, data, english=english)
     if plan.target_item and plan.target_verified and plan.termination == "completed":
+        # Report observed stock, including recipe surplus. Transfers use requested units.
+        stock = {} if plan.delivered else plan.verified_stock
+        count = stock.get(plan.target_item, plan.target_count)
         if plan.batch:
             if english:
                 items = ", ".join(
-                    f"{item_label(k, data, english=True)} × {n}" for k, n in plan.batch
+                    f"{item_label(k, data, english=True)} × {stock.get(k, n)}"
+                    for k, n in plan.batch
                 )
                 if not plan.delivered:
                     return f"In my inventory: {items}."
                 if plan.receipt_confirmed:
                     return f"You picked up {items}."
                 return f"I dropped {items} near you. Did you get everything?"
-            listing = "、".join(f"{item_label(name, data)}×{n}" for name, n in plan.batch)
+            listing = "、".join(
+                f"{item_label(name, data)}×{stock.get(name, n)}" for name, n in plan.batch
+            )
             if plan.delivered:
                 if plan.receipt_confirmed:
                     return f"已经交给你了：{listing}。"
@@ -250,19 +258,19 @@ def task_reply(plan: TaskPlan, data: GameData) -> str:
             return f"都准备好了，背包里有{listing}。"
         item = item_label(plan.target_item, data, english=english)
         if english:
-            if plan.target_count == 1:
+            if count == 1:
                 amount = ("an " if item.startswith(tuple("aeiou")) else "a ") + item
             elif item.endswith("s"):
-                amount = f"{plan.target_count} {item}"
+                amount = f"{count} {item}"
             else:
-                amount = f"{plan.target_count} {item}s"
+                amount = f"{count} {item}s"
             if plan.delivered:
                 if plan.receipt_confirmed:
                     return f"You've got it! I handed over {amount}."
                 return f"I dropped {amount} near you. Did you get it?"
             reply = f"I've got {amount} in my inventory."
             return f"I'm back by your side. {reply}" if plan.returned_to_player else reply
-        amount = "" if plan.target_count == 1 else f"{plan.target_count} 个"
+        amount = "" if count == 1 else f"{count} 个"
         if plan.delivered:
             if plan.receipt_confirmed:
                 return f"{amount}{item}已经交到你手上了。"

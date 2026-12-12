@@ -25,7 +25,13 @@ from .item_goal import ItemGoalPlan, plan_item_batch
 from .knowledge import is_open_ended_request
 from .mcdata import GameData, parse_chinese_number
 from .models import ModelClient, ModelError
-from .objectives import InventoryObjective, RecipeQuery, SurveyObjective, planner_catalog
+from .objectives import (
+    InventoryObjective,
+    RecipeQuery,
+    SurveyObjective,
+    TransferObjective,
+    planner_catalog,
+)
 from .registry import SkillContext, SkillRegistry
 from .scheduler import TaskScheduler
 from .schemas import Decision, State
@@ -369,7 +375,8 @@ class TaskRunner:
                 plan.owner and self.enable_deterministic and "collect_block" in tools,
                 plan.owner
                 and "explore_area" in tools
-                and "heading" in (self.registry.skills["explore_area"].parameters.model_fields),
+                and "heading" in self.registry.skills["explore_area"].parameters.model_fields,
+                allow_transfer=bool(plan.deliver_to),
             )
             tools = [entry["name"] for entry in entries] + tools
             skills_catalog = entries + skills_catalog
@@ -433,6 +440,11 @@ class TaskRunner:
                 )
             elif plan.navigation_target is not None:
                 extra_note = f"单步导航目标为 {format_block(plan.navigation_target)}。"
+            elif plan.deliver_to and "obtain" in offered:
+                extra_note = (
+                    "obtain 参数 deliver 表示是否把成品丢给玩家。"
+                    "明确要求交付填 true，自己保管或仅代为制作填 false。"
+                )
             elif plan.target_item and plan.deliver_to and goal_hint and goal_hint.satisfied:
                 if not plan.delivered:
                     extra_note = (
@@ -522,13 +534,29 @@ class TaskRunner:
                         plan.survey = survey
                     elif decision.tool == "recipe":
                         query = RecipeQuery.model_validate(decision.arguments)
-                        plan.final_reply = query.answer(self.data, state, plan.goal)
+                        answer = query.answer(self.data, state, plan.goal)
+                        if (
+                            "obtain" in offered
+                            and self._explicit_item_request(plan)
+                            and not open_ended
+                            and not plan.objective_retries
+                        ):
+                            # A recipe answers a question but cannot prove fulfillment.
+                            plan.objective_retries += 1
+                            plan.last_critique = (
+                                "只查到了配方。若玩家要实际制作，用 obtain 指定全部成品；"
+                                "若只在咨询，则回答问题，不执行。"
+                            )
+                            continue
+                        plan.final_reply = answer
                         plan.termination = "completed"
                         return plan
                     else:
-                        objective = InventoryObjective.model_validate(decision.arguments)
+                        schema = TransferObjective if plan.deliver_to else InventoryObjective
+                        objective = schema.model_validate(decision.arguments)
                         targets = objective.bind(self.data, state)
-                        if plan.deliver_to and objective.additional:
+                        transfer = isinstance(objective, TransferObjective) and objective.deliver
+                        if transfer and objective.additional:
                             raise ValueError("ambiguous delivery")
                         if plan.batch:
                             # Never discard an explicitly parsed quantity or member.
@@ -551,6 +579,8 @@ class TaskRunner:
                     return plan
                 if plan.survey is not None:
                     return await self.policy.survey(plan, context, plan.survey)
+                if not transfer:
+                    plan.deliver_to = None
                 plan.target_item, plan.target_count = targets[0]
                 plan.batch = targets if len(targets) > 1 else ()
                 if plan.batch:
@@ -588,6 +618,24 @@ class TaskRunner:
                     plan.termination = "failed"
                     plan.final_reply = plan.last_failure
                     return plan
+                if (
+                    is_hypothetical(plan.goal)
+                    and not plan.grounding_retries
+                    and getattr(self.model, "local", False)
+                ):
+                    facts = []
+                    for item in self.data.resolve_item_alias(decision.reply):
+                        if self.data.recipes_for(item) or self.data.smelting_source(item):
+                            facts.append(RecipeQuery(item=item).answer(self.data, state, plan.goal))
+                        if len(facts) == 3:
+                            break
+                    if facts:
+                        plan.grounding_retries += 1
+                        plan.last_critique = (
+                            "只给建议，不调用工具。按实际配方检查资源限制，"
+                            "说明还缺什么，不要假定材料齐全。" + " ".join(facts)
+                        )
+                        continue
                 conflict = conflicting_claim(
                     decision.reply,
                     state,

@@ -8,8 +8,9 @@ from typing import Annotated
 from pydantic import Field
 
 from .dialogue import english_for, item_label
+from .item_goal import select_recipe
 from .knowledge import RESOURCE_CATEGORIES
-from .mcdata import GameData, RecipeSpec
+from .mcdata import GameData
 from .schemas import State, StrictModel
 from .world import Cell, block_cell
 
@@ -37,6 +38,12 @@ class InventoryObjective(StrictModel):
         return tuple(bound)
 
 
+class TransferObjective(InventoryObjective):
+    """Only available when the utterance already contains an owner handoff cue."""
+
+    deliver: bool = False
+
+
 class RecipeQuery(StrictModel):
     item: str
     count: Count = 1
@@ -48,14 +55,9 @@ class RecipeQuery(StrictModel):
         held = data.normalize_inventory(state.inventory)
         table = False
         if choices:
-
-            def deficit(recipe: RecipeSpec) -> int:
-                batches = math.ceil(self.count / recipe.output_count)
-                return sum(
-                    max(0, n * batches - held.get(k, 0)) for k, n in recipe.ingredients.items()
-                )
-
-            recipe = min(choices, key=deficit)
+            recipe = select_recipe(
+                data, choices, self.count, held, {r.name for r in state.resources}, set()
+            )
             table = recipe.requires_table
             batches = math.ceil(self.count / recipe.output_count)
             output = recipe.output_count * batches
@@ -116,7 +118,7 @@ class SurveyObjective(StrictModel):
         return min(matches, key=lambda entry: math.dist(origin, entry[1]), default=None)
 
 
-def planner_catalog(can_obtain: bool, can_survey: bool) -> list[dict]:
+def planner_catalog(can_obtain: bool, can_survey: bool, allow_transfer: bool) -> list[dict]:
     entries = [
         {
             "name": "recipe",
@@ -125,11 +127,12 @@ def planner_catalog(can_obtain: bool, can_survey: bool) -> list[dict]:
         }
     ]
     if can_obtain:
+        schema = TransferObjective if allow_transfer else InventoryObjective
         entries.append(
             {
                 "name": "obtain",
                 "description": "自动备齐全部成品",
-                "parameters": InventoryObjective.model_json_schema(),
+                "parameters": schema.model_json_schema(),
             }
         )
     if can_survey:

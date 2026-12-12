@@ -111,3 +111,66 @@ async def test_local_constrained_decoder_selects_tool_before_reply():
         base_url="http://mock.invalid/", transport=httpx.MockTransport(handler)
     ) as http:
         assert (await LocalProvider(http).decide([])).reply == "hi"
+
+
+@pytest.mark.parametrize("deliver", [True, False])
+async def test_transfer_scope_and_actual_yields(deliver):
+    world = SimulatedWorld(confirmed_delivery=True)
+    agent = make_agent(world)
+    agent.runner.model = MockModel([request({"stick": 2}, deliver=deliver)])
+    try:
+        goal = "做两根木棍交给我" if deliver else "给我备两根木棍，放你包里"
+        await agent.handle("Steve", goal, 0)
+        assert agent.last_plan.delivered == deliver
+        assert world.inv["stick"] == (2 if deliver else 4)
+        assert str(2 if deliver else 4) in world.replies[-1]
+    finally:
+        await agent.scheduler.close()
+
+
+async def test_model_cannot_grant_itself_handoff_without_owner_cue():
+    world = SimulatedWorld(inventory={"stick": 5})
+    agent = make_agent(world)
+    agent.runner.model = MockModel([request({"stick": 2}, deliver=True)] * 2)
+    try:
+        await agent.handle("Steve", "备好木棍", 0)
+        assert agent.last_plan.termination == "blocked"
+        assert not agent.last_plan.steps and world.inv["stick"] == 5
+    finally:
+        await agent.scheduler.close()
+
+
+async def test_read_only_local_advice_uses_catalog_feedback_once():
+    world = SimulatedWorld()
+    agent = make_agent(world)
+    model = MockModel(
+        [
+            Decision(tool=None, arguments={}, reply="只用沙子就能做箱子。"),
+            Decision(tool=None, arguments={}, reply="还得准备木板。"),
+        ]
+    )
+    model.local = True
+    agent.runner.model = model
+    try:
+        await agent.handle("Steve", "假如我只有沙子，怎么做箱子？", 0)
+        assert not world.inv and len(model.prompts) == 2
+        assert "× 8" in model.prompts[1][1]["content"]
+        assert "还得准备木板" in world.replies[-1]
+    finally:
+        await agent.scheduler.close()
+
+
+async def test_recipe_lookup_is_not_an_acquisition_receipt():
+    world = SimulatedWorld()
+    agent = make_agent(world)
+    agent.runner.model = MockModel(
+        [
+            Decision(tool="recipe", arguments={"item": "chest"}, reply=""),
+            request({"chest": 1}),
+        ]
+    )
+    try:
+        await agent.handle("Steve", "请帮我从零开始做一个箱子", 0)
+        assert agent.last_plan.model_calls == 2 and world.inv["chest"] == 1
+    finally:
+        await agent.scheduler.close()

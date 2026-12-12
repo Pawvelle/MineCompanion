@@ -256,6 +256,7 @@ class WorldPolicy:
                     plan.final_reply = "我还缺少完成任务所需的条件。"
                     return plan
                 plan.target_verified = True
+                plan.verified_stock = {name: inv[name] for name, _ in goals}
                 if plan.deliver_to and not plan.delivered:
                     if deliver_skill is None:
                         plan.termination = "blocked"
@@ -549,6 +550,7 @@ class WorldPolicy:
             held = self.data.normalize_inventory(final.inventory)
             if final.connected and all(held.get(k, 0) >= n for k, n in plan.outstanding()):
                 plan.target_verified = True
+                plan.verified_stock = {k: held[k] for k, _ in plan.outstanding()}
                 plan.termination = "completed"
                 plan.final_reply = "背包已核对，物品准备好了。"
                 return plan

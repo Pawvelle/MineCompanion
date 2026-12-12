@@ -61,7 +61,7 @@ def _preferred_blocks(
     return tuple(ordered[:6])
 
 
-def _select_recipe(
+def select_recipe(
     data: GameData,
     recipes: list[RecipeSpec],
     quantity: int,
@@ -267,7 +267,7 @@ def plan_item_batch(
             return
 
         if recipes and not prefer_smelt:
-            best = _select_recipe(data, recipes, deficit, inv, nearby, blocked)
+            best = select_recipe(data, recipes, deficit, inv, nearby, blocked)
             crafts = math.ceil(deficit / best.output_count)
             for ing, qty in best.ingredients.items():
                 _expand(ing, qty * crafts, depth + 1, next_visiting)
