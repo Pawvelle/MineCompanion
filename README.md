@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/mark-on-dark.svg">
+  <img alt="MineCompanion" src="brand/mark-on-light.svg" width="68" height="68">
+</picture>
+
 # MineCompanion v3 开发分支
 
 MineCompanion 是 Minecraft Java Edition 的中文陪玩智能体。它用独立角色加入玩家开放的 LAN 世界，可通过 Fabric 面板或原版聊天交流、跟随、采集、合成与探索。Python 负责决策与技能，Node.js 负责 Mineflayer 适配。
@@ -11,7 +16,7 @@ MineCompanion 是 Minecraft Java Edition 的中文陪玩智能体。它用独立
 
 ## 启动器与游戏内面板
 
-macOS 开发版已有运行环境时，直接双击工程内的 `MineCompanion.app`。参见[新版客户端的界面、更新与验证说明](docs/client/client-refresh.md)。
+macOS 开发版已有运行环境时，直接双击工程内的 `MineCompanion.app`。参见[客户端界面、更新与验证说明](docs/client/client-refresh.md)和[品牌资源](brand/README.md)。
 
 1. 在装有 [Fabric 客户端](client-mod/README.md) 的 Minecraft 26.1 单人世界按 Esc，选择「对局域网开放」并确认。是否分享世界由你决定。
 2. 打开 MineCompanion。启动器会自动读取已开放的端口和玩家名。首次找不到本地模型或运行程序时，打开「设置 → 模型」选择文件并保存。
