@@ -26,8 +26,6 @@ INK = {
     "W": "#FFFCF8",
     "w": "#EFE6EE",
     "v": "#DCCBD8",
-    "h": "#D3BFD1",
-    "u": "#C7B4C8",
     "0": "#524153",
     "1": "#7F5768",
     "2": "#B96A85",
@@ -202,16 +200,18 @@ def paint(name: str, face: str, w: int, h: int, outer: bool) -> list[str]:
         if face == name.split("_")[0] and outer:
             rows[7:10] = ["WWWW", "W44W", "4334"]
         return rows
-    # The shadow sits directly below the two pink rows on both layers.
-    rows = [c * w for c in ("44hw...w..1." if outer else "44hwvwWw1w10")]
-    if face in ("front", "back"):
-        # One darker pixel under each fold, mirrored with the pleat.
-        rows[:3] = ["5455", "5455", "huhh"]
-        if outer:
-            rows[3] = "..WW"
-            if face == "front":
-                rows[7:11] = ["WWWW", "....", "....", "1111"]
-        else:
+    # A single pleat continues across the jacket/trouser seam on each leg.
+    pleat = "5455"
+    if outer:
+        rows = [c * w for c in "445w...w..1."]
+        if face in ("front", "back"):
+            rows[:4] = [pleat, pleat, "wwww", "..WW"]
+        if face == "front":
+            rows[7:11] = ["WWWW", "....", "....", "1111"]
+    else:
+        rows = [c * w for c in "445wvwWw1w10"]
+        if face in ("front", "back"):
+            rows[:2] = [pleat, pleat]
             rows[3:8] = ["wwwv", "vvvv", "wwwv", "WWwv", "wwwv"]
     if (name == "left_leg" and face == "front") or (name == "right_leg" and face == "back"):
         return [row[::-1] for row in rows]

@@ -24,7 +24,7 @@
 
 ![图标与左右发夹对照](../docs/client/refresh/skin-clips.png)
 
-沿用 0.1.6 的奶白花瓣领、浅粉裙和搭扣鞋，略微加深领结中心和腰带两端，裙褶跨越上衣和腿部的接缝。裙摆下方的投影仅一像素宽，底色为 `#D3BFD1`，对应裙褶的位置用 `#C7B4C8` 加深。Slim 与 Classic 共用头部，手臂分别宽三像素和四像素。
+沿用 0.1.6 的奶白花瓣领、浅粉裙和搭扣鞋，略微加深领结中心和腰带两端，裙褶跨越上衣和腿部的接缝。Slim 与 Classic 共用头部，手臂分别宽三像素和四像素。
 
 发型设计参考了 [LDShadowLady 粉发造型](https://in.pinterest.com/pin/lizzie--399201954488906553/)的分束轮廓和 [Winnabu 的分层教程](https://www.planetminecraft.com/blog/tutorial-on-hair-skin/)对基础层及外层的处理。贴图由本项目独立绘制，未引入第三方皮肤或代码。
 

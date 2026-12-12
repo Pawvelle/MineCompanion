@@ -128,20 +128,22 @@ def test_pink_crown_continues_into_fringe(model):
 
 
 @pytest.mark.parametrize("model", ["classic", "slim"])
-def test_single_shadow_row_below_skirt(model):
+def test_original_skirt_hem_on_both_layers(model):
     image = Skin(model).image()
-    shadow = {"#d3bfd1", "#c7b4c8"}
     for name in ("left_leg", "right_leg"):
         leg = parts(model)[name]
         for outer in (False, True):
             faces = leg.faces(outer)
             for side in ("front", "back", "left", "right"):
                 tile = image.copy(*faces[side])
+                # Only the outer front and back have a pale trim over the pink hem.
+                panel = side in ("front", "back")
+                trim = "#efe6ee" if outer and panel else "#ffcbda"
                 for x in range(tile.width()):
                     column = [tile.pixelColor(x, y).name() for y in range(tile.height())]
-                    assert [y for y, color in enumerate(column) if color in shadow] == [2]
-                    if side in ("front", "back"):
-                        assert (column[2] == "#c7b4c8") == (column[1] == "#f0a8bf")
+                    assert column[2] == trim
+                    assert tile.pixelColor(x, 2).alpha() == 255
+                    assert not {"#d3bfd1", "#c7b4c8"}.intersection(column)
 
 
 @pytest.mark.parametrize("back", [False, True])
