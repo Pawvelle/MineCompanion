@@ -32,6 +32,8 @@ class SpatialMemory:
     sightings: dict[Cell, str] = field(default_factory=dict)
     searches: Counter[tuple[str, str]] = field(default_factory=Counter)
     quarries: set[Cell] = field(default_factory=set)
+    resource_views: dict[str, Cell] = field(default_factory=dict)
+    attempted_views: set[tuple[str, Cell]] = field(default_factory=set)
     shaft_entry: Cell | None = None
     shaft_heading: int | None = None
     shaft_trail: list[Cell] = field(default_factory=list)
@@ -46,6 +48,8 @@ class SpatialMemory:
             self.sightings.clear()
             self.searches.clear()
             self.quarries.clear()
+            self.resource_views.clear()
+            self.attempted_views.clear()
             self.leave_shaft()
             self.last_discovery = None
         self.last_cell = block_cell(state.position)
@@ -54,6 +58,13 @@ class SpatialMemory:
         for resource in state.resources:
             if (cell := block_cell(resource.position)) is not None:
                 self.sightings[cell] = resource.name
+                if (
+                    self.last_cell
+                    and self.shaft_entry is None
+                    and resource.name in QUARRY_BLOCKS
+                    and math.dist(self.last_cell, cell) <= 12
+                ):
+                    self.resource_views[resource.name] = self.last_cell
         while len(self.sightings) > 256:
             del self.sightings[next(iter(self.sightings))]
 
@@ -61,6 +72,16 @@ class SpatialMemory:
     def region(cell: Cell) -> Cell:
         x, y, z = cell
         return x // 8, y // 4, z // 8
+
+    def revisit(self, target: str) -> Cell | None:
+        """Try a previous observation point once. Reobserve before choosing a block."""
+        view = self.resource_views.get(target)
+        if not view or not self.last_cell or (target, view) in self.attempted_views:
+            return None
+        if 3 <= math.dist(self.last_cell, view) <= 24:
+            self.attempted_views.add((target, view))
+            return view
+        return None
 
     def search(
         self, target: str, state: State, *, underground: bool
@@ -115,6 +136,17 @@ class SpatialMemory:
             heading = candidates[0]
         self.searches[(target, strategy)] += 1
         return strategy, heading
+
+    def relocate_for_quarry(self, target: str) -> tuple[Literal["surface"], int] | None:
+        """After local probes, try two other surface headings. Never extend the dig budget."""
+        if target not in QUARRY_BLOCKS or self.shaft_entry or not self.last_cell:
+            return None
+        key = (target, "relocate")
+        if self.searches[key] >= 2:
+            return None
+        heading = (2 + self.searches[key]) % len(_HEADINGS)
+        self.searches[key] += 1
+        return "surface", heading
 
     def record_stairs(self, trail: list[dict[str, float]], heading: int) -> None:
         if len(trail) < 2:

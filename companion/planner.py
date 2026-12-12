@@ -24,9 +24,9 @@ from .client import GameClient, GameError
 from .context import ContextBuilder
 from .cooperation import QUARRY_BLOCKS, STATIONS, HelpRequest, safe_to_work
 from .grounding import asks_current_position, conflicting_claim, is_hypothetical, premature_arrival
-from .item_goal import ItemGoalPlan, plan_item_goal
+from .item_goal import GoalStep, ItemGoalPlan, plan_item_batch
 from .knowledge import is_open_ended_request
-from .mcdata import GameData, parse_chinese_number
+from .mcdata import ITEM_ALIASES_ZH, GameData, parse_chinese_number
 from .models import ModelClient, ModelError
 from .registry import Skill, SkillContext, SkillRegistry
 from .scheduler import StopReason, TaskScheduler
@@ -170,6 +170,49 @@ class TaskPlan:
     navigation_target: dict[str, int] | None = None
     space: SpatialMemory = field(default_factory=SpatialMemory)
     deadline: float = field(default_factory=lambda: time.monotonic() + 480)
+    batch: tuple[tuple[str, int], ...] = ()
+    handed_over: int = 0
+    confirmed_all: bool = True
+
+    def outstanding(self) -> tuple[tuple[str, int], ...]:
+        if self.batch:
+            return self.batch[self.handed_over :]
+        return ((self.target_item or "", self.target_count),)
+
+
+def _normalize_tools(text: str) -> str:
+    # Correct common IME substitutions only after a tool material.
+    text = re.sub(r"(木|石|铁|金|铜)[稿搞]", r"\1镐", text)
+    return re.sub(r"(?:使用|用|拿着)(?:钻石|木|石|铁|金|铜)镐(?:去|来)?(?=挖|采集)", "", text)
+
+
+def _craft_batch(data: GameData, text: str) -> tuple[tuple[str, int], ...]:
+    """Accept coordinated outputs only, not tool descriptions, questions or alternatives."""
+    match = re.fullmatch(
+        r"(?:请|帮我|给我|从零开始|采集|收集|先|你|自己|\s)*"
+        r"(?:制作|做|合成|打造)(.+?)(?:并|然后|再)?(?:拿给我|交给我|给我)?[。！!]*",
+        _normalize_tools(text.strip()),
+    )
+    if not match:
+        return ()
+    parts = re.split(r"以及|和|、|还有|及|[，,](?:再|然后)?(?:做|制作|合成)?", match[1])
+    if not 2 <= len(parts) <= 6:
+        return ()
+    counts: dict[str, int] = {}
+    for part in parts:
+        entry = re.fullmatch(
+            r"([一二两三四五六七八九十0-9]{1,3}[个把块根份张支]?)?(.+)", re.sub(r"\s+", "", part)
+        )
+        if not entry or entry[2] not in ITEM_ALIASES_ZH:
+            return ()
+        name = ITEM_ALIASES_ZH[entry[2]][0]
+        if not data.recipes_for(name):
+            return ()
+        amount = entry[1] or ""
+        counts[name] = counts.get(name, 0) + (parse_chinese_number(amount + "个") or 1)
+        if counts[name] > 64:
+            return ()
+    return tuple(counts.items())
 
 
 def parse_goal_intent(data: GameData, text: str, player: str) -> tuple[str | None, int, str | None]:
@@ -187,7 +230,7 @@ def parse_goal_intent(data: GameData, text: str, player: str) -> tuple[str | Non
         v in lowered or v in text for v in ("做", "制作", "合成", "采集", "挖", "craft", "mine")
     ):
         return None, 1, None
-    candidates = data.resolve_item_alias(text)
+    candidates = data.resolve_item_alias(_normalize_tools(text))
     if not candidates:
         return None, 1, None
     target_item = candidates[0]
@@ -311,6 +354,9 @@ class TaskRunner:
         target_item, target_count, deliver_to = (
             parse_goal_intent(self.data, goal, player) if owner else (None, 1, None)
         )
+        batch = _craft_batch(self.data, goal) if target_item and owner else ()
+        if batch:
+            target_item, target_count = batch[0]
         effective_steps = max_steps if owner else min(max_steps, 2)
         generic_wood = ("木头" in goal or "原木" in goal) and not any(
             s in goal for s in ("橡木", "白桦", "云杉", "深色")
@@ -331,8 +377,9 @@ class TaskRunner:
                 for marker in ("回我身边", "回来找我", "return to me", "come back to me")
             ),
             deliver_to=deliver_to,
-            generic_wood_goal=generic_wood,
-            generic_plank_goal=generic_plank,
+            batch=batch,
+            generic_wood_goal=generic_wood and not batch,
+            generic_plank_goal=generic_plank and not batch,
             navigation_target=parse_absolute_navigation(goal) if owner else None,
         )
 
@@ -360,10 +407,9 @@ class TaskRunner:
         self._adapt_generic_wood_target(plan, state)
         inv = self.data.normalize_inventory(state.inventory)
         nearby = [r.name for r in state.resources]
-        return plan_item_goal(
+        return plan_item_batch(
             self.data,
-            plan.target_item,
-            plan.target_count,
+            plan.outstanding(),
             inv,
             nearby,
         )
@@ -407,12 +453,6 @@ class TaskRunner:
             or decision.tool not in tools
             or decision.tool in {"scan_surroundings", "hunt_food"}
             or not _is_item_workflow_tool(decision.tool)
-        ):
-            return False
-        if (
-            decision.tool == "explore_area"
-            and decision.arguments.get("category")
-            and not decision.arguments.get("target")
         ):
             return False
         try:
@@ -609,9 +649,14 @@ class TaskRunner:
                 and not open_ended
                 and (
                     decision.tool is None
+                    or (
+                        decision.tool == "scan_surroundings"
+                        and decision.tool in tools
+                        and not decision.arguments
+                    )
                     or (decision.tool == "explore_area" and plan.grounding_retries > 0)
                 )
-                and self._explicit_item_request(plan)
+                and (plan.batch or self._explicit_item_request(plan))
                 and self._can_run_deterministic(plan, set(tools))
             ):
                 done = await self._run_deterministic_item_goal(plan, context, set(tools))
@@ -691,7 +736,18 @@ class TaskRunner:
                 plan.owner
                 and not open_ended
                 and decision.tool not in non_item_tools
-                and (decision.tool != "explore_area" or bool(plan.target_item))
+                and (
+                    decision.tool != "explore_area"
+                    or (
+                        bool(plan.target_item)
+                        and (
+                            not decision.arguments.get("category")
+                            or decision.arguments.get("target")
+                            or plan.batch
+                            or self._explicit_item_request(plan)
+                        )
+                    )
+                )
                 and self._valid_item_decision(decision, tools)
             )
             if item_decision:
@@ -709,7 +765,10 @@ class TaskRunner:
                             if isinstance(cnt, int) and cnt > 0:
                                 plan.target_count = cnt
                             break
-                elif parse_chinese_number(without_coordinate_references(plan.goal)) is None:
+                elif (
+                    not plan.batch
+                    and parse_chinese_number(without_coordinate_references(plan.goal)) is None
+                ):
                     cnt = decision.arguments.get("count")
                     target_arg = (
                         decision.arguments.get("item")
@@ -996,10 +1055,14 @@ class TaskRunner:
                 discovered_at, discovered = plan.space.last_discovery
                 if discovered_at == cell and discovered not in blocked_blocks:
                     nearby.append(discovered)
-            dependencies = plan_item_goal(
+            goals = plan.outstanding()
+            if plan.batch:
+                plan.target_item, plan.target_count = next(
+                    ((item, n) for item, n in goals if inv.get(item, 0) < n), goals[0]
+                )
+            dependencies = plan_item_batch(
                 self.data,
-                plan.target_item or "",
-                plan.target_count,
+                goals,
                 ready_inventory,
                 nearby,
                 blocked_blocks=blocked_blocks,
@@ -1075,7 +1138,7 @@ class TaskRunner:
 
             # Goal item satisfied: handle optional delivery or finish cleanly!
             if next_step is None:
-                if inv.get(plan.target_item or "", 0) < plan.target_count:
+                if any(inv.get(item, 0) < n for item, n in goals):
                     if dependencies.missing_raw:
                         material, deficit = next(iter(dependencies.missing_raw.items()))
                         return self._wait_for_help(
@@ -1107,8 +1170,13 @@ class TaskRunner:
                     if outcome is None:
                         return plan  # cancelled
                     if outcome.status == "succeeded":
+                        plan.confirmed_all &= bool(outcome.receipt_confirmed)
+                        if len(goals) > 1:
+                            plan.handed_over += 1
+                            plan.target_verified = False
+                            continue
                         plan.delivered = True
-                        plan.receipt_confirmed = outcome.receipt_confirmed
+                        plan.receipt_confirmed = plan.confirmed_all
                         plan.termination = "completed"
                         plan.final_reply = outcome.evidence
                         return plan
@@ -1155,18 +1223,35 @@ class TaskRunner:
                             inv.get(next_step.item, 0),
                         ),
                     )
+                if (
+                    next_step.source_blocks
+                    and next_step.source_blocks[0] in QUARRY_BLOCKS
+                    and next_step.required_tool
+                ):
+                    chosen_block = next_step.source_blocks[0]
+                    if not await self._prepare_quarry(
+                        plan,
+                        context,
+                        state,
+                        next_step,
+                        ready_inventory,
+                        nearby,
+                        blocked_blocks,
+                        navigation,
+                        explore_skill,
+                    ):
+                        if plan.termination:
+                            return plan
+                        continue
                 available_sources = [
                     b for b in next_step.source_blocks if b in nearby and b not in blocked_blocks
                 ]
-                if available_sources:
+                if not chosen_block and available_sources:
                     chosen_block = available_sources[0]
-                else:
+                if not chosen_block:
                     primary = (
                         next_step.source_blocks[0] if next_step.source_blocks else next_step.item
                     )
-                    if next_step.item == "cobblestone" and primary == "cobblestone":
-                        # Unseen cobblestone is usually player-placed. Look for exposed stone.
-                        primary = "stone"
                     if explore_skill is not None and (nearby or state.game_session):
                         search = plan.space.search(
                             primary,
@@ -1189,7 +1274,9 @@ class TaskRunner:
                         )
                     chosen_block = primary
                 skill = collect_skill
-                args = _build_skill_args(skill, item_or_block=chosen_block, count=next_step.count)
+                args = _build_skill_args(
+                    skill, item_or_block=chosen_block, count=min(64, next_step.count)
+                )
 
             elif next_step.action == "craft":
                 if craft_skill is None:
@@ -1198,7 +1285,7 @@ class TaskRunner:
                 args = _build_skill_args(
                     skill,
                     item_or_block=next_step.item,
-                    count=next_step.produced,
+                    count=min(64, next_step.produced),
                     batches=next_step.batches,
                 )
 
@@ -1217,6 +1304,9 @@ class TaskRunner:
             canonical_args = json.dumps(args, sort_keys=True, ensure_ascii=False)
             step_key = (skill.name, canonical_args, fp)
             if step_key in plan.seen_fingerprints:
+                if chosen_block in QUARRY_BLOCKS and next_step.required_tool and explore_skill:
+                    blocked_blocks.append(chosen_block)
+                    continue
                 if plan.space.shaft_entry is not None and navigation is not None:
                     if not await self._return_from_shaft(plan, context, navigation):
                         return plan
@@ -1268,6 +1358,15 @@ class TaskRunner:
                 continue
             if chosen_block and chosen_block not in blocked_blocks:
                 blocked_blocks.append(chosen_block)
+            if chosen_block in QUARRY_BLOCKS and next_step.required_tool and explore_skill:
+                # If the pick broke, rebuild it from live dependencies before relocating.
+                if any(
+                    name.endswith("_pickaxe") and delta < 0
+                    for name, delta in outcome.inventory_delta.items()
+                ):
+                    blocked_blocks.remove(chosen_block)
+                    plan.seen_fingerprints.discard(step_key)
+                continue
             if next_step.action == "collect" and chosen_block and explore_skill is not None:
                 search = plan.space.search(
                     chosen_block,
@@ -1322,9 +1421,84 @@ class TaskRunner:
         if plan.space.shaft_entry is not None and navigation is not None:
             if not await self._return_from_shaft(plan, context, navigation):
                 return plan
+        # Verification is read-only. Finishing on the final permitted action counts.
+        if not plan.deliver_to and not plan.return_to_player and not self._is_stale(plan):
+            final = await self._observe(plan)
+            held = self.data.normalize_inventory(final.inventory)
+            if final.connected and all(held.get(k, 0) >= n for k, n in plan.outstanding()):
+                plan.target_verified = True
+                plan.termination = "completed"
+                plan.final_reply = "背包已核对，物品准备好了。"
+                return plan
         plan.termination = "budget_exhausted"
         plan.final_reply = plan.last_failure or "已达到决策步数上限。"
         return plan
+
+    async def _prepare_quarry(
+        self,
+        plan: TaskPlan,
+        context: SkillContext,
+        state: State,
+        step: GoalStep,
+        inventory: Mapping[str, int],
+        nearby: list[str],
+        blocked: list[str],
+        navigation: Skill | None,
+        explore: Skill | None,
+    ) -> bool:
+        """True only when ready to collect. Otherwise stop or replan from new observations."""
+        source = step.source_blocks[0]
+        visible = source in nearby and source not in blocked
+        safe = safe_to_work(state)
+        if plan.space.shaft_entry and navigation and (not safe or not visible):
+            if not await self._return_from_shaft(plan, context, navigation):
+                return False
+            if safe:
+                return False
+        if not safe:
+            self._wait_for_help(plan, HelpRequest("safety", step.item))
+            return False
+        if not self.data.can_harvest(source, inventory):
+            required = tuple(self.data.required_tools_for_block(source))
+            self._wait_for_help(plan, HelpRequest("tool", source, required))
+            return False
+        if visible:
+            return True
+        if navigation and (view := plan.space.revisit(source)):
+            await self._approach(plan, context, state, navigation, view)
+            return False
+        if not explore or not (nearby or state.game_session or blocked):
+            # A minimal adapter may only expose the collect skill's own local search.
+            return True
+        search = plan.space.search(source, state, underground=bool(navigation))
+        relocate = source in blocked
+        if search is None:
+            search = plan.space.relocate_for_quarry(source)
+            relocate = True
+        if search is None:
+            self._wait_for_help(
+                plan,
+                HelpRequest(
+                    "mine",
+                    step.item,
+                    (source,),
+                    step.count,
+                    minimum_count=inventory.get(step.item, 0) + step.count,
+                ),
+            )
+            return False
+        result = await self._explore_goal(
+            plan,
+            context,
+            state,
+            explore,
+            source,
+            search,
+            relocate=relocate,
+        )
+        if result and result.status == "succeeded" and source in blocked:
+            blocked.remove(source)
+        return False
 
     @staticmethod
     def _explicit_item_request(plan: TaskPlan) -> bool:
@@ -1337,9 +1511,9 @@ class TaskRunner:
             and not is_hypothetical(plan.goal)
             and not re.search(r"[?？]|不要|不用|先别|取消|怎么|是否|能不能|\bif\b", plan.goal, re.I)
             and re.match(
-                r"^(?:(?:请|帮我|请帮我)?(?:挖|采集|收集|找点|找些|做|制作|合成|烧炼|熔炼)"
+                r"^(?:(?:请|帮我|请帮我|然后|你自己)?(?:从零开始)?(?:挖|采集|收集|找点|找些|做|制作|合成|烧炼|熔炼)"
                 r"|(?:(?:please|help me)\s+)?(?:mine|collect|find|make|craft|smelt)\s+)",
-                plan.goal.strip(),
+                _normalize_tools(plan.goal.strip()),
                 re.I,
             )
         )

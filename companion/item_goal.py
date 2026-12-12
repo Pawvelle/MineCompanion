@@ -129,8 +129,30 @@ def plan_item_goal(
     max_depth: int = 10,
 ) -> ItemGoalPlan:
     """Compute a batched, dependency-ordered acquisition/craft/smelt plan for any 26.1 item."""
+    return plan_item_batch(
+        data,
+        ((target, count),),
+        inventory,
+        nearby_blocks,
+        blocked_blocks=blocked_blocks,
+        max_depth=max_depth,
+    )
+
+
+def plan_item_batch(
+    data: GameData,
+    goals: Sequence[tuple[str, int]],
+    inventory: Mapping[str, int] | None,
+    nearby_blocks: Sequence[str],
+    *,
+    blocked_blocks: Sequence[str] = (),
+    max_depth: int = 10,
+) -> ItemGoalPlan:
+    """Share surplus outputs and reusable tools across a batch, never ingredient counts."""
+    target, count = goals[0]
     target_count = max(1, int(count))
     inv: dict[str, int] = {k: v for k, v in (inventory or {}).items() if v > 0}
+    tools = {name for name in inv if name.endswith("_pickaxe")}
     nearby = set(nearby_blocks)
     blocked = set(blocked_blocks)
     steps: list[GoalStep] = []
@@ -148,12 +170,12 @@ def plan_item_goal(
         if not required_tools:
             return None
         for tool in reversed(required_tools):
-            if inv.get(tool, 0) > 0:
+            if inv.get(tool, 0) > 0 or tool in tools:
                 return tool
         chosen_tool = required_tools[0]
         if chosen_tool not in visiting and depth < max_depth:
             _expand(chosen_tool, 1, depth + 1, visiting)
-            return chosen_tool
+            tools.add(chosen_tool)
         return chosen_tool
 
     def _expand(item: str, need: int, depth: int, visiting: frozenset[str]) -> None:
@@ -174,6 +196,8 @@ def plan_item_goal(
 
         next_visiting = visiting | {item}
         source_blocks = data.source_blocks_for(item)
+        if item == "cobblestone" and "stone" in source_blocks:
+            source_blocks = ["stone"]
         recipes = data.recipes_for(item)
         smelt = data.smelting_source(item)
 
@@ -345,10 +369,15 @@ def plan_item_goal(
             )
         )
 
-    _expand(target, target_count, 0, frozenset())
+    for item, amount in goals:
+        _expand(item, max(1, int(amount)), 0, frozenset())
+        if item.endswith("_pickaxe"):
+            tools.add(item)
     satisfied = len(steps) == 0 and not missing_raw
     merged_steps = _consolidate_steps_topological(steps)
     summary = format_plan_hint_parts(target, target_count, satisfied, merged_steps, missing_raw)
+    if len(goals) > 1:
+        summary = "共同目标：" + "、".join(f"{name}×{n}" for name, n in goals) + "。" + summary
     return ItemGoalPlan(
         target=target,
         count=target_count,

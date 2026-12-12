@@ -123,6 +123,10 @@ def mining_knowledge(text: str, data: GameData) -> str | None:
 
 def help_reply(request: HelpRequest, data: GameData, *, english: bool) -> str:
     target = request.target
+    if request.kind == "mine" and target == "cobblestone":
+        if english:
+            return f"I still need {request.count} cobblestone. Can you show me exposed stone?"
+        return f"还差 {request.count} 块圆石。附近没找到能安全开采的石头，能带我去岩壁旁吗？"
     if request.kind == "mine" and request.options:
         target = request.options[0]
     if request.kind == "tool" and target and target.startswith("raw_"):
@@ -226,6 +230,13 @@ def task_reply(plan: TaskPlan, data: GameData) -> str:
     if plan.termination == "waiting_for_player" and plan.help:
         return help_reply(plan.help, data, english=english)
     if plan.target_item and plan.target_verified and plan.termination == "completed":
+        if plan.batch:
+            listing = "、".join(f"{item_label(name, data)}×{n}" for name, n in plan.batch)
+            if plan.delivered:
+                if plan.receipt_confirmed:
+                    return f"已经交给你了：{listing}。"
+                return f"已向你交付{listing}，请确认是否都捡到了。"
+            return f"都准备好了，背包里有{listing}。"
         item = item_label(plan.target_item, data, english=english)
         if english:
             if plan.target_count == 1:

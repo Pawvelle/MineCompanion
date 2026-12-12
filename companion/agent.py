@@ -526,6 +526,18 @@ class Agent:
         pending = self.paused_task
         if pending is None or pending.plan is None or not self.help_needed:
             return False
+        if (
+            self.help_needed.kind == "mine"
+            and self.help_needed.target == "cobblestone"
+            and re.fullmatch(
+                r"(?:然后|你|自己|先|请|再)*(?:(?:合成|做|用|拿)(?:一把)?木[镐搞稿])?"
+                r"(?:去)?挖(?:石头|圆石)?[。！!]*",
+                text.strip(),
+            )
+        ):
+            if not await self._resume_pending(generation, retry_quarry=True):
+                await self.report("现在还不能安全继续采石。", generation=generation)
+            return True
         if self.help_needed.kind not in {"mine", "route", "player"}:
             return False
         english = english_for(text)
@@ -617,10 +629,22 @@ class Agent:
         if plan.help.kind not in {"mine", "tool", "materials"}:
             return False
         held = self.data.normalize_inventory(state.inventory)
-        return held.get(plan.target_item, 0) >= plan.target_count
+        if plan.help.kind == "mine" and plan.help.minimum_count and plan.help.target:
+            if held.get(plan.help.target, 0) >= plan.help.minimum_count:
+                return True
+        return all(held.get(item, 0) >= count for item, count in plan.outstanding())
 
     async def resume_paused(
         self, generation: int, *, guidance: tuple[int, int, int] | None = None
+    ) -> bool:
+        return await self._resume_pending(generation, guidance=guidance)
+
+    async def _resume_pending(
+        self,
+        generation: int,
+        *,
+        guidance: tuple[int, int, int] | None = None,
+        retry_quarry: bool = False,
     ) -> bool:
         if self.active_plan is not None or not self.scheduler.is_current(generation):
             return False
@@ -646,6 +670,7 @@ class Agent:
             pending.plan.guided_by = None
         if (
             request
+            and not retry_quarry
             and guidance is None
             and not request.can_resume(state, self.owner)
             and not self._goal_supplied(pending, state)
@@ -678,6 +703,10 @@ class Agent:
             pending.plan.guidance = guidance
             if pending.plan.guided_by or guidance:
                 pending.plan.return_to_player = True
+            if retry_quarry:
+                # An explicit retry permits new surface probes, not extra excavation sites.
+                pending.plan.space.searches.pop(("stone", "relocate"), None)
+                pending.plan.space.last_discovery = None
             if guidance:
                 pending.plan.space.searches.clear()
                 pending.plan.space.last_discovery = None
