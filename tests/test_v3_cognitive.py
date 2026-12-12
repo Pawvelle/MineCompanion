@@ -34,16 +34,19 @@ class _ScanStubBridge(MockBridge):
             if self.find_food and arguments.get("category") == "food":
                 data = {
                     "found_target": True,
-                    "discovered": {
-                        "food_blocks": ["sweet_berry_bush"],
-                        "food_animals": [],
-                    },
+                    "discovered": [
+                        {
+                            "kind": "block",
+                            "name": "sweet_berry_bush",
+                            "position": {"x": 9, "y": 64, "z": 5},
+                        }
+                    ],
                     "position": {"x": 8.0, "y": 64.0, "z": 5.0},
                 }
                 return self._record_action(action_id, name, "succeeded", data)
             data = {
                 "found_target": False,
-                "discovered": {"food_blocks": [], "food_animals": []},
+                "discovered": [],
                 "position": {"x": 12.0, "y": 64.0, "z": 3.0},
             }
             return self._record_action(action_id, name, "succeeded", data)
@@ -53,7 +56,10 @@ class _ScanStubBridge(MockBridge):
             drop = "sweet_berries" if block == "sweet_berry_bush" else block
             self._add_item(drop, count)
             return self._record_action(
-                action_id, name, "succeeded", {"collected": drop, "count": count}
+                action_id,
+                name,
+                "succeeded",
+                {"block": block, "collected": count, "requested": count},
             )
         if name == "hunt_food":
             self.hunted_calls.append(dict(arguments))
@@ -62,7 +68,7 @@ class _ScanStubBridge(MockBridge):
             count = int(arguments.get("count", 1))
             self._add_item(drop, count)
             return self._record_action(
-                action_id, name, "succeeded", {"hunted": target, "collected": drop}
+                action_id, name, "succeeded", {"target": target, "hunted": 1, "collected": count}
             )
         return await super().submit(action_id, name, arguments, timeout)
 
@@ -337,5 +343,25 @@ async def test_food_category_feedback_and_new_phrasings_in_lightweight_mode():
         await agent.pause_task()
         assert await agent.resume_paused(scheduler.generation)
         assert agent.task_manager.peek_paused() is None
+    finally:
+        await scheduler.close()
+
+
+async def test_food_search_switches_after_empty_direction_without_requiring_coordinates():
+    game = _ScanStubBridge(find_food=False)
+    scheduler = TaskScheduler(game)
+    model = MockModel(
+        [
+            Decision(tool="explore_area", arguments={"category": "food", "heading": 0}, reply=""),
+            Decision(tool="explore_area", arguments={"category": "food", "heading": 2}, reply=""),
+            Decision(tool=None, arguments={}, reply="这两边暂时没找到补给。"),
+        ]
+    )
+    agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "能替大家搜罗点口粮吗？", 0)
+        assert [a["heading"] for a in game.explored_calls] == [0, 2]
+        assert "换个方向" in model.prompts[1][-1]["content"]
+        assert not game.snapshot.inventory
     finally:
         await scheduler.close()

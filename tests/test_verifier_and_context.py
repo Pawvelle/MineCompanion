@@ -207,3 +207,23 @@ def test_food_verification_requires_the_requested_produce_or_meat():
             verifier.verify(tool, args, _state(), _state(inv=[(right, 2)]), success).status
             == "succeeded"
         )
+
+
+def test_tight_context_preserves_goal_and_valid_observation_with_full_catalog():
+    import json
+
+    from companion.skills.catalog import create_registry
+
+    messages = ContextBuilder(load_game_data(), max_chars=1500).build_messages(
+        player="Steve",
+        owner=True,
+        text="帮我收集原木",
+        state=_state(),
+        skills_catalog=create_registry().catalog(),
+        memory_context=[],
+        last_result_json="x" * 500,
+        last_critique="确认背包" * 90,
+    )
+    assert sum(len(msg["content"]) for msg in messages) <= 1500
+    assert "帮我收集原木" in messages[1]["content"]
+    assert json.loads(messages[0]["content"].split("游戏观察：")[-1])["state"]["connected"]

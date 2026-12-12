@@ -23,7 +23,9 @@ BASE_SYSTEM_PROMPT = (
     "闲聊或回答问题时设 tool=null, arguments={} 并在 reply 自然回复；"
     '调用技能时尽量设 reply="" 并严格遵守 params 里的类型、枚举和取值范围；'
     "收到真实技能结果后继续判断，仅当任务还需更多步骤时设 continue_task=true。"
-    "面对开放或模糊指令（如「找点吃的」「随便转转」「看看附近有什么」「准备挖矿工具」），"
+    "移动时先区分同行和独立探索。玩家邀请一起行动、要求靠近或陪伴时，"
+    "直接用 follow，player 填发言者用户名，保持同行。"
+    "只有独自巡视环境、侦察地形或搜寻资源时，"
     "先用 scan_surroundings 观察或直接用 explore_area"
     "（可设 category='food'/'wood'/'ore'/'any' 或省略参数自主探索，不必向玩家要方向/坐标/物品ID），"
     "遇到食物目标优先寻找浆果(sweet_berry_bush)、农作物或用 hunt_food 安全狩猎牛/猪/羊/鸡；"
@@ -281,6 +283,25 @@ class ContextBuilder:
         if not _within_budget(system_content, user_content):
             system_content = _render_system(obs_tight, [])
             user_content = _render_user(list(step_history)[-1:])
+
+        if not _within_budget(system_content, user_content):
+            # Keep the tool names and parameter constraints before verbose descriptions.
+            for skill in filtered_skills:
+                skill.pop("desc", None)
+            system_content = _render_system(obs_tight, [])
+        if not _within_budget(system_content, user_content):
+            filtered_skills = [s["name"] for s in filtered_skills]
+            system_header = (
+                "你是 Minecraft 陪玩伙伴。按玩家意图选择允许的技能，闲聊时 tool=null。"
+                "只按实际证据报告行动结果。"
+            )
+            minimal = {k: obs_tight[k] for k in ("connected", "position", "health", "food")}
+            system_content = _render_system(minimal, [])
+            user_content = _render_user([])
+            if not _within_budget(system_content, user_content):
+                user_content = text[:280] + "\n" + last_critique[:120]
+            if not _within_budget(system_content, user_content):
+                raise ValueError("上下文预算不足以容纳当前指令和必要状态。")
 
         return [
             {"role": "system", "content": system_content},
