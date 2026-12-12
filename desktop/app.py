@@ -15,24 +15,28 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from PySide6.QtCore import QLockFile, QTimer
-from PySide6.QtGui import QIcon
+from PySide6.QtCore import QLockFile, QSize, Qt, QTimer
+from PySide6.QtGui import QFontDatabase, QIcon
 from PySide6.QtWidgets import (
     QApplication,
+    QButtonGroup,
     QCheckBox,
     QComboBox,
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QMainWindow,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QStackedWidget,
-    QTabWidget,
+    QTreeWidget,
+    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -46,11 +50,26 @@ from companion.mock_controller import MockController
 from companion.persona import STYLE_INSTRUCTIONS
 from companion.providers import PROVIDER_PRESETS, ConnectionCheckResult, check_model_connection
 
+from .appearance import STYLE, icon
 from .discovery import World, check_bridge, detect_local, discover_world, valid_file
 from .prism import TARGET, inventory, review
 from .profiles import LauncherProfile, build_settings, home_config_dir, load_profile, save_profile
 from .secrets import load_api_key, store_api_key
 from .worker import ControllerWorker
+
+
+def label(text: str, style: str = "") -> QLabel:
+    widget = QLabel(text)
+    widget.setTextFormat(Qt.TextFormat.PlainText)
+    widget.setObjectName(style)
+    return widget
+
+
+def divider() -> QWidget:
+    line = QWidget()
+    line.setObjectName("divider")
+    line.setFixedHeight(1)
+    return line
 
 
 class Window(QMainWindow):
@@ -76,8 +95,9 @@ class Window(QMainWindow):
         self.profile = load_profile()
 
         self.live_config = None
-        self.setWindowTitle("MineCompanion Launcher")
-        self.resize(640, 600)
+        self.setWindowTitle("MineCompanion")
+        self.resize(856, 614)
+        self.setMinimumSize(750, 510)
         detect_local(self.profile)
         self.local_files_ok = False
         self.model_paths = None
@@ -95,122 +115,28 @@ class Window(QMainWindow):
         root = QWidget()
         root.setObjectName("content")
         self.setCentralWidget(root)
-        column = QVBoxLayout(root)
-        column.setContentsMargins(26, 22, 26, 22)
-        column.setSpacing(14)
-        header = QHBoxLayout()
-        mode = QLabel("◈   MineCompanion" + ("   ·   模拟模式" if self.simulated else ""))
-        mode.setObjectName("mode")
-        header.addWidget(mode, 1)
+        shell = QHBoxLayout(root)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
         self.pages = QStackedWidget()
-        for index, title in enumerate(("主页", "设置", "日志")):
-            button = QPushButton(title)
-            button.clicked.connect(lambda _, i=index: self.pages.setCurrentIndex(i))
-            header.addWidget(button)
-        column.addLayout(header)
-        self.home = QWidget()
-        self.pages.addWidget(self.home)
-        body = QVBoxLayout(self.home)
-        body.setContentsMargins(0, 12, 0, 0)
-        body.setSpacing(12)
-        self.status = QLabel()
-        self.status.setWordWrap(True)
-        self.status.setObjectName("status")
-        body.addWidget(self.status)
-        self.details = QLabel()
-        self.details.setWordWrap(True)
-        body.addWidget(self.details)
-        body.addStretch()
-        self.model_info = QLabel()
-        self.connection = QLabel()
-        self.player = QLabel()
-        for title, value in (
-            ("模型", self.model_info),
-            ("Minecraft", self.connection),
-            ("当前玩家", self.player),
-        ):
-            card = QWidget()
-            card.setObjectName("card")
-            row = QHBoxLayout(card)
-            row.setContentsMargins(18, 16, 18, 16)
-            label = QLabel(title)
-            label.setFixedWidth(106)
-            value.setWordWrap(True)
-            row.addWidget(label)
-            row.addWidget(value, 1)
-            body.addWidget(card)
-        body.addStretch()
-
-        self.dirty_banner = QLabel(
-            "配置已修改。为保证安全与状态一致，请点击「安全重启生效」应用最新设置。"
-        )
-        self.dirty_banner.setObjectName("dirtyBanner")
-        self.dirty_banner.setWordWrap(True)
-        self.dirty_banner.setVisible(False)
+        self.tabs = QStackedWidget()
+        self._build_sidebar(shell)
+        workspace = QWidget()
+        shell.addWidget(workspace, 1)
+        column = QVBoxLayout(workspace)
+        column.setContentsMargins(36, 30, 36, 26)
+        column.setSpacing(14)
+        self.dirty_banner = label("配置已修改，重启伙伴后生效。", "dirtyBanner")
+        self.dirty_banner.hide()
         column.addWidget(self.dirty_banner)
-
-        self.connect_button = QPushButton("启动伙伴")
-        self.disconnect_button = QPushButton("停止伙伴")
-        self.cancel_button = QPushButton("停止任务")
-        self.restart_button = QPushButton("安全重启生效")
-        self.restart_button.setEnabled(False)
-        self.connect_button.clicked.connect(self._on_connect_clicked)
-        self.disconnect_button.clicked.connect(self._on_disconnect_clicked)
-        self.cancel_button.clicked.connect(lambda: self.call(self.worker.controller.cancel_task))
-        self.restart_button.clicked.connect(self._on_restart_clicked)
-        for button in (self.connect_button, self.disconnect_button):
-            button.setMinimumHeight(50)
-            body.addWidget(button)
-        self.connect_button.setObjectName("launch")
         column.addWidget(self.pages, 1)
-        settings = QWidget()
-        self.pages.addWidget(settings)
-        layout = QVBoxLayout(settings)
-        layout.setContentsMargins(0, 0, 0, 0)
-        self.tabs = QTabWidget()
-        layout.addWidget(self.tabs)
-        self._build_model_tab()
-        self._build_game_tab()
+        self._build_home()
+        self._build_settings()
         self._build_logs_tab()
-        layout.addWidget(self.save_profile_button)
-        layout.addWidget(self.restart_button)
-
-        self.setStyleSheet("""
-            QWidget#content { background: #131920; color: #edf3f5; }
-            QLabel { color: #d2dde0; font-size: 13px; }
-            QWidget#card { background: #1d2831; border-radius: 12px; }
-            QCheckBox { color: #d2dde0; }
-            QPushButton#launch:enabled { background: #82e3bd; color: #10281f; font-size: 16px; }
-            QPushButton#launch:hover:enabled { background: #a1f6d5; }
-            QLabel#mode { color: #87d3b5; font-size: 19px; font-weight: 600; }
-            QLabel#status { color: #edf3f5; font-size: 26px; font-weight: 700; }
-            QLabel#dirtyBanner {
-                color: #ffe3a3; background: #362d1b; border: 1px solid #6b572d;
-                border-radius: 6px; padding: 6px 10px;
-            }
-            QPushButton {
-                color: #eef8f6; background: #254037; padding: 8px 12px;
-                border: 1px solid #426057; border-radius: 7px; font-weight: 600;
-            }
-            QPushButton:hover { background: #2d4e43; }
-            QPushButton:disabled { color: #7f918c; background: #1e262b; border-color: #2c383f; }
-            QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
-                color: #edf3f5; background: #1b232a; border: 1px solid #33434e;
-                border-radius: 6px; padding: 5px 8px;
-            }
-            QTabWidget::pane {
-                border: 1px solid #2d3b45; border-radius: 8px; background: #171f26;
-            }
-            QTabBar::tab {
-                color: #aebec4; background: #1c252d; padding: 7px 14px;
-                border-top-left-radius: 6px; border-top-right-radius: 6px; margin-right: 4px;
-            }
-            QTabBar::tab:selected { color: #edf3f5; background: #26343e; font-weight: 600; }
-            QPlainTextEdit {
-                color: #edf3f5; background: #141b22; border: 1px solid #2e3e48;
-                border-radius: 8px; padding: 10px;
-            }
-        """)
+        self.pages.currentChanged.connect(self._sync_navigation)
+        self.tabs.currentChanged.connect(self._sync_navigation)
+        self._sync_navigation()
+        self.setStyleSheet(STYLE)
 
         self._apply_profile_to_form(self.profile)
         self.timer = QTimer(self)
@@ -218,15 +144,167 @@ class Window(QMainWindow):
         self.timer.start(150)
         self.render(controller.get_status(), [])
 
-    def _build_model_tab(self) -> None:
-        tab = QWidget()
-        form = QFormLayout(tab)
-        form.setContentsMargins(16, 14, 16, 14)
-        form.setSpacing(10)
+    def _build_sidebar(self, shell: QHBoxLayout) -> None:
+        sidebar = QWidget()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(198)
+        shell.addWidget(sidebar)
+        menu = QVBoxLayout(sidebar)
+        menu.setContentsMargins(12, 24, 12, 18)
+        menu.setSpacing(3)
+        brand = QHBoxLayout()
+        brand.setContentsMargins(9, 0, 0, 0)
+        mark = QLabel()
+        mark.setPixmap(icon("cube", 21, "#eee").pixmap(21, 21))
+        brand.addWidget(mark)
+        brand.addWidget(label("MineCompanion", "brand"), 1)
+        menu.addLayout(brand)
+        menu.addSpacing(23)
+        self.navigation = QButtonGroup(self)
+        for index, (symbol, title) in enumerate(
+            (
+                ("home", "主页"),
+                ("logs", "运行日志"),
+                ("model", "模型配置"),
+                ("game", "游戏与伙伴"),
+                ("mod", "客户端 Mod"),
+            )
+        ):
+            if index == 2:
+                menu.addSpacing(22)
+                section = label("设置", "caption")
+                section.setIndent(11)
+                menu.addWidget(section)
+                menu.addSpacing(4)
+            button = QPushButton(icon(symbol), "  " + title)
+            button.setObjectName("nav")
+            button.setAccessibleName(title)
+            button.setIconSize(QSize(17, 17))
+            button.setCheckable(True)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.navigation.addButton(button, index)
+            menu.addWidget(button)
+        self.navigation.idClicked.connect(self._navigate)
+        menu.addStretch()
+        version = label("模拟模式  ·  3.0.1" if self.simulated else "v3.0.1", "mode")
+        version.setIndent(11)
+        menu.addWidget(version)
 
+    def _navigate(self, index: int) -> None:
+        if index >= 2:
+            self.tabs.setCurrentIndex(index - 2)
+            self.pages.setCurrentIndex(1)
+        else:
+            self.pages.setCurrentIndex(2 if index else 0)
+
+    def _sync_navigation(self) -> None:
+        section = self.tabs.currentIndex()
+        selected = (0, 2 + section, 1)[self.pages.currentIndex()]
+        self.navigation.button(selected).setChecked(True)
+        if self.navigation.button(selected).isVisible():
+            self.navigation.button(selected).setFocus()
+        self.settings_title.setText(("模型配置", "游戏与伙伴", "客户端 Mod")[section])
+        self.save_profile_button.setVisible(section != 2)
+
+    def _build_home(self) -> None:
+        self.home = QWidget()
+        self.pages.addWidget(self.home)
+        layout = QHBoxLayout(self.home)
+        layout.setContentsMargins(0, 0, 0, 0)
+        center = QWidget()
+        center.setMaximumWidth(434)
+        layout.addWidget(center)
+        body = QVBoxLayout(center)
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+        body.addStretch(4)
+        mascot = QLabel()
+        mascot.setPixmap(icon("companion", 60).pixmap(60, 60))
+        body.addWidget(mascot, alignment=Qt.AlignmentFlag.AlignHCenter)
+        body.addSpacing(12)
+        self.status = label("", "status")
+        self.details = label("", "secondary")
+        for item in (self.status, self.details):
+            item.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            item.setWordWrap(True)
+            body.addWidget(item)
+            body.addSpacing(9)
+        body.addSpacing(15)
+        self.connect_button = QPushButton(icon("play", 14, "#222"), "  启动伙伴")
+        self.disconnect_button = QPushButton(icon("stop", 14), "  停止伙伴")
+        self.connect_button.setObjectName("primary")
+        self.connect_button.clicked.connect(self._on_connect_clicked)
+        self.disconnect_button.clicked.connect(self._on_disconnect_clicked)
+        for button in (self.connect_button, self.disconnect_button):
+            button.setIconSize(QSize(14, 14))
+            button.setFixedWidth(142)
+            button.setMinimumHeight(24)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            body.addWidget(button, alignment=Qt.AlignmentFlag.AlignHCenter)
+        body.addSpacing(38)
+        self.model_info, self.connection, self.player = label(""), label(""), label("")
+        for symbol, title, value in (
+            ("model", "模型", self.model_info),
+            ("game", "Minecraft", self.connection),
+            ("player", "当前玩家", self.player),
+        ):
+            body.addWidget(divider())
+            row = QHBoxLayout()
+            row.setSpacing(9)
+            row.setContentsMargins(1, 13, 1, 13)
+            glyph = QLabel()
+            glyph.setPixmap(icon(symbol, 16, "#999").pixmap(16, 16))
+            row.addWidget(glyph)
+            row.addWidget(label(title, "secondary"))
+            value.setWordWrap(True)
+            value.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            row.addWidget(value, 1)
+            body.addLayout(row)
+        body.addStretch(5)
+
+    def _build_settings(self) -> None:
+        settings = QWidget()
+        self.pages.addWidget(settings)
+        layout = QVBoxLayout(settings)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(18)
+        self.settings_title = label("", "title")
+        layout.addWidget(self.settings_title)
+        layout.addWidget(divider())
+        layout.addWidget(self.tabs, 1)
+        self._build_model_tab()
+        self._build_game_tab()
+        self._build_mod_tab()
+        self.restart_button = QPushButton("重启并应用")
+        self.restart_button.setEnabled(False)
+        self.restart_button.clicked.connect(self._on_restart_clicked)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        actions.addWidget(self.restart_button)
+        self.save_profile_button.setObjectName("primary")
+        actions.addWidget(self.save_profile_button)
+        layout.addLayout(actions)
+
+    def _new_form(self) -> QFormLayout:
+        tab = QWidget()
+        tab.setObjectName("form")
+        form = QFormLayout(tab)
+        form.setContentsMargins(0, 3, 10, 8)
+        form.setHorizontalSpacing(24)
+        form.setVerticalSpacing(15)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(tab)
+        self.tabs.addWidget(scroll)
+        return form
+
+    def _build_model_tab(self) -> None:
+        self.model_form = form = self._new_form()
         self.provider_combo = QComboBox()
         for kind, preset in PROVIDER_PRESETS.items():
-            self.provider_combo.addItem(f"{preset.label} ({kind})", kind)
+            self.provider_combo.addItem(preset.label, kind)
         self.provider_combo.currentIndexChanged.connect(self._on_provider_changed)
         form.addRow("模型供应商", self.provider_combo)
 
@@ -239,60 +317,60 @@ class Window(QMainWindow):
         form.addRow("Base URL", self.base_url_edit)
 
         self.cognitive_combo = QComboBox()
-        self.cognitive_combo.addItem("轻量混合 (lightweight，适合本地小模型)", "lightweight")
-        self.cognitive_combo.addItem("高级自主 (advanced，多轮深度思考)", "advanced")
+        self.cognitive_combo.addItem("轻量混合 · 适合本地小模型", "lightweight")
+        self.cognitive_combo.addItem("高级自主 · 多轮深度思考", "advanced")
         self.cognitive_combo.currentIndexChanged.connect(self._mark_dirty)
         form.addRow("认知模式", self.cognitive_combo)
 
         self.api_key_edit = QLineEdit()
         self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
-        self.api_key_edit.setPlaceholderText("仅写入系统钥匙串，不落盘明文配置")
+        self.api_key_edit.setPlaceholderText("保存在系统钥匙串中")
         self.api_key_edit.textChanged.connect(self._mark_dirty)
-        form.addRow("API Key (系统钥匙串)", self.api_key_edit)
+        form.addRow("API Key", self.api_key_edit)
 
-        gguf_row = QHBoxLayout()
+        self.gguf_row = gguf_row = QHBoxLayout()
         self.gguf_edit = QLineEdit()
+        self.gguf_edit.setToolTip("本地 GGUF 模型文件")
         self.gguf_edit.textChanged.connect(self._mark_dirty)
-        gguf_btn = QPushButton("选择 GGUF")
+        gguf_btn = QPushButton("浏览…")
         gguf_btn.clicked.connect(self._browse_gguf)
+        gguf_row.setSpacing(8)
         gguf_row.addWidget(self.gguf_edit, stretch=1)
         gguf_row.addWidget(gguf_btn)
-        form.addRow("本地模型文件", gguf_row)
+        form.addRow("GGUF 文件", gguf_row)
 
-        llama_row = QHBoxLayout()
+        self.llama_row = llama_row = QHBoxLayout()
         self.llama_server_edit = QLineEdit()
         self.llama_server_edit.setPlaceholderText("留空则自动探测 runtime/llama-server")
         self.llama_server_edit.textChanged.connect(self._mark_dirty)
-        llama_btn = QPushButton("选择程序")
+        llama_btn = QPushButton("浏览…")
         llama_btn.clicked.connect(self._browse_llama_server)
+        llama_row.setSpacing(8)
         llama_row.addWidget(self.llama_server_edit, stretch=1)
         llama_row.addWidget(llama_btn)
-        form.addRow("llama-server 路径", llama_row)
+        form.addRow("llama-server", llama_row)
 
         probe_row = QHBoxLayout()
         self.test_model_button = QPushButton("测试模型连接")
         self.test_model_button.clicked.connect(self._on_test_model_clicked)
         self.save_profile_button = QPushButton("保存配置")
         self.save_profile_button.clicked.connect(self._save_settings)
-        self.test_result_label = QLabel("未测试")
+        self.test_result_label = label("", "secondary")
         self.test_result_label.setWordWrap(True)
         probe_row.addWidget(self.test_model_button)
 
         probe_row.addWidget(self.test_result_label, stretch=1)
         form.addRow("连接检查", probe_row)
 
-        form.addRow(QLabel("在线测试和运行可能产生供应商费用。本地启动无需先测试。"))
-        self.tabs.addTab(tab, "模型配置")
+        self.cost_note = label("", "secondary")
+        self.cost_note.setWordWrap(True)
+        form.addRow("", self.cost_note)
 
     def _build_game_tab(self) -> None:
-        tab = QWidget()
-        form = QFormLayout(tab)
-        form.setContentsMargins(16, 14, 16, 14)
-        form.setSpacing(10)
-
-        self.manual = QCheckBox("手动填写地址、端口和主玩家")
+        form = self._new_form()
+        self.manual = QCheckBox("手动填写服务器和玩家信息")
         self.manual.toggled.connect(self._mark_dirty)
-        form.addRow("高级连接", self.manual)
+        form.addRow("连接方式", self.manual)
         self.mc_host_edit = QLineEdit()
         self.mc_host_edit.textChanged.connect(self._mark_dirty)
         form.addRow("Minecraft 地址", self.mc_host_edit)
@@ -303,28 +381,29 @@ class Window(QMainWindow):
         form.addRow("LAN 端口", self.mc_port_spin)
 
         self.auth_combo = QComboBox()
-        self.auth_combo.addItem("离线局域网 (offline)", "offline")
-        self.auth_combo.addItem("正版微软账号 (microsoft)", "microsoft")
+        self.auth_combo.addItem("离线局域网", "offline")
+        self.auth_combo.addItem("微软账号", "microsoft")
         self.auth_combo.currentIndexChanged.connect(self._mark_dirty)
         form.addRow("账号认证", self.auth_combo)
 
         self.owner_edit = QLineEdit()
-        self.owner_edit.setPlaceholderText("主玩家 Minecraft ID（如 Pawvelle）")
+        self.owner_edit.setPlaceholderText("Minecraft 玩家名")
         self.owner_edit.textChanged.connect(self._mark_dirty)
         form.addRow("主玩家名", self.owner_edit)
 
         self.bot_edit = QLineEdit()
         self.bot_edit.textChanged.connect(self._mark_dirty)
-        form.addRow("智能体名称", self.bot_edit)
+        form.addRow("伙伴名称", self.bot_edit)
 
         self.persona_combo = QComboBox()
+        names = {"companion": "自然友好", "concise": "简短直接", "cheerful": "轻快积极"}
         for preset_name, desc in STYLE_INSTRUCTIONS.items():
-            self.persona_combo.addItem(f"{preset_name} · {desc[:12]}", preset_name)
+            self.persona_combo.addItem(names.get(preset_name, desc), preset_name)
         self.persona_combo.currentIndexChanged.connect(self._mark_dirty)
         form.addRow("人格预设", self.persona_combo)
 
         self.persona_style_edit = QLineEdit()
-        self.persona_style_edit.setPlaceholderText("可选：对主玩家的称呼（如 搭档 / 主人）")
+        self.persona_style_edit.setPlaceholderText("可选，例如「搭档」")
         self.persona_style_edit.textChanged.connect(self._mark_dirty)
         form.addRow("主玩家称呼", self.persona_style_edit)
 
@@ -341,34 +420,48 @@ class Window(QMainWindow):
 
         flags_row = QHBoxLayout()
         self.auto_follow_check = QCheckBox("空闲自动跟随主玩家")
-        self.native_chat_check = QCheckBox("同步发到原版 T 键聊天栏")
+        self.native_chat_check = QCheckBox("同步至游戏聊天栏")
         self.auto_follow_check.stateChanged.connect(self._mark_dirty)
         self.native_chat_check.stateChanged.connect(self._mark_dirty)
         flags_row.addWidget(self.auto_follow_check)
         flags_row.addWidget(self.native_chat_check)
         form.addRow("交互选项", flags_row)
 
-        for field in (self.owner_edit, self.mc_host_edit, self.mc_port_spin):
-            field.setEnabled(False)
-            self.manual.toggled.connect(field.setEnabled)
-        self.tabs.addTab(tab, "游戏与伙伴")
+        def show_manual(checked: bool) -> None:
+            for field in (self.owner_edit, self.mc_host_edit, self.mc_port_spin):
+                form.setRowVisible(field, checked)
+
+        self.manual.toggled.connect(show_manual)
+        show_manual(False)
+
+    def _build_mod_tab(self) -> None:
         mod = QWidget()
         panel = QVBoxLayout(mod)
-        panel.addWidget(QLabel(TARGET))
-        self.mod_status = QLabel("正在检查…" if not self.simulated else "模拟模式")
+        panel.setContentsMargins(0, 0, 0, 0)
+        panel.setSpacing(12)
+        panel.addWidget(label(TARGET))
+        self.mod_status = label("正在检查…" if not self.simulated else "模拟模式", "secondary")
         self.mod_status.setWordWrap(True)
         panel.addWidget(self.mod_status)
         self.update_button = QPushButton("检查更新")
         self.update_button.clicked.connect(self._update_mod)
-        panel.addWidget(self.update_button)
-        panel.addStretch()
-        self.instances = QPlainTextEdit(readOnly=True)
-        panel.addWidget(QLabel("本机 Prism 实例  ·  Minecraft  ·  Fabric Loader"))
+        self.update_button.setIcon(icon("download", 16))
+        panel.addWidget(self.update_button, alignment=Qt.AlignmentFlag.AlignLeft)
+        panel.addSpacing(18)
+        self.instances = QTreeWidget()
+        self.instances.setRootIsDecorated(False)
+        self.instances.setSelectionMode(QTreeWidget.SelectionMode.NoSelection)
+        self.instances.setHeaderLabels(["Prism 实例", "Minecraft", "Fabric Loader"])
+        header = self.instances.header()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.resizeSection(1, 105)
+        header.resizeSection(2, 105)
         panel.addWidget(self.instances)
         self.inventory_job = None
         if not self.simulated:
             self.inventory_job = self.worker.submit(asyncio.to_thread, inventory)
-        self.tabs.addTab(mod, "客户端 Mod")
+        self.tabs.addWidget(mod)
 
     def _update_mod(self) -> None:
         if self.update_job or self.simulated:
@@ -385,15 +478,21 @@ class Window(QMainWindow):
     def _build_logs_tab(self) -> None:
         tab = QWidget()
         layout = QVBoxLayout(tab)
-        layout.setContentsMargins(12, 12, 12, 12)
-        layout.setSpacing(8)
-        self.client_info_label = QLabel(self._client_endpoint_text)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(16)
+        header = QHBoxLayout()
+        header.addWidget(label("运行日志", "title"), 1)
+        self.cancel_button = QPushButton("停止任务")
+        self.cancel_button.clicked.connect(lambda: self.call(self.worker.controller.cancel_task))
+        header.addWidget(self.cancel_button)
+        layout.addLayout(header)
+        self.client_info_label = label(self._client_endpoint_text, "secondary")
         self.client_info_label.setWordWrap(True)
         layout.addWidget(self.client_info_label)
         self.output = QPlainTextEdit(readOnly=True)
-        self.output.setPlaceholderText("聊天与运行诊断日志")
+        self.output.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.output.setPlaceholderText("启动伙伴后，聊天记录和运行日志会显示在这里。")
         layout.addWidget(self.output, stretch=1)
-        layout.addWidget(self.cancel_button)
         self.pages.addWidget(tab)
 
     def _apply_profile_to_form(self, profile: LauncherProfile) -> None:
@@ -456,11 +555,16 @@ class Window(QMainWindow):
     def _update_provider_field_states(self) -> None:
         kind = self.provider_combo.currentData() or "local"
         is_local = kind == "local"
-        self.api_key_edit.setEnabled(not is_local)
-        self.model_edit.setEnabled(not is_local)
-        self.base_url_edit.setEnabled(not is_local)
-        self.gguf_edit.setEnabled(is_local)
-        self.llama_server_edit.setEnabled(is_local)
+        for field in (self.api_key_edit, self.model_edit, self.base_url_edit):
+            self.model_form.setRowVisible(field, not is_local)
+        for row in (self.gguf_row, self.llama_row):
+            self.model_form.setRowVisible(row, is_local)
+        self.cost_note.setText(
+            "启动时会自动检查本地模型，无需提前测试。"
+            if is_local
+            else "测试和使用在线模型可能产生费用。"
+        )
+        self.test_result_label.clear()
 
     def _collect_profile(self) -> LauncherProfile:
         return LauncherProfile(
@@ -593,7 +697,7 @@ class Window(QMainWindow):
                 mc_version="26.1",
             )
         if not profile.owner_username:
-            self.issue = "请在游戏设置中填写主玩家名"
+            self.issue = "请在「游戏与伙伴」中填写主玩家名。"
             return
         try:
             cfg = build_settings(profile, api_key_value=self.api_key_edit.text().strip() or None)
@@ -702,7 +806,8 @@ class Window(QMainWindow):
             self.close()
         if self.inventory_job and self.inventory_job.done():
             if not self.inventory_job.exception():
-                self.instances.setPlainText("\n".join(self.inventory_job.result()))
+                for row in self.inventory_job.result():
+                    QTreeWidgetItem(self.instances, row.rsplit("  ·  ", 2))
             self.inventory_job = None
         if self.update_job and self.update_job.done():
             try:
@@ -712,7 +817,9 @@ class Window(QMainWindow):
                 self.mod_status.setText(f"检查失败：{exc}")
                 self.plan = None
             self.update_button.setText("备份并更新" if self.plan else "重新检查")
-            self.tabs.setTabText(2, "客户端 Mod · 有更新" if self.plan else "客户端 Mod")
+            self.navigation.button(4).setText(
+                "  客户端 Mod  ·  有更新" if self.plan else "  客户端 Mod"
+            )
             self.update_job = None
         if self.closing is not None:
             if (
@@ -781,7 +888,11 @@ class Window(QMainWindow):
         if status.lifecycle == "running":
             title = "伙伴已加入" if status.game and status.game.connected else "正在重新连接"
         if status.lifecycle == "idle" and not self.simulated:
-            title = "等待启动"
+            title = (
+                "准备启动"
+                if self.world.port or self.manual.isChecked() or self.config
+                else "等待游戏"
+            )
         self.status.setText(title)
         self.connect_button.setVisible(not running and status.lifecycle != "stopping")
         self.disconnect_button.setVisible(running or status.lifecycle == "stopping")
@@ -817,7 +928,7 @@ class Window(QMainWindow):
         }[status.model]
         profile = self._collect_profile()
         label = profile.model
-        hint = "准备就绪，启动后回到游戏按 G"
+        hint = "启动后回到 Minecraft，按 G 开始交流。"
         if profile.provider == "local":
             label = Path(profile.gguf_path).stem
             paths = (profile.gguf_path, profile.llama_server_path)
@@ -826,7 +937,7 @@ class Window(QMainWindow):
                 self.local_files_ok = valid_file(paths[0]) and valid_file(paths[1], True)
             if not self.local_files_ok:
                 model = "待配置"
-                hint = "首次使用，请在设置中选择 GGUF 文件和 llama-server"
+                hint = "请在「模型配置」中选择 GGUF 文件和 llama-server。"
             elif idle and model == "空闲":
                 model = "已配置"
         else:
@@ -840,7 +951,11 @@ class Window(QMainWindow):
         elif manual:
             world = World(f"手动 · {profile.mc_host}:{profile.mc_port}", profile.owner_username)
         elif not ready and model != "待配置":
-            hint = "在设置 → 客户端 Mod 中更新" if self.plan else "进入单人世界并对局域网开放"
+            hint = (
+                "请先在「客户端 Mod」中更新，再进入游戏。"
+                if self.plan
+                else "进入单人世界，在暂停菜单中对局域网开放。"
+            )
         if running and self.live_config:
             cfg = self.live_config
             label = Path(cfg.model.model_path).stem if cfg.provider == "local" else cfg.model.model
@@ -861,7 +976,9 @@ class Window(QMainWindow):
                 hint = f"模拟模式 · 生命 {game.health} · 饥饿 {game.food} · 任务 {action}"
                 world = World("模拟连接", game.username)
         self.model_info.setText(f"{label}   ·   {model}")
-        self.connection.setText(world.message)
+        self.connection.setText(
+            "未连接" if self.plan and world.message.startswith("等待游戏") else world.message
+        )
         self.player.setText(world.player or "—")
         self.details.setText(status.error or self.issue or self.bridge_error or hint)
         entries = "\n".join(f"{entry.player or entry.kind}  {entry.text}" for entry in logs)
