@@ -46,7 +46,8 @@ class ItemGoalPlan:
 def _preferred_blocks(
     source_blocks: list[str],
     nearby: set[str],
-    blocked: set[str] = frozenset(),
+    blocked: set[str],
+    evidence: Mapping[str, int],
 ) -> tuple[str, ...]:
     if not source_blocks:
         return ()
@@ -55,6 +56,7 @@ def _preferred_blocks(
         candidates,
         key=lambda b: (
             0 if b in nearby else (2 if b == "cobblestone" and "stone" in candidates else 1),
+            -evidence.get(b, 0),
             source_blocks.index(b),
         ),
     )
@@ -68,6 +70,7 @@ def select_recipe(
     inventory: Mapping[str, int],
     visible: set[str],
     blocked: set[str],
+    evidence: Mapping[str, int] | None = None,
 ) -> RecipeSpec:
     """Cost bounded alternatives before committing inventory to an expansion.
 
@@ -94,7 +97,9 @@ def select_recipe(
         for block in data.source_blocks_for(name):
             if block in visible and block not in blocked:
                 equipment = 0 if data.can_harvest(block, inventory) else 4
-                costs.append(missing + equipment)
+                # Small local bias, always cheaper to use existing inventory.
+                confidence = evidence.get(block, 0) if evidence else 0
+                costs.append(missing + equipment - confidence / 16)
         if depth > 0:
             path = ancestors | {name}
             for route in data.recipes_for(name)[:32]:
@@ -158,6 +163,7 @@ def plan_item_batch(
     *,
     blocked_blocks: Sequence[str] = (),
     max_depth: int = 10,
+    source_evidence: Mapping[str, int] | None = None,
 ) -> ItemGoalPlan:
     """Share surplus outputs and reusable tools across a batch, never ingredient counts."""
     target, count = goals[0]
@@ -166,6 +172,7 @@ def plan_item_batch(
     tools = {name for name in inv if name.endswith("_pickaxe")}
     nearby = set(nearby_blocks)
     blocked = set(blocked_blocks)
+    evidence = source_evidence or {}
     steps: list[GoalStep] = []
     missing_raw: dict[str, int] = {}
     planned_table = inv.get("crafting_table", 0) > 0 or (
@@ -245,7 +252,7 @@ def plan_item_batch(
         )
 
         if prefer_collect:
-            preferred = _preferred_blocks(source_blocks, nearby, blocked)
+            preferred = _preferred_blocks(source_blocks, nearby, blocked, evidence)
             primary_block = preferred[0]
             tool = _ensure_tool_for_block(primary_block, depth, next_visiting)
             missing_raw[item] = missing_raw.get(item, 0) + deficit
@@ -267,7 +274,7 @@ def plan_item_batch(
             return
 
         if recipes and not prefer_smelt:
-            best = select_recipe(data, recipes, deficit, inv, nearby, blocked)
+            best = select_recipe(data, recipes, deficit, inv, nearby, blocked, evidence)
             crafts = math.ceil(deficit / best.output_count)
             for ing, qty in best.ingredients.items():
                 _expand(ing, qty * crafts, depth + 1, next_visiting)
@@ -358,7 +365,7 @@ def plan_item_batch(
             return
 
         if source_blocks:
-            preferred = _preferred_blocks(source_blocks, nearby, blocked)
+            preferred = _preferred_blocks(source_blocks, nearby, blocked, evidence)
             primary_block = preferred[0]
             tool = _ensure_tool_for_block(primary_block, depth, next_visiting)
             missing_raw[item] = missing_raw.get(item, 0) + deficit

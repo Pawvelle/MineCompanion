@@ -167,6 +167,7 @@ class WorldPolicy:
                 ready_inventory,
                 nearby,
                 blocked_blocks=blocked_blocks,
+                source_evidence=self.runtime.world.confidence(state),
             )
             next_step = dependencies.steps[0] if dependencies.steps else None
             ore_step = next(
@@ -446,9 +447,12 @@ class WorldPolicy:
                 plan.termination = "stalled"
                 plan.final_reply = plan.last_failure or "执行状态未推进，任务已中止。"
                 return plan
-            outcome = await self._execute_deterministic_step(plan, skill, args, context, state)
-            if outcome is None:
-                return plan  # cancelled
+            receipt = await self.runtime.act(plan, skill.name, args, context, state)
+            if receipt is None:
+                return plan
+            outcome = receipt.verdict
+            if chosen_block and not plan.space.shaft_entry:
+                self.runtime.world.learn_source(state, chosen_block, next_step.item, receipt)
             plan.seen_fingerprints.add(step_key)
 
             if outcome.status in {"succeeded", "partial", "unverifiable"}:
@@ -463,6 +467,24 @@ class WorldPolicy:
 
             # Failure handling inside deterministic solver: fallback or explore.
             plan.replan_count += 1
+            # Only a rejected, inert production step gets a second chance. Never
+            # replay transfers, queued jobs, unknown errors or timeouts.
+            code = receipt.result.data.get("code")
+            if (
+                next_step.action in {"craft", "collect"}
+                and receipt.result.status == "failed"
+                and code == "route_interrupted"
+                and outcome.recoverable
+                and not plan.episode.retried_interruption
+                and not outcome.inventory_delta
+                and receipt.after.connected
+                and not receipt.after.action
+                and safe_to_work(receipt.after)
+                and state_fingerprint(self.data, receipt.after) == fp
+            ):
+                plan.episode.retried_interruption = True
+                plan.seen_fingerprints.discard(step_key)
+                continue
             failure_text = plan.last_failure or ""
             if (
                 next_step.action == "craft"
@@ -489,6 +511,16 @@ class WorldPolicy:
                 ):
                     blocked_blocks.remove(chosen_block)
                     plan.seen_fingerprints.discard(step_key)
+                continue
+            if (
+                chosen_block
+                and receipt.result.status == "failed"
+                and code == "no_safe_route"
+                and outcome.recoverable
+                and plan.consecutive_failures < 3
+            ):
+                # Re-solve first. An alternative recipe can remove this dependency.
+                # With no local alternative the normal search budget still applies.
                 continue
             if next_step.action == "collect" and chosen_block and explore_skill is not None:
                 search = plan.space.search(

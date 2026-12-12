@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from .schemas import SkillResult, State
 from .verifier import VerificationOutcome
-from .world import Cell, block_cell
+from .world import Cell, SpatialMemory, block_cell
 
 
 @dataclass(frozen=True)
@@ -38,6 +38,7 @@ class Episode:
     misses: dict[str, set[int]] = field(default_factory=dict)
     unchanged: int = 0
     pending_transfer: bool = False
+    retried_interruption: bool = False
 
     def record(self, tool: str, args: dict, before: State, receipt: Receipt) -> None:
         self.feedback = receipt.feedback()
@@ -82,15 +83,63 @@ class WorldIndex:
     scope: tuple[str | None, str | None] = (None, None)
     views: dict[str, tuple[float, Cell]] = field(default_factory=dict)
 
+    routes: dict[tuple[Cell, str], tuple[float, int]] = field(default_factory=dict)
+
+    def learn_source(self, before: State, source: str, product: str, receipt: Receipt) -> None:
+        """Evidence about a local approach, never an instruction to harvest."""
+        cell = block_cell(before.position)
+        if (
+            not before.game_session
+            or self.scope != (before.game_session, before.dimension)
+            or not receipt.after.connected
+            or not cell
+            or not any(r.name == source for r in before.resources)
+        ):
+            return
+        delta = receipt.verdict.inventory_delta
+        if receipt.result.status == "succeeded" and delta.get(product, 0) > 0:
+            score = 1
+        elif (
+            receipt.result.status == "failed"
+            and receipt.result.data.get("code") == "no_safe_route"
+            and not delta
+        ):
+            score = -1
+        else:
+            return
+        key = SpatialMemory.region(cell), source
+        self.routes.pop(key, None)
+        self.routes[key] = time.monotonic(), score
+        while len(self.routes) > 64:
+            self.routes.pop(next(iter(self.routes)))
+
+    def confidence(self, state: State) -> dict[str, int]:
+        cell = block_cell(state.position)
+        if not cell or not state.connected or self.scope != (state.game_session, state.dimension):
+            return {}
+        region = SpatialMemory.region(cell)
+        now = time.monotonic()
+        return {
+            r.name: sample[1]
+            for r in state.resources
+            if (sample := self.routes.get((region, r.name))) and now - sample[0] < 90
+        }
+
     def observe(self, state: State, *, surface: bool) -> None:
         scope = state.game_session, state.dimension
         if scope != self.scope or not state.connected:
             self.views.clear()
+            self.routes.clear()
             self.scope = scope
         here = block_cell(state.position)
         if not state.connected or not state.game_session or not here or not surface:
             return
         now = time.monotonic()
+        # Retire a waypoint once a fresh scan from that very viewpoint no longer sees it.
+        seen = {r.name for r in state.resources}
+        for name, (_, viewpoint) in list(self.views.items()):
+            if viewpoint == here and name not in seen:
+                del self.views[name]
         for resource in state.resources:
             target = block_cell(resource.position)
             if target and math.dist(here, target) <= 12:
