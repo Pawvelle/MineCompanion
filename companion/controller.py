@@ -85,6 +85,7 @@ class ApplicationController:
         self.scheduler: TaskScheduler | None = None
         self.runner: asyncio.Task | None = None
         self.ready = asyncio.Event()
+        self._ready_timeout = 1.0
         self._secret = ""
         self.events = EventJournal(self._redact)
         self.agent: Agent | None = None
@@ -129,12 +130,14 @@ class ApplicationController:
         self._client_max_steps = config.agent.max_steps
         self._client_eat_threshold = config.agent.eat_threshold
         self.native_chat = config.agent.native_chat
+        # Allow for model load, Node startup, the LAN connection and cleanup.
+        self._ready_timeout = connect_timeout + 180
         self.ready.clear()
         self.update(lifecycle="starting", model="loading", auth="idle", game=None, error=None)
         self.runner = asyncio.create_task(self._run(config.model_copy(deep=True), connect_timeout))
 
     async def wait_until_ready(self) -> ControllerStatus:
-        await self.ready.wait()
+        await asyncio.wait_for(self.ready.wait(), self._ready_timeout)
         return self.get_status()
 
     async def wait(self) -> ControllerStatus:
@@ -145,8 +148,11 @@ class ApplicationController:
     async def stop_agent(self) -> None:
         if self.runner and not self.runner.done():
             self.update(lifecycle="stopping")
-            self.runner.cancel()
-            await asyncio.gather(self.runner, return_exceptions=True)
+            if not self.runner.cancelling():
+                self.runner.cancel()
+            _, pending = await asyncio.wait({self.runner}, timeout=30)
+            if pending:
+                raise TimeoutError("后端仍在清理资源，请检查运行日志。")
         self.update(lifecycle="idle", model="idle", auth="idle", game=None, error=None)
         self.ready.set()
 

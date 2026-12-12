@@ -552,13 +552,19 @@ class Window(QMainWindow):
             watcher = self._watcher
             await self.worker.controller.stop_agent()
             if watcher:
-                await asyncio.gather(watcher, return_exceptions=True)
+                _, pending = await asyncio.wait({watcher}, timeout=10)
+                if pending:
+                    raise TimeoutError("客户端连接仍在关闭。")
+                if not watcher.cancelled():
+                    watcher.result()
 
     async def _shutdown(self) -> None:
         if self._probe:
             probe = self._probe
             probe.cancel()
-            await asyncio.gather(probe, return_exceptions=True)
+            _, pending = await asyncio.wait({probe}, timeout=12)
+            if pending:
+                raise TimeoutError("模型连接测试仍在退出。")
         await self._stop_managed_session()
 
     async def _restart_managed_session(self, cfg: Settings) -> None:
@@ -572,6 +578,12 @@ class Window(QMainWindow):
     def refresh(self) -> None:
         if self.closing is not None:
             if self.closing.done() and (self.refreshing is None or self.refreshing.done()):
+                if error := self.closing.exception():
+                    self.output.appendPlainText(str(error))
+                    self.closing = None
+                    self.setEnabled(True)
+                    self.tabs.setCurrentIndex(2)
+                    return
                 self.timer.stop()
                 self.worker.close()
                 self.closed = True

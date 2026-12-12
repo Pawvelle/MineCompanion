@@ -32,7 +32,22 @@ def install_runtime() -> None:
         return
     with tempfile.TemporaryDirectory(dir=runtime) as temporary:
         path = Path(temporary) / archive
-        subprocess.run([curl, "-fL", "--retry", "3", "-o", str(path), url], check=True)
+        subprocess.run(
+            [
+                curl,
+                "-fL",
+                "--connect-timeout",
+                "15",
+                "--max-time",
+                "300",
+                "--retry",
+                "1",
+                "-o",
+                str(path),
+                url,
+            ],
+            check=True,
+        )
         with path.open("rb") as stream:
             if hashlib.file_digest(stream, "sha256").hexdigest() != expected:
                 raise SystemExit("llama.cpp SHA-256 校验失败")
@@ -58,7 +73,9 @@ def main() -> None:
     npm = shutil.which("npm.cmd" if platform.system() == "Windows" else "npm")
     if not npm:
         raise SystemExit("请先激活 minecompanion Conda 环境")
-    subprocess.run([npm, "ci", "--no-audit", "--no-fund"], cwd=ROOT / "bridge", check=True)
+    subprocess.run(
+        [npm, "ci", "--no-audit", "--no-fund"], cwd=ROOT / "bridge", check=True, timeout=300
+    )
     if args.local or args.edition == "full":
         install_runtime()
         subprocess.run([sys.executable, str(ROOT / "scripts/download_model.py")], check=True)
