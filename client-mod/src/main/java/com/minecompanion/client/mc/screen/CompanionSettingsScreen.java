@@ -136,7 +136,7 @@ public class CompanionSettingsScreen extends Screen {
         curY += 13;
         int listExtra = Math.max(1, Math.min(3, discovered.size())) * 22;
         int connH = advanced ? 110 + listExtra : 56;
-        UiDraw.drawCard(g, x, curY, w, connH, 6, t.s1(), t.hair());
+        UiDraw.drawCard(g, x, curY, w, connH, 6, t.s1(), 0);
         String wsLabel = switch (ws) {
             case CONNECTED -> "已连接到伙伴";
             case CONNECTING -> "正在连接";
@@ -181,7 +181,7 @@ public class CompanionSettingsScreen extends Screen {
         UiDraw.drawText(g, font, "显示", x, curY, t.text2(), false);
         curY += 13;
         int uiCardH = 74;
-        UiDraw.drawCard(g, x, curY, w, uiCardH, 6, t.s1(), t.hair());
+        UiDraw.drawCard(g, x, curY, w, uiCardH, 6, t.s1(), 0);
 
         // HUD Toggle
         UiDraw.drawText(g, font, "在游戏画面显示伙伴提示", x + 10, curY + 10, t.text(), false);
@@ -219,7 +219,7 @@ public class CompanionSettingsScreen extends Screen {
         UiDraw.drawText(g, font, "伙伴行为", x, curY, t.text2(), false);
         curY += 13;
         int beCardH = 88;
-        UiDraw.drawCard(g, x, curY, w, beCardH, 6, t.s1(), t.hair());
+        UiDraw.drawCard(g, x, curY, w, beCardH, 6, t.s1(), 0);
         boolean connected = ws == WsStatus.CONNECTED;
 
         // native_chat

@@ -18,6 +18,20 @@ class Overview:
     page: int = 0
 
 
+def brief(message: str) -> str:
+    """Keep a full error in diagnostics while showing only the actionable part here."""
+    first = message.strip().split("\n", 1)[0]
+    if not first or first.startswith(("Traceback", "File ", "{")):
+        return "操作未完成，请在日志中开启高级诊断。"
+    if any(code in first.lower() for code in ("econnrefused", "connection refused")):
+        return "连接被拒绝，请确认游戏或模型服务已开启。详情见日志。"
+    if "timed out" in first.lower() or "etimedout" in first.lower():
+        return "等待连接超时，请检查连接后重试。详情见日志。"
+    if len(first) > 56 or "\n" in message:
+        return first[:50] + "… 详情见日志。"
+    return first
+
+
 def overview(
     status: ControllerStatus,
     world: World,
@@ -71,10 +85,7 @@ def overview(
         )
     if issue or status.error or status.lifecycle == "error":
         reason = issue or status.error or "请查看日志，确认游戏和模型状态。"
-        hint = reason.splitlines()[0]
-        if len(hint) > 56 or "\n" in reason:
-            hint = hint[:50] + "… 详情见日志。"
-        return Overview("伙伴尚未连接", hint, game)
+        return Overview("伙伴尚未连接", brief(reason), game)
     if not manual and not world.port:
         if world.reason == "lan":
             return Overview(
@@ -85,12 +96,12 @@ def overview(
         if world.reason == "menu":
             return Overview("等待进入世界", "进入单人世界后，按 Esc 对局域网开放。", "游戏已打开")
         return Overview(
-            "等待 Minecraft", "打开装有伙伴 Mod 的单人世界，并对局域网开放。", "尚未发现游戏"
+            "等待 Minecraft", "进入单人世界，按 Esc 选择「对局域网开放」。", "尚未发现游戏"
         )
-    hint = "启动后，回到 Minecraft 按 G 开始聊天。"
+    hint = "启动伙伴后，在 Minecraft 中按 G 聊天。"
     if profile.provider != "local" and not preset:
         hint = "使用在线模型可能产生费用。启动后按 G 开始聊天。"
-    return Overview("准备好出发了", hint, game)
+    return Overview("一切就绪", hint, game)
 
 
 def model_name(path: str) -> str:

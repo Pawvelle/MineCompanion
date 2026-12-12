@@ -33,7 +33,6 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QSpinBox,
     QStackedWidget,
     QTreeWidget,
@@ -51,10 +50,11 @@ from companion.mock_controller import MockController
 from companion.persona import STYLE_INSTRUCTIONS
 from companion.providers import PROVIDER_PRESETS, ConnectionCheckResult, check_model_connection
 
-from .appearance import STYLE, icon
-from .brand import clearing, render_icon
+from . import appearance
+from .appearance import icon
+from .brand import render_icon
 from .discovery import World, check_bridge, detect_local, discover_world, valid_file
-from .launch_view import model_name, overview
+from .launch_view import brief, model_name, overview
 from .prism import TARGET, inventory, review
 from .profiles import LauncherProfile, build_settings, home_config_dir, load_profile, save_profile
 from .secrets import load_api_key, store_api_key
@@ -102,7 +102,7 @@ class Window(QMainWindow):
 
         self.live_config = None
         self.setWindowTitle("MineCompanion")
-        self.resize(848, 628)
+        self.resize(830, 628)
         self.setMinimumSize(750, 510)
         detect_local(self.profile)
         self.local_files_ok = False
@@ -115,8 +115,8 @@ class Window(QMainWindow):
         self.bridge_error = check_bridge() if not self.simulated else ""
         self.plan = None
         self.update_job = None
-        if not self.simulated:
-            self.update_job = self.worker.submit(asyncio.to_thread, review)
+        self.inventory_job = None
+        self.prism_checked = False
 
         root = QWidget()
         root.setObjectName("content")
@@ -126,6 +126,8 @@ class Window(QMainWindow):
         shell.setSpacing(0)
         self.pages = QStackedWidget()
         self.tabs = QStackedWidget()
+        self.icon_buttons: dict[QPushButton, str] = {}
+        self.field_icons: dict[QLabel, str] = {}
         self._build_sidebar(shell)
         workspace = QWidget()
         shell.addWidget(workspace, 1)
@@ -142,7 +144,8 @@ class Window(QMainWindow):
         self.pages.currentChanged.connect(self._sync_navigation)
         self.tabs.currentChanged.connect(self._sync_navigation)
         self._sync_navigation()
-        self.setStyleSheet(STYLE)
+        self._apply_theme()
+        QApplication.styleHints().colorSchemeChanged.connect(self._system_theme_changed)
 
         self._apply_profile_to_form(self.profile)
         for control in self.findChildren(QPushButton):
@@ -159,17 +162,18 @@ class Window(QMainWindow):
     def _build_sidebar(self, shell: QHBoxLayout) -> None:
         self.sidebar = sidebar = QWidget()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(182)
+        sidebar.setFixedWidth(186)
         shell.addWidget(sidebar)
         menu = QVBoxLayout(sidebar)
         menu.setContentsMargins(12, 21, 12, 20)
-        menu.setSpacing(4)
+        menu.setSpacing(3)
         self.navigation = QButtonGroup(self)
         for index, symbol, title in (
             (0, "back", "返回主页"),
             (2, "model", "模型"),
             (3, "game", "游戏连接"),
             (5, "persona", "伙伴人格"),
+            (7, "appearance", "外观与皮肤"),
             (6, "advanced", "高级选项"),
             (4, "mod", "客户端 Mod"),
             (1, "logs", "运行日志"),
@@ -180,7 +184,8 @@ class Window(QMainWindow):
                 section.setIndent(11)
                 menu.addWidget(section)
                 menu.addSpacing(3)
-            button = QPushButton(icon(symbol), "  " + title)
+            button = QPushButton("  " + title)
+            self.icon_buttons[button] = symbol
             button.setObjectName("nav")
             button.setAccessibleName(title)
             button.setIconSize(QSize(17, 17))
@@ -204,8 +209,15 @@ class Window(QMainWindow):
         section = self.tabs.currentIndex()
         page = self.pages.currentIndex()
         self.sidebar.setVisible(page != 0)
+        # The update badge is only visible in settings. Keep JAR inspection off the
+        # normal home → launch → exit path, including very short launcher sessions.
+        if page == 1 and not self.simulated and not self.prism_checked:
+            self.prism_checked = True
+            self.update_button.setEnabled(False)
+            self.inventory_job = self.worker.submit(asyncio.to_thread, inventory)
+            self.update_job = self.worker.submit(asyncio.to_thread, review)
         if page:
-            self.column.setContentsMargins(32, 28, 32, 24)
+            self.column.setContentsMargins(36, 32, 36, 28)
         else:
             self.column.setContentsMargins(26, 18, 26, 22)
         selected = (0, 2 + section, 1)[page]
@@ -213,7 +225,7 @@ class Window(QMainWindow):
         if page:
             self.navigation.button(selected).setFocus()
         self.settings_title.setText(self.navigation.button(2 + section).accessibleName())
-        self.save_profile_button.setVisible(section != 2)
+        self.save_profile_button.setVisible(section not in (2, 5))
 
     def _build_home(self) -> None:
         self.home = QWidget()
@@ -222,117 +234,153 @@ class Window(QMainWindow):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         header = QHBoxLayout()
-        mark = QLabel()
-        mark.setPixmap(
-            QPixmap.fromImage(render_icon(60, tile=False)).scaledToHeight(
-                28, Qt.TransformationMode.SmoothTransformation
-            )
-        )
-        header.addWidget(mark)
-        header.addSpacing(7)
         header.addWidget(label("MineCompanion", "brand"))
         if self.simulated:
-            header.addSpacing(12)
-            header.addWidget(label("模拟模式", "caption"))
+            header.addWidget(label("  模拟模式", "caption"))
         header.addStretch()
-        self.mod_link = QPushButton("Mod 有更新")
-        self.mod_link.setObjectName("link")
-        self.mod_link.clicked.connect(lambda: self._navigate(4))
-        self.mod_link.hide()
-        header.addWidget(self.mod_link)
-        for name, title, dest in (("logs", "日志", 1), ("settings", "设置", 2)):
-            control = QPushButton(icon(name), " " + title)
-            control.setObjectName("quiet")
-            control.clicked.connect(lambda checked=False, page=dest: self._navigate(page))
-            header.addWidget(control)
-            header.addSpacing(3)
+        for symbol, title, page in (("logs", "日志", 1), ("settings", "设置", 2)):
+            button = QPushButton(" " + title)
+            button.setObjectName("quiet")
+            button.setAccessibleName(title)
+            button.setIconSize(QSize(17, 17))
+            button.clicked.connect(lambda checked=False, dest=page: self._navigate(dest))
+            self.icon_buttons[button] = symbol
+            header.addWidget(button)
         layout.addLayout(header)
         center = Qt.AlignmentFlag.AlignHCenter
-        layout.addStretch(5)
-        hero = QLabel()
-        self.artwork = QPixmap.fromImage(clearing())
-        hero.setPixmap(self.artwork)
-        hero.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        hero.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Ignored)
-        hero.setMinimumHeight(120)
-        hero.setMaximumHeight(156)
-        self.hero = hero
-        layout.addWidget(hero, 24, center)
-        layout.addSpacing(18)
+        layout.addStretch(4)
+        self.mark = QLabel()
+        self.mark.setAccessibleName("MineCompanion")
+        self.mark.setFixedSize(78, 78)
+        layout.addWidget(self.mark, alignment=center)
+        layout.addSpacing(16)
         self.status = label("", "status")
         self.details = label("", "details")
         for item in (self.status, self.details):
             item.setAlignment(Qt.AlignmentFlag.AlignCenter)
             item.setWordWrap(item == self.details)
-            item.setFixedWidth(586)
+            item.setFixedWidth(552)
             item.setMinimumHeight(39 if item == self.status else 24)
             layout.addWidget(item, alignment=center)
-            layout.addSpacing(10)
-        layout.addSpacing(14)
-        self.connect_button = QPushButton(icon("play", 16, "#15281f"), "  启动伙伴")
-        self.disconnect_button = QPushButton(icon("stop", 15, "#ededed"), "  停止伙伴")
+            layout.addSpacing(5 if item == self.status else 22)
+        self.connect_button = QPushButton("  启动伙伴")
+        self.disconnect_button = QPushButton("  停止伙伴")
         self.resolve = QPushButton()
         self.resolve.clicked.connect(lambda: self._navigate(self.resolution))
         self.connect_button.clicked.connect(self._on_connect_clicked)
         self.disconnect_button.clicked.connect(self._on_disconnect_clicked)
-        for button, name in (
-            (self.connect_button, "launch"),
-            (self.disconnect_button, "halt"),
-            (self.resolve, "resolve"),
+        for button, name, symbol in (
+            (self.connect_button, "launch", "play"),
+            (self.disconnect_button, "halt", "stop"),
+            (self.resolve, "resolve", "arrow"),
         ):
+            self.icon_buttons[button] = symbol
             button.setObjectName(name)
             button.setIconSize(QSize(16, 16))
-            button.setFixedSize(176, 46)
+            button.setFixedSize(170, 44)
             layout.addWidget(button, alignment=center)
-        layout.addStretch(7)
 
+        layout.addSpacing(24)
+        layout.addStretch(1)
         self.summary = QWidget()
-        self.summary.setObjectName("summary")
-        self.summary.setMaximumWidth(666)
-        self.summary.setFixedHeight(94)
-        row = QHBoxLayout(self.summary)
-        row.setContentsMargins(10, 20, 10, 20)
-        row.setSpacing(0)
+        self.summary.setFixedWidth(376)
+        rows = QVBoxLayout(self.summary)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(0)
+        rows.addWidget(divider())
+        rows.addSpacing(10)
         self.model_info, self.connection, self.player = label(""), label(""), label("")
         self.model_title = label("模型", "field")
-        for symbol, title, value, weight in (
-            ("model", self.model_title, self.model_info, 12),
-            ("game", label("Minecraft", "field"), self.connection, 10),
-            ("player", label("当前玩家", "field"), self.player, 8),
+        self.model_dot = label("●", "dot")
+        self.game_dot = label("●", "dot")
+        for symbol, title, value, dot in (
+            ("model", self.model_title, self.model_info, self.model_dot),
+            ("game", label("Minecraft", "field"), self.connection, self.game_dot),
+            ("player", label("当前玩家", "field"), self.player, None),
         ):
-            if value != self.model_info:
-                line = QWidget()
-                line.setObjectName("vline")
-                line.setFixedSize(1, 43)
-                row.addWidget(line)
-            group = QVBoxLayout()
-            group.setContentsMargins(18, 1, 12, 1)
-            group.setSpacing(6)
-            heading = QHBoxLayout()
+            row = QHBoxLayout()
+            row.setContentsMargins(2, 0, 2, 0)
+            row.setSpacing(9)
             glyph = QLabel()
-            glyph.setPixmap(icon(symbol, 16, "#acb7b2").pixmap(16, 16))
-            heading.addWidget(glyph)
-            heading.addSpacing(7)
-            heading.addWidget(title, 1)
-            group.addLayout(heading)
+            glyph.setFixedSize(17, 17)
+            self.field_icons[glyph] = symbol
+            row.addWidget(glyph)
+            title.setFixedHeight(36)
+            row.addWidget(title)
             value.setObjectName("value")
-            value.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-            group.addWidget(value)
-            row.addLayout(group, weight)
-        strip = QHBoxLayout()
-        strip.addStretch(1)
-        strip.addWidget(self.summary, 50)
-        strip.addStretch(1)
-        layout.addLayout(strip)
-        layout.addStretch(3)
+            value.setAlignment(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight)
+            row.addStretch()
+            if dot is not None:
+                row.addWidget(dot)
+            row.addWidget(value)
+            rows.addLayout(row)
+        layout.addWidget(self.summary, alignment=center)
+        layout.addStretch(5)
 
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        # Keep the entire illustration in view on small screens.
-        height = min(156, max(102, self.height() - 405))
-        self.hero.setPixmap(
-            self.artwork.scaledToHeight(height * 2, Qt.TransformationMode.SmoothTransformation)
+    def _system_theme_changed(self, *_args) -> None:
+        if self.theme_combo.currentData() == "system":
+            self._apply_theme()
+
+    def _apply_theme(self) -> None:
+        mode = self.theme_combo.currentData()
+        light = mode == "light" or (
+            mode == "system" and QApplication.styleHints().colorScheme() == Qt.ColorScheme.Light
         )
+        colors = appearance.LIGHT if light else appearance.DARK
+        self.setStyleSheet(appearance.stylesheet(light))
+        for button, symbol in self.icon_buttons.items():
+            primary = button in (self.connect_button, self.resolve)
+            color = colors["ink" if primary else "secondary"]
+            size = button.iconSize().width()
+            glyph = icon(symbol, size, color)
+            disabled = icon(symbol, size, colors["dim"]).pixmap(QSize(size, size), 2.0)
+            glyph.addPixmap(disabled, QIcon.Mode.Disabled)
+            button.setIcon(glyph)
+        for glyph, symbol in self.field_icons.items():
+            glyph.setPixmap(icon(symbol, 17, colors["secondary"]).pixmap(QSize(17, 17), 2.0))
+        mark = QPixmap.fromImage(render_icon(156, tile=False, light=light))
+        mark.setDevicePixelRatio(2)
+        self.mark.setPixmap(mark)
+
+    def _appearance_changed(self) -> None:
+        self._apply_theme()
+        try:
+            appearance.save_preferences(
+                self.theme_combo.currentData(), self.skin_combo.currentData()
+            )
+        except OSError:
+            self.visual_note.setText("无法保存外观设置，请检查本机配置目录是否可写。")
+        else:
+            self.visual_note.setText("外观已保存。下次打开游戏聊天面板时更新头像。")
+
+    def _build_appearance_tab(self) -> None:
+        form = self._new_form()
+        mode, game_skin = appearance.preferences()
+        form.addRow(label("启动器", "group"))
+        self.theme_combo = QComboBox()
+        for title, code in (("深色", "dark"), ("浅色", "light"), ("跟随系统", "system")):
+            self.theme_combo.addItem(title, code)
+        self.theme_combo.setCurrentIndex(self.theme_combo.findData(mode))
+        form.addRow("界面主题", self.theme_combo)
+        form.addRow(divider())
+        form.addRow(label("游戏内聊天", "group"))
+        self.skin_combo = QComboBox()
+        self.skin_combo.addItem("MineCompanion 线条方块", False)
+        self.skin_combo.addItem("伙伴的 Minecraft 皮肤", True)
+        self.skin_combo.setCurrentIndex(int(game_skin))
+        form.addRow("伙伴头像", self.skin_combo)
+        note = label(
+            "仅改变聊天头像。游戏未提供伙伴皮肤时使用方块标识。"
+            "游戏内的深浅主题可在 G 面板的设置里切换。",
+            "secondary",
+        )
+        note.setWordWrap(True)
+        form.addRow("", note)
+        self.visual_note = label("更改会自动保存。", "caption")
+        self.visual_note.setWordWrap(True)
+        form.addRow("", self.visual_note)
+        self.theme_combo.currentIndexChanged.connect(self._appearance_changed)
+        self.skin_combo.currentIndexChanged.connect(self._appearance_changed)
 
     def _build_settings(self) -> None:
         settings = QWidget()
@@ -349,6 +397,7 @@ class Window(QMainWindow):
         self._build_mod_tab()
         self._build_persona_tab()
         self._build_advanced_tab()
+        self._build_appearance_tab()
         self.restart_button = QPushButton("重启并应用")
         self.restart_button.setEnabled(False)
         self.restart_button.clicked.connect(self._on_restart_clicked)
@@ -431,6 +480,7 @@ class Window(QMainWindow):
         probe_row.addWidget(self.test_model_button)
 
         probe_row.addWidget(self.test_result_label, stretch=1)
+        form.addRow(divider())
         form.addRow("连接检查", probe_row)
 
         self.cost_note = label("", "secondary")
@@ -498,6 +548,7 @@ class Window(QMainWindow):
         self.native_chat_check.stateChanged.connect(self._mark_dirty)
         flags_row.addWidget(self.auto_follow_check)
         flags_row.addWidget(self.native_chat_check)
+        form.addRow(divider())
         form.addRow("交互选项", flags_row)
 
     def _build_advanced_tab(self) -> None:
@@ -533,7 +584,7 @@ class Window(QMainWindow):
         panel.addWidget(self.mod_status)
         self.update_button = QPushButton("检查更新")
         self.update_button.clicked.connect(self._update_mod)
-        self.update_button.setIcon(icon("download", 16))
+        self.icon_buttons[self.update_button] = "download"
         panel.addWidget(self.update_button, alignment=Qt.AlignmentFlag.AlignLeft)
         panel.addSpacing(18)
         self.instances = QTreeWidget()
@@ -546,9 +597,6 @@ class Window(QMainWindow):
         header.resizeSection(1, 105)
         header.resizeSection(2, 105)
         panel.addWidget(self.instances)
-        self.inventory_job = None
-        if not self.simulated:
-            self.inventory_job = self.worker.submit(asyncio.to_thread, inventory)
         self.tabs.addWidget(mod)
 
     def _update_mod(self) -> None:
@@ -575,14 +623,18 @@ class Window(QMainWindow):
         self.cancel_button.clicked.connect(lambda: self.call(self.worker.controller.cancel_task))
         header.addWidget(self.cancel_button)
         layout.addLayout(header)
-        self.client_info_label = label(self._client_endpoint_text, "secondary")
+        self.log_summary = label("", "secondary")
+        layout.addWidget(self.log_summary)
+        self.diagnostics = QCheckBox("高级诊断")
+        self.diagnostics.setToolTip("显示本机连接信息与详细错误")
+        self.client_info_label = label(self._client_endpoint_text, "caption")
         self.client_info_label.setWordWrap(True)
-        layout.addWidget(self.client_info_label)
         self.output = QPlainTextEdit(readOnly=True)
         controls = QHBoxLayout()
         self.log_filter = QComboBox()
         for name, kind in (
-            ("全部记录", ""),
+            ("重要事件", ""),
+            ("全部记录", "all"),
             ("系统", "system"),
             ("对话", "chat"),
             ("异常", "error"),
@@ -600,6 +652,15 @@ class Window(QMainWindow):
         controls.addWidget(self.log_tail)
         layout.addLayout(controls)
         layout.addWidget(self.output, stretch=1)
+        bottom = QHBoxLayout()
+        bottom.addWidget(self.diagnostics)
+        bottom.addWidget(self.client_info_label, 1)
+        self.client_info_label.hide()
+        self.diagnostics.toggled.connect(self.client_info_label.setVisible)
+        self.diagnostics.toggled.connect(self._render_logs)
+        self.icon_buttons[self.log_tail] = "tail"
+        self.icon_buttons[self.cancel_button] = "stop"
+        layout.addLayout(bottom)
         self.pages.addWidget(tab)
 
     def _apply_profile_to_form(self, profile: LauncherProfile) -> None:
@@ -933,12 +994,12 @@ class Window(QMainWindow):
                 self.mod_status.setText(f"检查失败：{exc}")
                 self.plan = None
             self.update_button.setText("备份并更新" if self.plan else "重新检查")
-            self.mod_link.setVisible(bool(self.plan))
             self.navigation.button(4).setText("  客户端 Mod  •" if self.plan else "  客户端 Mod")
             self.update_job = None
         if self.closing is not None:
             if (
                 not self.update_job
+                and not self.inventory_job
                 and self.closing.done()
                 and (self.refreshing is None or self.refreshing.done())
             ):
@@ -996,17 +1057,22 @@ class Window(QMainWindow):
         query = self.log_search.text().strip().casefold()
         names = {"system": "系统", "chat": "对话", "error": "异常"}
         lines = []
+        verbose = self.diagnostics.isChecked()
         for entry in self._logs:
-            if not kind or entry.kind == kind:
-                stamp = entry.time.split("T")[-1][:8]
-                sender = entry.player or names.get(entry.kind, "系统")
-                lines.append(f"{stamp}   {sender}   {entry.text}")
+            if kind not in ("", "all", entry.kind) or (not kind and entry.kind == "chat"):
+                continue
+            stamp = entry.time.split("T")[-1][:8]
+            sender = entry.player or names.get(entry.kind, "系统")
+            body = entry.text if verbose or entry.kind == "chat" else brief(entry.text)
+            lines.append(f"{stamp}     {sender}     {body}")
         error = self.issue or self._last_status.error or self.bridge_error
-        if error and kind in ("", "error") and not any(error in line for line in lines):
-            lines.append(f"启动器   {error}")
+        if error and kind in ("", "all", "error"):
+            message = error if verbose else brief(error)
+            if not any(message in line for line in lines):
+                lines.append(f"启动器     {message}")
         text = "\n\n".join(line for line in lines if query in line.casefold())
         self.output.setPlaceholderText(
-            "没有匹配的记录。" if kind or query else "启动伙伴后，聊天和运行记录会出现在这里。"
+            "没有匹配的记录。" if kind or query else "启动伙伴后，重要事件会显示在这里。"
         )
         if text != self.output.toPlainText():
             bar = self.output.verticalScrollBar()
@@ -1034,7 +1100,9 @@ class Window(QMainWindow):
         self.update_button.setEnabled(idle and not self.update_job and not self.simulated)
         self.test_model_button.setEnabled(idle and not self.simulated and self.config is None)
         self.cancel_button.setEnabled(status.lifecycle == "running" and not self.command)
-        self.restart_button.setVisible(self._dirty_while_running and self.tabs.currentIndex() != 2)
+        self.restart_button.setVisible(
+            self._dirty_while_running and self.tabs.currentIndex() not in (2, 5)
+        )
         self.restart_button.setEnabled(
             self.config is None and self._dirty_while_running and running and not self.command
         )
@@ -1072,15 +1140,13 @@ class Window(QMainWindow):
         )
         self.status.setText(view.title)
         self.details.setText(view.hint)
-        self.details.setToolTip(status.error or self.issue)
         self.resolution = view.page
         self.resolve.setVisible(bool(view.fix))
-        self.resolve.setText(view.fix)
+        self.resolve.setText("  " + view.fix)
         self.connect_button.setVisible(not running and not stopping and not view.fix)
         ready = profile.manual or world.port or cfg or self.simulated
-        self.connect_button.setEnabled(
-            bool(idle and ready and not self.update_job and not view.fix)
-        )
+        installing = self.update_job is not None and self.plan is not None
+        self.connect_button.setEnabled(bool(idle and ready and not installing and not view.fix))
         self.connect_button.setText("  重新启动" if status.lifecycle == "error" else "  启动伙伴")
         self.disconnect_button.setVisible(running or stopping)
         self.disconnect_button.setEnabled(running and not self.command)
@@ -1092,7 +1158,12 @@ class Window(QMainWindow):
         )
         if not cfg and profile.provider == "local" and not self.local_files_ok:
             model = "待配置"
-        self.model_title.setText(f"模型  ·  {model}")
+        self.model_title.setText(f"模型 · {model}")
+        self.model_dot.setVisible(model in {"已配置", "就绪"})
+        self.game_dot.setVisible(
+            bool(status.game and status.game.connected) if running else bool(world.port)
+        )
+        self.log_summary.setText(view.title)
         owner = world.player
         if self.simulated:
             owner = status.game.username if status.game else ""
@@ -1103,9 +1174,7 @@ class Window(QMainWindow):
         ):
             control.setToolTip(tip or "")
             control.setText(
-                control.fontMetrics().elidedText(
-                    value, Qt.TextElideMode.ElideMiddle, max(100, control.width())
-                )
+                control.fontMetrics().elidedText(value, Qt.TextElideMode.ElideMiddle, 230)
             )
         if profile.manual:
             guide = "手动连接会使用下方地址和玩家名。取消勾选即可恢复自动发现。"

@@ -33,10 +33,12 @@ public record ChatLayout(int width, int height, int sideWidth, boolean detailsOn
     public boolean narrow() { return width < TWO_COLUMNS; }
     public int chatWidth() { return width - sideWidth; }
 
+    public int contentWidth() { return Math.min(514, chatWidth()); }
+
     /** Reserve space beside either role for the copy affordance. */
     public int maxBubbleWidth(boolean player, int copyWidth) {
-        int textArea = chatWidth() - 32 - copyWidth - 6;
-        return Math.min(player ? chatWidth() * 3 / 4 : 390, textArea - (player ? 0 : 22));
+        int textArea = contentWidth() - 32 - copyWidth - 6;
+        return Math.min(player ? contentWidth() * 3 / 4 : 390, textArea - (player ? 0 : 22));
     }
 
     public static boolean accessible(int y, int h, int top, int height) {

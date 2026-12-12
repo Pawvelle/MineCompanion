@@ -14,7 +14,6 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -37,11 +36,13 @@ public final class CompanionInventoryView {
         if (id == null) {
             return ItemStack.EMPTY;
         }
-        Item item = BuiltInRegistries.ITEM.getOptional(id).orElse(Items.AIR);
-        if (item == Items.AIR) {
+        // During world transitions an item can exist before its components are bound.
+        // Return the usual text fallback until Minecraft can construct the native stack.
+        var item = BuiltInRegistries.ITEM.get(id).orElse(null);
+        if (item == null || item.value() == Items.AIR || !item.areComponentsBound()) {
             return ItemStack.EMPTY;
         }
-        return new ItemStack(item, Math.max(1, count));
+        return new ItemStack(item.value(), Math.max(1, count));
     }
 
     public static int render(

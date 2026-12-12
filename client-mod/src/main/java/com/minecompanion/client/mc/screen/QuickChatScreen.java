@@ -3,6 +3,7 @@ package com.minecompanion.client.mc.screen;
 import com.minecompanion.client.core.ClientModels.TaskState;
 import com.minecompanion.client.core.ClientModels.WsStatus;
 import com.minecompanion.client.mc.CompanionSessionController;
+import com.minecompanion.client.mc.ui.AvatarStyle;
 import com.minecompanion.client.mc.ui.ChatAvailability;
 import com.minecompanion.client.mc.ui.McTheme;
 import com.minecompanion.client.mc.ui.UiDraw;
@@ -20,6 +21,7 @@ import net.minecraft.network.chat.Component;
  * as the full chat workspace. Closes immediately on send or Esc to restore gameplay.
  */
 public class QuickChatScreen extends Screen {
+    private final AvatarStyle avatar = AvatarStyle.current();
     private final CompanionSessionController controller;
     private EditBox inputBox;
     private String preservedDraft = "";
@@ -81,7 +83,8 @@ public class QuickChatScreen extends Screen {
         TaskState task = controller.store().snapshot().task();
         this.hasStopBtn = task != null && task.isActive()
                 && controller.store().wsStatus() == WsStatus.CONNECTED;
-        this.sendW = 36;
+        this.sendW = ChatAvailability.of(controller.store().wsStatus(),
+                controller.store().snapshot()) == ChatAvailability.READY ? 18 : 38;
         this.sendX = pillX + pillW - sendW - 4;
         this.sendY = pillY + 4;
         this.stopW = hasStopBtn ? 34 : 0;
@@ -121,8 +124,8 @@ public class QuickChatScreen extends Screen {
             UiDraw.drawText(g, font, hintTop, hx + 7, pillY - 14, hintColor, false);
         }
 
-        UiDraw.drawCard(g, pillX, pillY, pillW, pillH, 10, t.panelBg(), t.withAlpha(t.accent(), 0.7f));
-        UiDraw.drawCompanionAvatar(g, minecraft, font, store.companionName(), pillX + 5, pillY + 5, 16, t);
+        UiDraw.drawCard(g, pillX, pillY, pillW, pillH, 10, t.panelBg(), t.outline());
+        UiDraw.drawCompanionAvatar(g, minecraft, avatar, store.companionName(), pillX + 5, pillY + 5, 16, t);
         int dotColor = switch (availability) {
             case READY -> t.ok();
             case OFFLINE -> t.err();
@@ -146,9 +149,8 @@ public class QuickChatScreen extends Screen {
         }
 
         boolean canSend = availability.enabled(inputBox.getValue());
-        boolean sendHov = UiDraw.hit(mouseX, mouseY, sendX, sendY, sendW, 18);
-        UiDraw.drawButton(g, font, sendX, sendY, sendW, 18, availability.action, sendHov, canSend,
-                t.accent(), 0, t.onAccent());
+        UiDraw.sendButton(g, font, sendX, sendY, sendW, 18, availability, canSend,
+                mouseX, mouseY, t);
     }
 
     private void sendAndClose() {

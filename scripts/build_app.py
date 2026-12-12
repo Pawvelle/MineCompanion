@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import plistlib
+import shlex
 import shutil
 import subprocess
 import sys
@@ -25,7 +26,9 @@ def icon(resources: Path) -> None:
                 size = base * scale
                 image = render_icon(size)
                 suffix = "@2x" if scale == 2 else ""
-                image.save(f"{directory}/icon_{base}x{base}{suffix}.png")
+                path = Path(directory) / f"icon_{base}x{base}{suffix}.png"
+                if not image.save(str(path)):
+                    raise OSError(path)
         run("iconutil", "-c", "icns", directory, "-o", resources / "Companion.icns")
 
 
@@ -57,6 +60,57 @@ def reuse_from(source: Path) -> None:
             server.symlink_to(match)
 
 
+def replace_bundle(new: Path, app: Path, identifier: str) -> None:
+    old = new.with_name("previous.app")
+    if app.is_symlink():
+        raise ValueError("应用目标不能是符号链接")
+    if app.exists():
+        current = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+        if current.get("CFBundleIdentifier") != identifier:
+            raise ValueError("目标不是 Quick Launch 应用")
+        os.rename(app, old)
+    try:
+        os.rename(new, app)
+    except OSError:
+        if old.exists():
+            os.rename(old, app)
+        raise
+
+
+def dock_identity(app: Path, python: Path) -> None:
+    """Give the existing Qt child its own Dock name without copying the interpreter.
+
+    Keep the interpreter link outside the signed app. If pinned in the Dock, reopening
+    this identity must go through the real supervisor, never a bare Python prompt.
+    """
+    cache = app.parent / ".local" / "qt.noindex"
+    if cache.resolve() != cache:
+        raise ValueError("无法在链接目录中创建 Dock 标识")
+    cache.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=cache) as staging:
+        new = Path(staging) / app.name
+        contents = new / "Contents"
+        (contents / "MacOS").mkdir(parents=True)
+        (contents / "Resources").mkdir()
+        (contents / "MacOS/MineCompanion").symlink_to(python.absolute())
+        icon_path = Path("Contents/Resources/Companion.icns")
+        (new / icon_path).symlink_to(app / icon_path)
+        opener = contents / "MacOS/Open"
+        opener.write_text(f"#!/bin/sh\nexec /usr/bin/open {shlex.quote(str(app))}\n")
+        opener.chmod(0o755)
+        identifier = "com.minecompanion.quicklaunch.desktop"
+        info = dict(
+            CFBundleIdentifier=identifier,
+            CFBundleName="MineCompanion",
+            CFBundleDisplayName="MineCompanion",
+            CFBundlePackageType="APPL",
+            CFBundleExecutable="Open",
+            CFBundleIconFile="Companion.icns",
+        )
+        (contents / "Info.plist").write_bytes(plistlib.dumps(info))
+        replace_bundle(new, cache / app.name, identifier)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--python", default=sys.executable, type=Path)
@@ -86,7 +140,7 @@ def main() -> None:
             CFBundleName="MineCompanion",
             CFBundlePackageType="APPL",
             CFBundleShortVersionString="3.0.1",
-            CFBundleVersion="301",
+            CFBundleVersion="302",
             LSUIElement=True,
             MINECOMPANION_ROOT=str(ROOT),
             MINECOMPANION_PYTHON=str(args.python.absolute()),
@@ -96,18 +150,11 @@ def main() -> None:
         run("swiftc", "-O", ROOT / "scripts/QuickLaunch.swift", "-o", binary)
         run("codesign", "--force", "--sign", "-", new)
         run("codesign", "--verify", "--strict", new)
-        old = Path(staging) / "previous.app"
-        if app.exists():
-            current = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-            if current.get("CFBundleIdentifier") != info["CFBundleIdentifier"] or app.is_symlink():
-                raise ValueError("目标不是 Quick Launch 应用")
-            os.rename(app, old)
-        try:
-            os.rename(new, app)
-        except OSError:
-            if old.exists():
-                os.rename(old, app)
-            raise
+        replace_bundle(new, app, info["CFBundleIdentifier"])
+    try:
+        dock_identity(app, args.python)
+    except (OSError, ValueError, plistlib.InvalidFileException) as exc:
+        print(f"Dock 名称可能显示为 Python，主应用仍可使用。{exc}", file=sys.stderr)
     print(app)
 
 

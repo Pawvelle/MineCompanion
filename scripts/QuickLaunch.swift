@@ -51,7 +51,12 @@ final class Launcher: NSObject, NSApplicationDelegate {
         env["MINECOMPANION_WRAPPER"] = String(getpid())
         env["MINECOMPANION_ICON"] = bundle.path(forResource: "Companion", ofType: "icns")
         task.environment = env
-        task.executableURL = URL(fileURLWithPath: python)
+        // Only use the Dock identity when it points to the already selected interpreter.
+        let interpreter = URL(fileURLWithPath: python)
+        let desktop = URL(fileURLWithPath: root)
+            .appendingPathComponent(".local/qt.noindex/MineCompanion.app/Contents/MacOS/MineCompanion")
+        task.executableURL = desktop.resolvingSymlinksInPath() == interpreter.resolvingSymlinksInPath()
+            ? desktop : interpreter
         task.currentDirectoryURL = URL(fileURLWithPath: root)
         task.arguments = ["-m", "desktop.app"]
         task.terminationHandler = { process in

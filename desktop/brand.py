@@ -1,46 +1,52 @@
-"""Original vector artwork shared by Qt, the macOS bundle and Fabric metadata."""
+"""MineCompanion artwork. The same vector paths feed Qt, Fabric and the ICNS."""
 
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter
+from PySide6.QtGui import QColorSpace, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
-MARK = Path(__file__).parent / "assets" / "companion.svg"
+ASSETS = Path(__file__).parent / "assets"
+MARK = ASSETS / "companion.svg"
+COMPACT = ASSETS / "companion-small.svg"
 
 
-def render_icon(size: int, *, tile: bool = True) -> QImage:
-    image = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
+def mark_svg(*, light: bool = False, mono: bool = False, compact: bool = False) -> bytes:
+    """Light refers to the background. The source is drawn for dark surfaces."""
+    source = (COMPACT if compact else MARK).read_bytes()
+    if mono:
+        line = b"#000000" if light else b"#FFFFFF"
+        return source.replace(b"#F5F5F4", line).replace(b"#97B392", line)
+    if light:
+        return source.replace(b"#F5F5F4", b"#202021").replace(b"#97B392", b"#537755")
+    return source
+
+
+def render_icon(
+    size: int,
+    *,
+    tile: bool = True,
+    light: bool = False,
+    mono: bool = False,
+    compact: bool | None = None,
+) -> QImage:
+    """Render in sRGB. Small sizes get wider strokes and one step on the grass line."""
+    if compact is None:
+        compact = size <= (32 if tile else 22)
+    scale = 4 if size <= 256 else 2
+    image = QImage(size * scale, size * scale, QImage.Format.Format_ARGB32_Premultiplied)
+    image.setColorSpace(QColorSpace.NamedColorSpace.SRgb)
     image.fill(Qt.GlobalColor.transparent)
     painter = QPainter(image)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.scale(size / 128, size / 128)
-    box = QRectF(0, 0, 128, 128)
-    if tile:
-        painter.setPen(Qt.PenStyle.NoPen)
-        surface = QLinearGradient(0, 9, 0, 120)
-        surface.setColorAt(0, QColor("#32463f"))
-        surface.setColorAt(1, QColor("#101d1b"))
-        painter.setBrush(surface)
-        painter.drawRoundedRect(QRectF(6, 6, 116, 116), 26, 26)
-        box = QRectF(16, 14, 96, 96)
-    QSvgRenderer(str(MARK)).render(painter, box)
-    painter.end()
-    return image
-
-
-def clearing() -> QImage:
-    """Render the landscape once at 2× for the launcher's Retina header."""
-    image = QImage(1080, 312, QImage.Format.Format_ARGB32_Premultiplied)
-    image.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(image)
-    painter.scale(2, 2)
-    QSvgRenderer(str(MARK.with_name("clearing.svg"))).render(painter, QRectF(0, 0, 540, 156))
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(QColor("#172520"))
-    painter.drawEllipse(QRectF(239, 121, 62, 6))
-    QSvgRenderer(str(MARK)).render(painter, QRectF(223, 21, 94, 94))
-    painter.end()
-    image.setDevicePixelRatio(2)
-    return image
+    try:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.scale(size * scale / 1024, size * scale / 1024)
+        box = QRectF(0, 0, 1024, 1024)
+        if tile:
+            QSvgRenderer(str(ASSETS / "app-tile.svg")).render(painter, box)
+            box = QRectF(134, 138, 756, 756) if compact else QRectF(192, 196, 640, 640)
+        data = mark_svg(light=light and not tile, mono=mono, compact=compact)
+        QSvgRenderer(data).render(painter, box)
+    finally:
+        painter.end()
+    return image.scaledToWidth(size, Qt.TransformationMode.SmoothTransformation)

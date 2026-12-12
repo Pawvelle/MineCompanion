@@ -9,6 +9,7 @@ import com.minecompanion.client.core.ClientModels.WsStatus;
 import com.minecompanion.client.core.HelpCardLogic.HelpCardModel;
 import com.minecompanion.client.core.TextWrapper;
 import com.minecompanion.client.mc.CompanionSessionController;
+import com.minecompanion.client.mc.ui.AvatarStyle;
 import com.minecompanion.client.mc.ui.ChatAvailability;
 import com.minecompanion.client.mc.ui.ChatLayout;
 import com.minecompanion.client.mc.ui.McTheme;
@@ -37,6 +38,7 @@ public class CompanionChatScreen extends Screen {
     private boolean narrowDetails;
     private final Map<ChatMessage, TextBlock> wrapping = new HashMap<>();
 
+    private final AvatarStyle avatar = AvatarStyle.current();
     private final CompanionSessionController controller;
     private final CompanionProfilePane profilePane = new CompanionProfilePane();
     private EditBox inputBox;
@@ -135,7 +137,7 @@ public class CompanionChatScreen extends Screen {
         var prefs = controller.preferences();
         layout = ChatLayout.measure(width, height, prefs.scaleMode(),
                 prefs.profileCollapsed(), narrowDetails);
-        if (layout.chatWidth() != chatW) {
+        if (layout.contentWidth() != chatW) {
             wrapping.clear();
             draggingScrollbar = false;
             snapNext = pinBottom;
@@ -146,9 +148,9 @@ public class CompanionChatScreen extends Screen {
         panelY = (height - panelH) / 2;
         sideW = layout.sideWidth();
         sidebarVisible = sideW > 0;
-        this.chatX = panelX;
-        this.chatW = panelW - sideW;
-        this.sideX = chatX + chatW;
+        chatW = layout.contentWidth();
+        chatX = panelX + (layout.chatWidth() - chatW) / 2;
+        sideX = panelX + layout.chatWidth();
         this.chatY = panelY + HEADER_H;
         this.chatH = panelH - HEADER_H - COMPOSER_H;
     }
@@ -186,7 +188,9 @@ public class CompanionChatScreen extends Screen {
         drawHeader(g, t, snap, wsStatus, mouseX, mouseY);
 
         if (sidebarVisible) {
-            g.fill(sideX, panelY + HEADER_H, sideX + 1, panelY + panelH, t.hair());
+            if (!layout.detailsOnly()) {
+                g.fill(sideX, panelY + HEADER_H, sideX + 1, panelY + panelH, t.hair());
+            }
             renderSidebarContent(g, t, snap, wsStatus, mouseX, mouseY);
             if (layout.detailsOnly()) return;
         }
@@ -237,7 +241,7 @@ public class CompanionChatScreen extends Screen {
         var store = controller.store();
         int avatarX = panelX + 10;
         int avatarY = panelY + (HEADER_H - 18) / 2;
-        UiDraw.drawCompanionAvatar(g, minecraft, font, store.companionName(), avatarX, avatarY, 18, t);
+        UiDraw.drawCompanionAvatar(g, minecraft, avatar, store.companionName(), avatarX, avatarY, 18, t);
 
         var availability = ChatAvailability.of(wsStatus, snap);
         int wsColor = switch (availability) {
@@ -245,7 +249,7 @@ public class CompanionChatScreen extends Screen {
             case CONNECTING, JOINING -> t.waiting();
             case OFFLINE -> t.err();
         };
-        UiDraw.drawStatusDot(g, avatarX + 16, avatarY + 16, 6, wsColor);
+        UiDraw.drawStatusDot(g, avatarX + 18, avatarY + 17, 5, wsColor);
 
         int nameX = avatarX + 26;
         TaskState task = availability == ChatAvailability.READY ? snap.task() : null;
@@ -261,29 +265,25 @@ public class CompanionChatScreen extends Screen {
         int rx = panelX + panelW - 8;
         int btnY = panelY + (HEADER_H - 20) / 2;
 
-        // Close button
-        rx -= 20;
-        addHeaderButton(g, t, rx, btnY, 20, 20, "×", t.s2(), t.text(), mouseX, mouseY, this::onClose);
-
-        // Settings button
-        rx -= 40;
-        addHeaderButton(g, t, rx, btnY, 36, 20, "设置", t.s2(), t.text(), mouseX, mouseY, this::openSettings);
-
-        rx -= 44;
+        rx -= 22;
+        headerAction(g, t, rx, btnY, 22, UiDraw.Glyph.CLOSE, "关闭", false,
+                mouseX, mouseY, this::onClose);
+        rx -= 26;
+        headerAction(g, t, rx, btnY, 22, UiDraw.Glyph.SETTINGS, "设置", false,
+                mouseX, mouseY, this::openSettings);
+        rx -= 50;
         String label = layout.detailsOnly() ? "对话" : (sidebarVisible ? "收起" : "资料");
-        addHeaderButton(g, t, rx, btnY, 40, 20, label, sidebarVisible ? t.accentSoft() : t.s2(),
-                t.text(), mouseX, mouseY, this::toggleDetails);
+        headerAction(g, t, rx, btnY, 46, UiDraw.Glyph.DETAILS, label, sidebarVisible,
+                mouseX, mouseY, this::toggleDetails);
 
-        if (task != null && task.isActive()) {
+        if (task != null && (task.isActive() || task.isPausedOrWaiting())) {
+            if (task.isPausedOrWaiting()) {
+                rx -= 44;
+                headerAction(g, t, rx, btnY, 42, UiDraw.Glyph.PLAY, "继续", false,
+                        mouseX, mouseY, controller::resumeTask);
+            }
             rx -= 44;
-            addHeaderButton(g, t, rx, btnY, 40, 20, "停止", t.s1(), t.err(),
-                    mouseX, mouseY, controller::stopTask);
-        } else if (task != null && task.isPausedOrWaiting()) {
-            rx -= 44;
-            addHeaderButton(g, t, rx, btnY, 40, 20, "继续", t.accent(), t.onAccent(),
-                    mouseX, mouseY, controller::resumeTask);
-            rx -= 44;
-            addHeaderButton(g, t, rx, btnY, 40, 20, "停止", t.s2(), t.text(),
+            headerAction(g, t, rx, btnY, 42, UiDraw.Glyph.STOP, "停止", false,
                     mouseX, mouseY, controller::stopTask);
         }
     }
@@ -300,23 +300,20 @@ public class CompanionChatScreen extends Screen {
         setFocused(layout.detailsOnly() ? null : inputBox);
     }
 
-    private void addHeaderButton(
-            GuiGraphicsExtractor g,
-            McTheme t,
-            int x,
-            int y,
-            int w,
-            int h,
-            String label,
-            int fill,
-            int fg,
-            int mouseX,
-            int mouseY,
-            Runnable action
+    private void headerAction(
+            GuiGraphicsExtractor g, McTheme t, int x, int y, int w, UiDraw.Glyph glyph,
+            String label, boolean selected, int mouseX, int mouseY, Runnable action
     ) {
-        boolean hovered = UiDraw.hit(mouseX, mouseY, x, y, w, h);
-        UiDraw.drawButton(g, font, x, y, w, h, label, hovered, true, fill, t.hair(), fg);
-        hitActions.add(new HitAction(x, y, w, h, action));
+        boolean hover = UiDraw.hit(mouseX, mouseY, x, y, w, 20);
+        if (selected || hover) UiDraw.fillRoundedRect(g, x, y, w, 20, 5, t.s2());
+        int ink = hover || selected ? t.text() : t.text2();
+        UiDraw.glyph(g, glyph, x + 4, y + 3, 14, ink);
+        if (w > 24) {
+            UiDraw.drawText(g, font, label, x + 20, y + 6, ink, false);
+        } else if (hover) {
+            g.setTooltipForNextFrame(Component.literal(label), mouseX, mouseY);
+        }
+        hitActions.add(new HitAction(x, y, w, 20, action));
     }
 
     private int drawTopBanner(
@@ -376,7 +373,7 @@ public class CompanionChatScreen extends Screen {
 
         // Measure all blocks
         List<MeasuredBlock> blocks = new ArrayList<>();
-        int totalH = 8;
+        int totalH = 14;
         int copyWidth = font.width("已复制") + 10;
         // ChatMessage records are immutable. Only streaming updates and reflow need measuring.
         if (wrapping.size() > 512) wrapping.clear();
@@ -408,7 +405,7 @@ public class CompanionChatScreen extends Screen {
                 bh += 12;
             }
             blocks.add(new MeasuredBlock(msg, text.lines(), totalH, bw, bh, headerSpace));
-            totalH += bh + 8;
+            totalH += bh + 10;
         }
 
         if (awaiting) {
@@ -447,7 +444,8 @@ public class CompanionChatScreen extends Screen {
             }
             if (block.message == null) {
                 int bx = chatX + padX;
-                UiDraw.drawMark(g, bx, y + 4, 16);
+                UiDraw.drawCompanionAvatar(g, minecraft, avatar, store.companionName(),
+                        bx, y + 4, 16, t);
                 int dots = (int) ((nowMs / 350L) % 4);
                 String label = "正在回复" + ".".repeat(dots);
                 UiDraw.drawText(g, font, label, bx + 26, y + 8, t.text2(), false);
@@ -462,7 +460,8 @@ public class CompanionChatScreen extends Screen {
                 int border = msg.status() == MessageStatus.FAILED ? t.err() : 0;
                 UiDraw.drawCard(g, bx, y, block.w, block.h, 10, fill, border);
             } else if (msg.role() == MessageRole.COMPANION) {
-                UiDraw.drawMark(g, chatX + padX, y + 3, 16);
+                UiDraw.drawCompanionAvatar(g, minecraft, avatar, store.companionName(),
+                        chatX + padX, y + 3, 16, t);
             }
 
             int textStartY = y + 6;
@@ -543,7 +542,7 @@ public class CompanionChatScreen extends Screen {
         boolean ready = availability == ChatAvailability.READY;
         boolean suggest = ready && inputBox.getValue().isBlank() && areaH >= 106;
         int cy = areaY + (areaH - (suggest ? 100 : 68)) / 2;
-        UiDraw.drawMark(g, cx - 16, cy, 32);
+        UiDraw.drawMark(g, cx - 16, cy, 32, t);
         String greeting = ready ? "今天想一起做什么？" : availability.status;
         UiDraw.drawText(g, font, greeting, cx - font.width(greeting) / 2, cy + 42, t.text(), false);
         String hint = switch (availability) {
@@ -590,7 +589,7 @@ public class CompanionChatScreen extends Screen {
         int boxY = barY + 3;
         int boxW = chatW - 20;
         int boxH = COMPOSER_H - 12;
-        int border = inputBox != null && inputBox.isFocused() ? t.withAlpha(t.accent(), 0.75f) : t.hair();
+        int border = inputBox != null && inputBox.isFocused() ? t.s3() : t.hair();
         UiDraw.drawCard(g, boxX, boxY, boxW, boxH, 10, t.s1(), border);
 
         repositionInputBox();
@@ -599,15 +598,13 @@ public class CompanionChatScreen extends Screen {
             inputBox.extractRenderState(g, mouseX, mouseY, partialTick);
         }
 
-        int sendW = 46;
-        int sendX = boxX + boxW - sendW - 4;
-        int sendY = boxY + 4;
         var store = controller.store();
         var availability = ChatAvailability.of(store.wsStatus(), store.snapshot());
-        boolean canSend = availability.enabled(inputBox.getValue());
-        boolean sendHov = UiDraw.hit(mouseX, mouseY, sendX, sendY, sendW, boxH - 8);
-        UiDraw.drawButton(g, font, sendX, sendY, sendW, boxH - 8, availability.action,
-                sendHov, canSend, t.accent(), 0, t.onAccent());
+        int sendW = availability == ChatAvailability.READY ? 22 : 44;
+        int sendX = boxX + boxW - sendW - 4;
+        int sendY = boxY + 4;
+        UiDraw.sendButton(g, font, sendX, sendY, sendW, boxH - 8, availability,
+                availability.enabled(inputBox.getValue()), mouseX, mouseY, t);
         hitActions.add(new HitAction(sendX, sendY, sendW, boxH - 8, this::submitCurrentInput));
     }
 
@@ -623,7 +620,9 @@ public class CompanionChatScreen extends Screen {
         }
         inputBox.setX(chatX + 20);
         inputBox.setY(barY + 14);
-        inputBox.setWidth(Math.max(60, chatW - 88));
+        boolean ready = ChatAvailability.of(controller.store().wsStatus(),
+                controller.store().snapshot()) == ChatAvailability.READY;
+        inputBox.setWidth(Math.max(60, chatW - (ready ? 64 : 86)));
     }
 
     protected void renderSidebarContent(

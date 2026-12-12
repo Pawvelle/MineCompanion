@@ -6,18 +6,27 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.PlayerFaceExtractor;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 
 /**
  * Shared Minecraft 26.1 drawing helpers for rounded panels, pills, buttons, toggles,
  * status dots, and companion avatars.
  */
 public final class UiDraw {
-    private static final String[] MARK = {
-        "    lllllllllll ", "   lllhhllhhllls", "  llllllllllllss", " ggggggggggggsss",
-        "gggggggggggggsss", "ggggggwwgggggsss", "wwggwwwwwwwggssa", "wwwwwwwwwwwwwaaa",
-        "wwwddwwwddwwwaaa", "wwwddwwwddwwwaaa", "wwwddwwwddwwwaaa", "wwwwwwwwwwwwwaa ",
-        "wwwwwwwwwwwwwa  ", " wwwwwwwwwww    ", "  www           ", "  ww            "
-    };
+    private static final Identifier DARK = texture("companion_dark");
+    private static final Identifier LIGHT = texture("companion_light");
+    private static final Identifier SMALL_DARK = texture("companion_dark_small");
+    private static final Identifier SMALL_LIGHT = texture("companion_light_small");
+    private static final Identifier CONTROLS = texture("controls");
+
+    /** Atlas columns, exported by scripts/build_brand.py from the Qt line paths. */
+    public enum Glyph { CLOSE, SETTINGS, DETAILS, STOP, PLAY, SEND }
+
+    private static Identifier texture(String name) {
+        return Identifier.fromNamespaceAndPath("minecompanion_client", "textures/gui/" + name + ".png");
+    }
 
     private UiDraw() {}
 
@@ -198,48 +207,48 @@ public final class UiDraw {
     public static void drawCompanionAvatar(
             GuiGraphicsExtractor g,
             Minecraft mc,
-            Font font,
+            AvatarStyle style,
             String companionName,
             int x,
             int y,
             int size,
             McTheme theme
     ) {
-        PlayerInfo botInfo = findPlayerInfo(mc, companionName);
+        PlayerInfo botInfo = style == AvatarStyle.PLAYER ? findPlayerInfo(mc, companionName) : null;
         if (botInfo != null) {
             PlayerFaceExtractor.extractRenderState(g, botInfo.getSkin(), x, y, size);
             outlineRoundedRect(g, x, y, size, size, 2, theme.outline());
             return;
         }
-        drawMark(g, x, y, size);
+        drawMark(g, x, y, size, theme);
     }
 
-    /** Pixel-sized variant of the launcher speech block. No skin or network required. */
-    public static void drawMark(GuiGraphicsExtractor g, int x, int y, int size) {
-        int u = Math.max(1, size / 16);
-        int left = x + (size - 16 * u) / 2;
-        int top = y + (size - 16 * u) / 2;
-        for (int row = 0; row < MARK.length; row++) {
-            for (int col = 0; col < 16;) {
-                char tone = MARK[row].charAt(col);
-                int end = col + 1;
-                while (end < 16 && MARK[row].charAt(end) == tone) end++;
-                int color = switch (tone) {
-                    case 'l' -> 0xFFB7ECAB;
-                    case 'h' -> 0xFFE6FFD4;
-                    case 'g' -> 0xFF88D18D;
-                    case 's' -> 0xFF6BB882;
-                    case 'a' -> 0xFF9AC1AA;
-                    case 'w' -> 0xFFE5F2DE;
-                    case 'd' -> 0xFF19372F;
-                    default -> 0;
-                };
-                if (color != 0) {
-                    g.fill(left + col * u, top + row * u, left + end * u, top + (row + 1) * u, color);
-                }
-                col = end;
-            }
+    public static void drawMark(GuiGraphicsExtractor g, int x, int y, int size, McTheme theme) {
+        boolean compact = size <= 20;
+        Identifier id = compact ? (theme.dark() ? SMALL_DARK : SMALL_LIGHT)
+                : (theme.dark() ? DARK : LIGHT);
+        int source = compact ? 64 : 128;
+        g.blit(RenderPipelines.GUI_TEXTURED, id, x, y, 0, 0, size, size,
+                source, source, source, source);
+    }
+
+    public static void glyph(GuiGraphicsExtractor g, Glyph icon, int x, int y, int size, int tint) {
+        g.blit(RenderPipelines.GUI_TEXTURED, CONTROLS, x, y, icon.ordinal() * 64, 0,
+                size, size, 64, 64, 384, 64, tint);
+    }
+
+    public static void sendButton(GuiGraphicsExtractor g, Font font, int x, int y, int w, int h,
+                                  ChatAvailability state, boolean enabled, int mx, int my, McTheme t) {
+        boolean hover = hit(mx, my, x, y, w, h);
+        if (state != ChatAvailability.READY) {
+            drawButton(g, font, x, y, w, h, state.action, hover, enabled, t.s2(), 0, t.text());
+            return;
         }
+        int bg = enabled ? (hover ? t.text2() : t.accent()) : t.s2();
+        fillRoundedRect(g, x, y, w, h, h / 2, bg);
+        glyph(g, Glyph.SEND, x + (w - 14) / 2, y + (h - 14) / 2, 14,
+                enabled ? t.onAccent() : t.text3());
+        if (hover) g.setTooltipForNextFrame(Component.literal("发送  Enter"), mx, my);
     }
 
     private static PlayerInfo findPlayerInfo(Minecraft mc, String username) {

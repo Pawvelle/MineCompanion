@@ -7,7 +7,6 @@ import com.minecompanion.client.core.ErrorLocalizer;
 import com.minecompanion.client.core.TextWrapper;
 import com.minecompanion.client.mc.CompanionSessionController;
 import com.minecompanion.client.mc.ui.ChatAvailability;
-import com.minecompanion.client.mc.ui.ChatLayout;
 import com.minecompanion.client.mc.ui.McTheme;
 import com.minecompanion.client.mc.ui.UiDraw;
 import java.util.ArrayList;
@@ -79,7 +78,7 @@ public final class CompanionProfilePane {
             boolean hov = UiDraw.hit(mouseX, mouseY, tx, tabY, halfW, tabH);
             UiDraw.drawButton(g, font, tx, tabY, halfW, tabH, tab.label(), hov, true,
                     selected ? t.accentSoft() : t.s1(),
-                    selected ? t.withAlpha(t.accent(), 0.7f) : t.hair(),
+                    0,
                     selected ? t.text() : t.text2());
             hits.add(new PaneHit(tx, tabY, halfW, tabH, () -> setActiveTab(tab)));
         }
@@ -102,7 +101,7 @@ public final class CompanionProfilePane {
             );
             this.lastContentH = used + 8;
         } else {
-            this.lastContentH = renderStatusTab(g, font, controller, x + pad, curY, innerW, mouseX, hoverY, t, hits);
+            this.lastContentH = renderStatusTab(g, font, controller, x + pad, curY, innerW, t);
         }
 
         float maxScroll = Math.max(0f, lastContentH - bodyH);
@@ -115,8 +114,6 @@ public final class CompanionProfilePane {
             UiDraw.fillRoundedRect(g, x + w - 6, top, 3, thumb, 1, t.s3());
         }
         g.disableScissor();
-        hits.subList(Tab.values().length, hits.size()).removeIf(
-                hit -> !ChatLayout.accessible(hit.y(), hit.h(), bodyY, bodyH));
         return hits;
     }
 
@@ -127,10 +124,7 @@ public final class CompanionProfilePane {
             int x,
             int startY,
             int w,
-            int mouseX,
-            int mouseY,
-            McTheme t,
-            List<PaneHit> hits
+            McTheme t
     ) {
         var store = controller.store();
         AgentSnapshot snap = store.snapshot();
@@ -142,65 +136,38 @@ public final class CompanionProfilePane {
             UiDraw.drawText(g, font, availability.status, x + 8, y + 6, t.text2(), false);
             return 24;
         }
-        // Task card
+        // The header remains reachable on both layouts and owns task controls.
         TaskState task = snap.task();
         TaskState terminal = store.lastTerminalTask();
+        drawRow(g, font, x + 8, y + 6, w - 16, "当前任务",
+                task == null ? "空闲" : ErrorLocalizer.localizeTaskStatus(task.status()),
+                task != null && task.isWaitingForPlayer() ? t.waiting() : t.text(), t);
+        y += 24;
         if (task != null) {
-            List<String> goalLines = task.goal() != null
-                    ? TextWrapper.wrap("目标：" + task.goal(), w - 16, font::width)
-                    : List.of("目标：独立动作");
-            int maxGoalLines = Math.min(3, goalLines.size());
-            int cardH = 54 + maxGoalLines * 11 + 24;
-            UiDraw.drawCard(g, x, y, w, cardH, 5, t.s1(),
-                    task.isWaitingForPlayer() ? t.helpCardBorder() : t.hair());
-            drawRow(g, font, x + 8, y + 6, w - 16, "当前任务",
-                    ErrorLocalizer.localizeTaskStatus(task.status()),
-                    task.isWaitingForPlayer() ? t.waiting() : t.accent(), t);
-            int ty = y + 19;
-            for (int i = 0; i < maxGoalLines; i++) {
-                UiDraw.drawText(g, font, goalLines.get(i), x + 8, ty, t.text(), false);
-                ty += 11;
-            }
-            String skillStr = ErrorLocalizer.activity(task);
-            String stepsStr = task.steps() != null ? task.steps() + " 步" : "0 步";
-            drawRow(g, font, x + 8, ty + 2, w - 16, "动作", skillStr, t.text2(), t);
-            drawRow(g, font, x + 8, ty + 15, w - 16, "已执行", stepsStr, t.text2(), t);
-
-            int btnY = y + cardH - 24;
-            int halfBtn = (w - 20) / 2;
-            if (task.isPausedOrWaiting()) {
-                boolean resHov = UiDraw.hit(mouseX, mouseY, x + 8, btnY, halfBtn, 18);
-                UiDraw.drawButton(g, font, x + 8, btnY, halfBtn, 18, "继续", resHov, true,
-                        t.accent(), 0, t.onAccent());
-                hits.add(new PaneHit(x + 8, btnY, halfBtn, 18, controller::resumeTask));
-
-                boolean stopHov = UiDraw.hit(mouseX, mouseY, x + 12 + halfBtn, btnY, halfBtn, 18);
-                UiDraw.drawButton(g, font, x + 12 + halfBtn, btnY, halfBtn, 18, "停止", stopHov, true,
-                        t.s2(), t.hair(), t.text());
-                hits.add(new PaneHit(x + 12 + halfBtn, btnY, halfBtn, 18, controller::stopTask));
-            } else {
-                boolean stopHov = UiDraw.hit(mouseX, mouseY, x + 8, btnY, w - 16, 18);
-                UiDraw.drawButton(g, font, x + 8, btnY, w - 16, 18, "停止任务", stopHov, task.isActive(),
-                        t.s2(), 0, t.err());
-                if (task.isActive()) {
-                    hits.add(new PaneHit(x + 8, btnY, w - 16, 18, controller::stopTask));
+            var lines = TextWrapper.wrap(task.goal() != null ? task.goal() : "独立动作",
+                    w - 16, font::width);
+            for (int i = 0; i < Math.min(3, lines.size()); i++) {
+                String line = lines.get(i);
+                if (i == 2 && lines.size() > 3) {
+                    line = TextWrapper.ellipsize(line + "…", w - 16, font::width);
                 }
+                UiDraw.drawText(g, font, line, x + 8, y, t.text(), false);
+                y += 13;
             }
-            y += cardH + 6;
-        } else {
-            int cardH = terminal != null ? 44 : 28;
-            UiDraw.drawCard(g, x, y, w, cardH, 5, t.s1(), t.hair());
-            drawRow(g, font, x + 8, y + 7, w - 16, "当前任务", "空闲", t.text3(), t);
-            if (terminal != null) {
-                String summary = "上次：" + ErrorLocalizer.localizeTaskStatus(terminal.status())
-                        + (terminal.steps() != null ? "（" + terminal.steps() + "步）" : "");
-                UiDraw.drawText(g, font, TextWrapper.ellipsize(summary, w - 16, font::width),
-                        x + 8, y + 22, t.text2(), false);
+            if (task.steps() != null) {
+                drawRow(g, font, x + 8, y + 4, w - 16, "已执行", task.steps() + " 步", t.text2(), t);
+                y += 18;
             }
-            y += cardH + 6;
+        } else if (terminal != null) {
+            String summary = ErrorLocalizer.localizeTaskStatus(terminal.status())
+                    + (terminal.steps() != null ? " · " + terminal.steps() + " 步" : "");
+            drawRow(g, font, x + 8, y, w - 16, "上次任务", summary, t.text2(), t);
+            y += 14;
         }
-        // Vitals & Position card
-        UiDraw.drawCard(g, x, y, w, 78, 5, t.s1(), t.hair());
+
+        y += 8;
+        g.fill(x + 8, y, x + w - 8, y + 1, t.hair());
+        y += 9;
         String hpText = snap.health() == null ? "未知" : String.format("%.1f / 20", snap.health());
         UiDraw.drawText(g, font, "生命值", x + 8, y + 6, t.text2(), false);
         UiDraw.drawText(g, font, hpText, x + w - 8 - font.width(hpText), y + 6, t.text(), false);
@@ -209,30 +176,30 @@ public final class CompanionProfilePane {
                 snap.health() == null ? t.s3() : (snap.health() <= 6.0 ? t.err() : t.ok()));
 
         String foodText = snap.food() == null ? "未知" : String.format("%.1f / 20", snap.food());
-        UiDraw.drawText(g, font, "饥饿值", x + 8, y + 27, t.text2(), false);
-        UiDraw.drawText(g, font, foodText, x + w - 8 - font.width(foodText), y + 27, t.text(), false);
-        UiDraw.drawProgressBar(g, x + 8, y + 38, w - 16, 4,
+        UiDraw.drawText(g, font, "饥饿值", x + 8, y + 34, t.text2(), false);
+        UiDraw.drawText(g, font, foodText, x + w - 8 - font.width(foodText), y + 34, t.text(), false);
+        UiDraw.drawProgressBar(g, x + 8, y + 46, w - 16, 4,
                 snap.food() == null ? 0.0 : snap.food(), 20.0, t.s2(),
-                snap.food() == null ? t.s3() : t.waiting());
+                snap.food() == null ? t.s3() : (snap.food() <= 6.0 ? t.waiting() : t.text2()));
 
         String dimText = ErrorLocalizer.localizeDimension(snap.dimension());
         String posText = snap.position() == null
                 ? "未知"
                 : String.format("%.1f, %.1f, %.1f", snap.position().x(), snap.position().y(), snap.position().z());
-        drawRow(g, font, x + 8, y + 49, w - 16, "维度", dimText, t.text(), t);
-        drawRow(g, font, x + 8, y + 62, w - 16, "坐标", posText, t.text(), t);
-        y += 86;
+        drawRow(g, font, x + 8, y + 64, w - 16, "维度", dimText, t.text(), t);
+        drawRow(g, font, x + 8, y + 84, w - 16, "坐标", posText, t.text(), t);
+        y += 108;
 
-        UiDraw.drawCard(g, x, y, w, 60, 5, t.s1(), t.hair());
-        drawRow(g, font, x + 8, y + 7, w - 16, "连接",
-                snap.simulated() ? "模拟测试会话" : availability.status, t.text2(), t);
-        drawRow(g, font, x + 8, y + 20, w - 16, "模型",
+        g.fill(x + 8, y, x + w - 8, y + 1, t.hair());
+        drawRow(g, font, x + 8, y + 16, w - 16, "模型",
                 ErrorLocalizer.localizeModel(snap.model()), t.text2(), t);
-        drawRow(g, font, x + 8, y + 33, w - 16, "游戏账号",
+        drawRow(g, font, x + 8, y + 36, w - 16, "游戏账号",
                 ErrorLocalizer.localizeAuth(snap.auth()), t.text2(), t);
-        drawRow(g, font, x + 8, y + 46, w - 16, "伙伴状态",
-                ErrorLocalizer.localizeLifecycle(snap.lifecycle()), t.text2(), t);
-        y += 66;
+        if (snap.simulated()) {
+            UiDraw.drawText(g, font, "模拟会话", x + 8, y + 56, t.waiting(), false);
+            y += 20;
+        }
+        y += 54;
         return y - startY;
     }
 
