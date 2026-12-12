@@ -290,7 +290,7 @@ class SurvivalMonitor:
     def capture(self, agent: Agent) -> SuspendedTask | None:
         epoch = agent.scheduler.stop_epoch
         if agent.active_plan is not None and agent.active_plan.termination is None:
-            return SuspendedTask(kind="plan", stop_epoch=epoch, plan=agent.active_plan)
+            return SuspendedTask(kind="plan", stop_epoch=epoch, plan=agent.active_plan.checkpoint())
         if agent.scheduler.active is not None and agent.scheduler.last_continuous is not None:
             name, args, timeout = agent.scheduler.last_continuous
             return SuspendedTask(

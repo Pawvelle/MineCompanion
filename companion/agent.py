@@ -383,16 +383,7 @@ class Agent:
                     and not STOP.match(captured.plan.goal.strip())
                     and not asks_current_position(captured.plan.goal)
                 ):
-                    self.task_manager.push_paused(
-                        replace(
-                            captured,
-                            plan=replace(
-                                captured.plan,
-                                steps=list(captured.plan.steps),
-                                seen_fingerprints=set(captured.plan.seen_fingerprints),
-                            ),
-                        )
-                    )
+                    self.task_manager.push_paused(captured)
                 elif self.paused_task is not None and self.paused_task.plan is not None:
                     self.task_manager.push_paused(self.paused_task)
                 self.survival.clear_suspended()
@@ -850,12 +841,10 @@ class Agent:
 
     async def _resume_task_plan(self, plan: TaskPlan, generation: int) -> TaskPlan:
         resumed = replace(
-            plan,
+            plan.checkpoint(),
             plan_id=0,
             event_started=False,
             generation=generation,
-            steps=list(plan.steps),
-            seen_fingerprints=set(plan.seen_fingerprints),
             termination=None,
             final_reply="",
             stop_reason=None,

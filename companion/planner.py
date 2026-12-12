@@ -14,6 +14,7 @@ import math
 import re
 import time
 from collections.abc import Callable, Mapping
+from copy import deepcopy
 from dataclasses import dataclass, field
 from typing import Any, Literal
 from uuid import uuid4
@@ -23,6 +24,7 @@ from pydantic import ValidationError
 from .client import GameClient, GameError
 from .context import ContextBuilder
 from .cooperation import QUARRY_BLOCKS, STATIONS, HelpRequest, safe_to_work
+from .episode import Episode, Receipt, WorldIndex
 from .grounding import asks_current_position, conflicting_claim, is_hypothetical, premature_arrival
 from .item_goal import GoalStep, ItemGoalPlan, plan_item_batch
 from .knowledge import is_open_ended_request
@@ -173,6 +175,12 @@ class TaskPlan:
     batch: tuple[tuple[str, int], ...] = ()
     handed_over: int = 0
     confirmed_all: bool = True
+
+    episode: Episode = field(default_factory=Episode)
+
+    def checkpoint(self) -> TaskPlan:
+        """Freeze confirmed work, including mutable navigation and recovery budgets."""
+        return deepcopy(self)
 
     def outstanding(self) -> tuple[tuple[str, int], ...]:
         if self.batch:
@@ -341,6 +349,7 @@ class TaskRunner:
         self.cognitive_mode = cognitive_mode
         self.on_step = on_step
         self.stations = StationMemory()
+        self.world = WorldIndex()
 
     def create_plan(
         self,
@@ -517,7 +526,11 @@ class TaskRunner:
         state = await self.scheduler.run_for_generation(plan.generation, self.game.state())
         if self._is_stale(plan):
             raise asyncio.CancelledError
+        if plan.space.scope != (state.game_session, state.dimension):
+            plan.seen_fingerprints.clear()
+            plan.episode.misses.clear()
         plan.space.observe(state)
+        self.world.observe(state, surface=plan.space.shaft_entry is None)
         self.stations.observe(state)
         return state
 
@@ -546,6 +559,11 @@ class TaskRunner:
             if self.cognitive_mode == "advanced"
             else max(plan.max_steps + 2, 8)
         )
+
+        if plan.episode.pending_transfer:
+            plan.termination = "blocked"
+            plan.final_reply = "上次交付中断，无法确认是否已经丢出物品。请先核对背包。"
+            return plan
 
         # If resuming a deterministic item plan directly, skip Turn-1 re-intent call.
         if plan.deterministic_started and self._can_run_deterministic(plan, set(tools)):
@@ -597,7 +615,7 @@ class TaskRunner:
                 persona_prompt=persona_prompt,
                 goal_plan=goal_hint,
                 step_history=[s.summary() for s in plan.steps],
-                last_result_json=plan.last_result_json,
+                last_result_json=plan.episode.feedback or plan.last_result_json,
                 last_critique=plan.last_critique,
                 extra_note=extra_note,
                 allowed_tools=tools,
@@ -807,6 +825,17 @@ class TaskRunner:
                 if done is not None:
                     return done
 
+            if decision.tool == "explore_area" and decision.tool in tools:
+                schema = self.registry.skills[decision.tool].parameters
+                if "heading" in schema.model_fields:
+                    try:
+                        schema.model_validate(decision.arguments)
+                    except ValidationError:
+                        pass  # The registry will reject malformed requests unchanged.
+                    else:
+                        decision = decision.model_copy(
+                            update={"arguments": plan.episode.pivot(decision.arguments)}
+                        )
             plan.no_tool_turns = 0
             canonical_args = json.dumps(decision.arguments, sort_keys=True, ensure_ascii=False)
             fp = _state_fingerprint(self.data, state)
@@ -829,60 +858,17 @@ class TaskRunner:
                     plan.last_failure or "动作请求重复且状态未推进，请换个指令或补充资源。"
                 )
                 return plan
-            pre_state = state
-            plan.skill_calls += 1
-            generation_before = self.scheduler.generation
             skill_obj = self.registry.skills.get(decision.tool)
-            plan.phase = "executing"
-            plan.active_skill_name = decision.tool
-            plan.active_skill_cancellation = skill_obj.cancellation if skill_obj else None
-            if self.on_step and skill_obj and skill_obj.owner_only:
-                self.on_step(plan, decision.tool, "executing")
-            try:
-                result = await self.registry.run(decision.tool, decision.arguments, context)
-            finally:
-                plan.active_skill_name = None
-                plan.active_skill_cancellation = None
-            if self._finish_owned_stop(
-                plan,
-                decision.tool,
-                dict(decision.arguments),
-                pre_state,
-                result,
-                generation_before,
-            ):
+            receipt = await self._act(plan, decision.tool, decision.arguments, context, state)
+            if receipt is None:
                 return plan
-            if self._is_stale(plan):
-                return self._cancel_plan(plan)
-
-            post_state = await self._observe(plan)
-            verification = self.verifier.verify(
-                decision.tool, decision.arguments, pre_state, post_state, result
-            )
-            step = TaskStep(
-                index=len(plan.steps) + 1,
-                tool=decision.tool,
-                arguments=dict(decision.arguments),
-                status=result.status,
-                message=result.message,
-                verification=verification,
-            )
-            plan.steps.append(step)
-            if self.on_step and skill_obj and skill_obj.owner_only:
-                self.on_step(plan, decision.tool, verification.status)
+            result, post_state, verification = receipt.result, receipt.after, receipt.verdict
             plan.seen_fingerprints.add(step_key)
-            plan.last_result_json = result.model_dump_json()
 
-            if verification.status == "cancelled" or result.status == "cancelled":
-                plan.termination = "cancelled"
-                plan.final_reply = result.message or "动作已取消。"
+            if decision.continue_task and plan.episode.unchanged >= 4:
+                plan.termination = "stalled"
+                plan.final_reply = "已连续尝试多次，周围环境和背包都没有变化。"
                 return plan
-
-            if result.status in {"running", "accepted"}:
-                plan.termination = "continuous_started"
-                plan.final_reply = result.message or "动作正在进行。"
-                return plan
-
             if any(k in decision.tool.lower() for k in ("give", "deliver", "toss")):
                 if verification.status == "succeeded":
                     plan.delivered = True
@@ -894,10 +880,6 @@ class TaskRunner:
                     )
 
             if verification.status in {"succeeded", "partial", "unverifiable"}:
-                plan.last_failure = ""
-                plan.consecutive_failures = 0
-                plan.last_success = verification.evidence
-                plan.last_critique = verification.critique
                 if plan.navigation_target is not None and verification.status == "succeeded":
                     plan.termination = "completed"
                     plan.final_reply = verification.evidence
@@ -964,10 +946,7 @@ class TaskRunner:
                     plan.final_reply = verification.evidence
                     return plan
             else:
-                plan.consecutive_failures += 1
                 plan.replan_count += 1
-                plan.last_failure = verification.evidence
-                plan.last_critique = verification.critique
                 if not plan.owner:
                     plan.termination = "failed"
                     plan.final_reply = plan.last_failure
@@ -1223,6 +1202,23 @@ class TaskRunner:
                             inv.get(next_step.item, 0),
                         ),
                     )
+                if navigation and not plan.space.shaft_entry and safe_to_work(state):
+                    sources = next_step.source_blocks
+                    if not any(b in nearby for b in sources):
+                        for source in sources:
+                            if source in blocked_blocks:
+                                continue
+                            if view := self.world.recall(source):
+                                plan.space.resource_views.setdefault(source, view)
+                            if point := plan.space.revisit(source):
+                                await self._approach(plan, context, state, navigation, point)
+                                if plan.termination:
+                                    return plan
+                                break
+                        else:
+                            point = None
+                        if point:
+                            continue
                 if (
                     next_step.source_blocks
                     and next_step.source_blocks[0] in QUARRY_BLOCKS
@@ -1464,9 +1460,6 @@ class TaskRunner:
             return False
         if visible:
             return True
-        if navigation and (view := plan.space.revisit(source)):
-            await self._approach(plan, context, state, navigation, view)
-            return False
         if not explore or not (nearby or state.game_session or blocked):
             # A minimal adapter may only expose the collect skill's own local search.
             return True
@@ -1780,21 +1773,38 @@ class TaskRunner:
         context: SkillContext,
         pre_state: State,
     ) -> VerificationOutcome | None:
-        plan.skill_calls += 1
         plan.deterministic_steps += 1
+        receipt = await self._act(plan, skill.name, args, context, pre_state)
+        return receipt.verdict if receipt else None
+
+    async def _act(
+        self, plan: TaskPlan, tool: str, args: dict[str, Any],
+        context: SkillContext, pre_state: State,
+    ) -> Receipt | None:
+        """Single dispatch/observe/commit boundary for model and dependency actions."""
+        if self._is_stale(plan):
+            self._cancel_plan(plan)
+            return None
+        if time.monotonic() >= plan.deadline:
+            plan.termination = "budget_exhausted"
+            plan.final_reply = "任务已达到时间上限。"
+            return None
+        plan.skill_calls += 1
+        skill = self.registry.skills.get(tool)
         generation_before = self.scheduler.generation
         plan.phase = "executing"
-        plan.active_skill_name = skill.name
-        plan.active_skill_cancellation = skill.cancellation
-        if self.on_step and skill.owner_only:
-            self.on_step(plan, skill.name, "executing")
+        plan.active_skill_name = tool
+        plan.active_skill_cancellation = skill.cancellation if skill else None
+        if self.on_step and skill and skill.owner_only:
+            self.on_step(plan, tool, "executing")
+        plan.episode.pending_transfer = tool == "give_item"
         try:
-            result = await self.registry.run(skill.name, args, context)
+            result = await self.registry.run(tool, args, context)
         finally:
             plan.active_skill_name = None
             plan.active_skill_cancellation = None
         if self._finish_owned_stop(
-            plan, skill.name, dict(args), pre_state, result, generation_before
+            plan, tool, dict(args), pre_state, result, generation_before
         ):
             return None
         if self._is_stale(plan):
@@ -1802,19 +1812,27 @@ class TaskRunner:
             return None
 
         post_state = await self._observe(plan)
-        verification = self.verifier.verify(skill.name, args, pre_state, post_state, result)
+        if (pre_state.game_session, pre_state.dimension) != (
+            post_state.game_session, post_state.dimension
+        ):
+            self._cancel_plan(plan)
+            return None
+        verification = self.verifier.verify(tool, args, pre_state, post_state, result)
+        receipt = Receipt(result, post_state, verification)
+        plan.episode.pending_transfer = False
+        plan.episode.record(tool, args, pre_state, receipt)
         plan.steps.append(
             TaskStep(
                 index=len(plan.steps) + 1,
-                tool=skill.name,
+                tool=tool,
                 arguments=dict(args),
                 status=result.status,
                 message=result.message,
                 verification=verification,
             )
         )
-        if self.on_step and skill.owner_only:
-            self.on_step(plan, skill.name, verification.status)
+        if self.on_step and skill and skill.owner_only:
+            self.on_step(plan, tool, verification.status)
         plan.last_result_json = result.model_dump_json()
 
         if verification.status == "cancelled" or result.status == "cancelled":
@@ -1835,4 +1853,4 @@ class TaskRunner:
             plan.consecutive_failures += 1
             plan.last_failure = verification.evidence
             plan.last_critique = verification.critique
-        return verification
+        return receipt
