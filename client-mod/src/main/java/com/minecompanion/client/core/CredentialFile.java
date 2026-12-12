@@ -30,8 +30,20 @@ public final class CredentialFile {
     private final int port;
     private final String token;
     private final String session;
+    private final String botUsername;
 
     public CredentialFile(Path sourcePath, String host, int port, String token, String session) {
+        this(sourcePath, host, port, token, session, "");
+    }
+
+    public CredentialFile(
+            Path sourcePath,
+            String host,
+            int port,
+            String token,
+            String session,
+            String botUsername
+    ) {
         if (!"127.0.0.1".equals(host)) {
             throw new IllegalArgumentException("仅允许本机回环地址 127.0.0.1");
         }
@@ -49,6 +61,7 @@ public final class CredentialFile {
         this.port = port;
         this.token = token;
         this.session = session;
+        this.botUsername = botUsername == null ? "" : botUsername.trim();
     }
 
     public static CredentialFile load(Path path) throws IOException {
@@ -59,11 +72,47 @@ public final class CredentialFile {
             int port = obj.has("port") && !obj.get("port").isJsonNull() ? obj.get("port").getAsInt() : -1;
             String token = obj.has("token") && !obj.get("token").isJsonNull() ? obj.get("token").getAsString() : "";
             String session = obj.has("session") && !obj.get("session").isJsonNull() ? obj.get("session").getAsString() : "";
-            return new CredentialFile(path.toAbsolutePath().normalize(), host, port, token, session);
+            String botUsername = obj.has("bot_username") && !obj.get("bot_username").isJsonNull()
+                    ? obj.get("bot_username").getAsString()
+                    : "";
+            return new CredentialFile(
+                    path.toAbsolutePath().normalize(),
+                    host,
+                    port,
+                    token,
+                    session,
+                    botUsername
+            );
         } catch (JsonSyntaxException | IllegalStateException | ClassCastException exc) {
             throw new IOException("凭证文件格式无效: " + path.getFileName(), exc);
         } catch (IllegalArgumentException exc) {
             throw new IOException(exc.getMessage(), exc);
+        }
+    }
+
+    public static Path defaultActiveClientFile() {
+        String homeProp = System.getProperty("minecompanion.homeDir");
+        String homeEnv = System.getenv("MINECOMPANION_HOME");
+        Path base;
+        if (homeProp != null && !homeProp.isBlank()) {
+            base = Path.of(homeProp.trim());
+        } else if (homeEnv != null && !homeEnv.isBlank()) {
+            base = Path.of(homeEnv.trim());
+        } else {
+            base = Path.of(System.getProperty("user.home", "."), ".minecompanion");
+        }
+        return base.toAbsolutePath().normalize().resolve("active-client.json");
+    }
+
+    public static Optional<CredentialFile> loadActiveClient() {
+        Path active = defaultActiveClientFile();
+        if (!Files.isRegularFile(active)) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(load(active));
+        } catch (IOException ignored) {
+            return Optional.empty();
         }
     }
 
@@ -134,12 +183,27 @@ public final class CredentialFile {
                 }
             }
         }
+        Optional<CredentialFile> active = loadActiveClient();
+        if (active.isPresent()) {
+            return active;
+        }
         return discoverLatest(fallbackDirs);
     }
 
     public static List<CredentialCandidate> discoverAll(List<Path> searchDirs) {
         List<CredentialCandidate> found = new ArrayList<>();
         Set<Path> seen = new LinkedHashSet<>();
+        Path activeFile = defaultActiveClientFile();
+        if (Files.isRegularFile(activeFile)) {
+            Path normalizedActive = activeFile.toAbsolutePath().normalize();
+            try {
+                CredentialFile cred = load(normalizedActive);
+                FileTime modified = Files.getLastModifiedTime(normalizedActive);
+                seen.add(normalizedActive);
+                found.add(new CredentialCandidate(cred, modified.toMillis()));
+            } catch (IOException ignored) {
+            }
+        }
         for (Path dir : searchDirs) {
             if (dir == null || !Files.isDirectory(dir)) {
                 continue;
@@ -193,6 +257,10 @@ public final class CredentialFile {
 
     public String session() {
         return session;
+    }
+
+    public String botUsername() {
+        return botUsername;
     }
 
     public String hostHeader() {

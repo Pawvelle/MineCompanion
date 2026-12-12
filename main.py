@@ -14,6 +14,7 @@ from dotenv import load_dotenv
 
 from companion.agent import Agent
 from companion.client import GameError
+from companion.client_discovery import active_client_pointer
 from companion.config import ROOT, Settings, load_settings
 from companion.controller import ApplicationController, wait_game
 from companion.memory import Memory
@@ -162,6 +163,17 @@ async def play(config: Settings, args: argparse.Namespace) -> None:
                 port = await exits.enter_async_context(serve_client(controller, token, client_port))
                 credentials = exits.enter_context(
                     client_credentials(port, token, controller.events.session)
+                )
+                exits.enter_context(
+                    active_client_pointer(
+                        port=port,
+                        token=token,
+                        session=controller.events.session,
+                        bot_username=config.game.bot_username,
+                        owner_username=config.game.owner_username,
+                        provider=config.provider,
+                        model=config.model.model or "",
+                    )
                 )
                 print(f"客户端接口已启动，凭据文件 {credentials}", flush=True)
             await controller.start(config, connect_timeout=args.connect_timeout)

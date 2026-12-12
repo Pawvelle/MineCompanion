@@ -11,7 +11,7 @@ python main.py --edition full --provider local --auth offline --port 63374 \
   --owner Player --bot-username MineCompanion --client-port 0 --no-native-chat
 ```
 
-- `--port` 是游戏端口。`--client-port 0` 为客户端服务分配独立端口，省略此选项则关闭服务。CLI 输出凭证路径 `.local/client-v1-<端口>.json`。文件含 `host`、`port`、`token`、`session`，排他创建，权限 0600，正常退出删除。使用本次启动的文件，禁止在日志、聊天、URL 或存档中记录令牌。
+- `--port` 是游戏端口。`--client-port 0` 为客户端服务分配独立端口，省略此选项则关闭服务。CLI 与启动器除了生成 `.local/client-v1-<端口>.json` 外，还会原子写入 `~/.minecompanion/active-client.json`（目录权限 0700，文件权限 0600），供 Minecraft Fabric 客户端零配置自动发现；退出时仅清理与自身 `session` 匹配的记录。文件含 `host`、`port`、`token`、`session`（可选附加 `bot_username`、`owner_username`、`provider`、`model`），禁止包含任何模型 API Key，且禁止在日志、聊天、URL 或存档中记录令牌。
 - HTTP 使用 `http://127.0.0.1:<端口>`，WebSocket 使用 `ws://127.0.0.1:<端口>`。两者均须在请求或握手设置 `Authorization: Bearer <token>`。Host 必须为 `127.0.0.1:<端口>`，省略 Origin。凭证具有当前授权玩家的操作权限。Bridge 和模型密钥只在后端使用。
 - `--no-native-chat` 关闭原版聊天输入和输出。开启兼容入口时，客户端请求的直接回复仍经 API 返回。服务可能同时收到原版消息和主动通知。连接断开时后台任务继续执行。
 

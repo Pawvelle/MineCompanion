@@ -149,6 +149,13 @@ public final class CompanionSessionController {
             savePreferences();
             apiClient.connect(cred);
         } catch (IOException exc) {
+            Optional<CredentialFile> active = CredentialFile.loadActiveClient();
+            if (active.isPresent()) {
+                preferences.setCredentialPath(active.get().sourcePath().toString());
+                savePreferences();
+                apiClient.connect(active.get());
+                return;
+            }
             if (p.getParent() != null && Files.isDirectory(p.getParent())) {
                 Optional<CredentialFile> fallback = CredentialFile.discoverLatest(List.of(p.getParent()));
                 if (fallback.isPresent()) {
