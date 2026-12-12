@@ -23,10 +23,10 @@ def test_reference_projection_is_the_same_at_all_sizes():
 @pytest.mark.parametrize("light", [True, False])
 def test_blink_only_changes_the_eyes_and_preserves_each_centre(light):
     from desktop.brand import render_icon
-    from desktop.intro import DURATION_MS, eye_scale
+    from desktop.intro import BLINK_MS, eye_scale
 
-    assert 600 <= DURATION_MS <= 900
-    values = [eye_scale(t) for t in range(DURATION_MS + 1)]
+    assert 140 <= BLINK_MS <= 230
+    values = [eye_scale(t) for t in range(BLINK_MS + 1)]
     lowest = values.index(min(values))
     assert values[0] == values[-1] == 1
     assert 0 < min(values) < 0.25
@@ -65,39 +65,93 @@ def test_greeting_once_and_immediately_interactive(monkeypatch, mode):
     from PySide6.QtCore import QAbstractAnimation
     from PySide6.QtWidgets import QApplication, QPushButton, QWidget
 
-    from desktop.intro import WelcomeMark
+    from desktop.intro import StartupOverlay, WelcomeMark
 
     app = QApplication.instance() or QApplication([])
     home = QWidget()
-    home.resize(230, 120)
+    home.resize(320, 240)
     mark = WelcomeMark(home)
     mark.set_theme(light=False)
     normal = mark.pixmap().toImage()
     action = QPushButton("Start", home)
     action.move(115, 28)
     action.setCheckable(True)
+    opening = StartupOverlay(home)
+    opening.begin(False, "#1c1c1d", mark.enabled)
     try:
         home.show()
-        anim = mark.animation
+        app.processEvents()
         action.click()
         assert action.isChecked()
         if mode == "skip":
-            assert home.graphicsEffect() is None and anim.currentTime() == 0
+            assert opening.done and not mark.idle.isActive() and opening.enter.currentTime() == 0
         else:
-            assert anim.state() == QAbstractAnimation.State.Running and anim.loopCount() == 1
-            anim.setCurrentTime(420)
-            assert mark.pixmap().toImage() != normal
+            assert opening.isVisible() and opening.enter.loopCount() == 1
+            assert opening.geometry() == home.rect()
+            opening.enter.setCurrentTime(opening.enter.duration())
+            image = home.grab().toImage()
+            assert image.pixelColor(18, 18).name() == "#1c1c1d"
+            assert image.pixelColor(136, 36).name() == "#1c1c1d"
+            assert 4000 <= mark.idle.interval() <= 9000
+            opening.ready()
+            assert opening.leave.state() == QAbstractAnimation.State.Running
             if mode == "interrupt":
+                opening.dismiss()
                 home.hide()
             else:
-                anim.setCurrentTime(anim.duration())
-        assert anim.state() == QAbstractAnimation.State.Stopped
+                opening.leave.setCurrentTime(opening.leave.duration())
+            mark.idle.stop()
+            if mode == "play":
+                mark._blink()
+                mark.animation.setCurrentTime(73)
+                assert mark.pixmap().toImage() != normal
+                mark.animation.setCurrentTime(mark.animation.duration())
+        assert opening.done and not opening.deadline.isActive()
+        assert mark.animation.state() == QAbstractAnimation.State.Stopped
         assert home.graphicsEffect() is None and mark.pixmap().toImage() == normal
         home.hide()
+        assert not mark.idle.isActive()
         mark.set_theme(light=True)
         home.show()
         app.processEvents()
-        assert anim.state() == QAbstractAnimation.State.Stopped
+        assert not opening.isVisible()
+        assert mark.animation.state() == QAbstractAnimation.State.Stopped
         assert home.graphicsEffect() is None and mark.pixmap().toImage() != normal
+    finally:
+        home.close()
+
+
+def test_double_blink_stops_on_hide_and_user_opt_out(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    monkeypatch.setenv("MINECOMPANION_REDUCE_MOTION", "0")
+    monkeypatch.setenv("MINECOMPANION_WRAPPER", "1")
+    from PySide6.QtWidgets import QApplication, QWidget
+
+    from desktop.intro import BLINK_MS, WelcomeMark
+
+    app = QApplication.instance() or QApplication([])
+    home = QWidget()
+    mark = WelcomeMark(home)
+    mark.set_theme(False)
+    normal = mark.pixmap().toImage()
+    monkeypatch.setattr("desktop.intro.random.random", lambda: 0.0)
+    home.show()
+    app.processEvents()
+    try:
+        for second in (True, False):
+            mark.idle.stop()
+            mark._blink()
+            mark.animation.setCurrentTime(BLINK_MS)
+            assert mark.second == second and mark.idle.isActive()
+            assert (125 <= mark.idle.interval() <= 195) == second
+        mark._blink()
+        mark.animation.setCurrentTime(70)
+        assert mark.pixmap().toImage() != normal
+        home.hide()
+        assert not mark.idle.isActive() and mark.pixmap().toImage() == normal
+        home.show()
+        assert 4000 <= mark.idle.interval() <= 9000
+        mark.set_theme(False, False)
+        assert not mark.idle.isActive() and mark.pixmap().toImage() == normal
     finally:
         home.close()

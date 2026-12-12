@@ -1,0 +1,202 @@
+"""Client-only skin regressions. No Minecraft process, accounts or real preferences."""
+
+import json
+import os
+import struct
+import time
+import zlib
+from concurrent.futures import Future
+
+import pytest
+
+pytest.importorskip("PySide6.QtSvg")
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QImage
+from PySide6.QtWidgets import QApplication
+
+from companion.mock_controller import MockController
+from desktop.app import Window
+from desktop.appearance import motion_enabled
+from desktop.skin_panel import preview
+from desktop.skins import ASSETS, Skin, decode, parts, skin_session
+from scripts.build_skin import ENTITY, sheet
+
+
+@pytest.fixture
+def client(monkeypatch, tmp_path):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    monkeypatch.setenv("MINECOMPANION_HOME", str(tmp_path))
+    monkeypatch.setenv("MINECOMPANION_NO_KEYRING", "1")
+    monkeypatch.setenv("MINECOMPANION_WRAPPER", str(os.getppid()))
+    monkeypatch.setenv("MINECOMPANION_REDUCE_MOTION", "0")
+    app = QApplication.instance() or QApplication([])
+    w = Window(MockController())
+    w.show()
+    app.processEvents()
+    try:
+        yield w
+    finally:
+        w.close()
+        end = time.monotonic() + 4
+        while not w.closed and time.monotonic() < end:
+            app.processEvents()
+            time.sleep(0.01)
+        assert w.closed
+
+
+@pytest.mark.parametrize(("model", "width"), [("classic", 4), ("slim", 3)])
+def test_official_sheet_layers_and_uv(model, width):
+    path = ASSETS / f"companion_{model}.png"
+    assert path.read_bytes() == (ENTITY / path.name).read_bytes()
+    image = Skin(model).image()
+    assert image == sheet(model)
+    assert image.width() == image.height() == 64
+    used = set()
+    for key, part in parts(model).items():
+        if "arm" in key:
+            assert part.width == width
+        for outer in (True, False):
+            visible = []
+            for x, y, w, h in part.faces(outer).values():
+                for i in range(x, x + w):
+                    for j in range(y, y + h):
+                        assert i < 64 and j < 64 and (i, j) not in used
+                        used.add((i, j))
+                        visible.append(image.pixelColor(i, j).alpha())
+            assert max(visible) == 255
+            assert min(visible) == (0 if outer else 255)
+    for x in (10, 13):
+        assert image.pixelColor(x, 12).name() == "#312936"
+        assert image.pixelColor(x + 32, 12).alpha() == 0
+    assert preview(Skin(model)) != preview(Skin(model), back=True)
+
+
+def test_import_validation_and_independent_saved_copy(monkeypatch, tmp_path):
+    monkeypatch.setenv("MINECOMPANION_HOME", str(tmp_path))
+    original = (ASSETS / "companion_slim.png").read_bytes()
+    path = tmp_path / "private-name.png"
+    path.write_bytes(original)
+    skin = Skin.custom(path, "slim")
+    skin.save()
+    path.unlink()
+    assert Skin.load() == skin and Skin.load().image() == Skin().image()
+    config = tmp_path / "companion-skin.json"
+    assert path.name not in config.read_text()
+    corrupted = bytearray(original)
+    corrupted[-8] ^= 1
+    chunk = b"acTL" + struct.pack(">II", 2, 0)
+    animated = original[:33] + struct.pack(">I", 8) + chunk + struct.pack(">I", zlib.crc32(chunk))
+    for bad in (
+        b"not a PNG",
+        bytes(corrupted),
+        original[:-1],
+        original + b"extra",
+        animated + original[33:],
+        original[:16] + b"\xff" * 4 + original[20:],
+        original + bytes(512 * 1024),
+    ):
+        path.write_bytes(bad)
+        with pytest.raises(ValueError):
+            Skin.custom(path, "slim")
+    blank = QImage(64, 64, QImage.Format.Format_RGBA8888)
+    blank.fill(Qt.GlobalColor.transparent)
+    assert blank.save(str(path))
+    with pytest.raises(ValueError):
+        decode(path.read_bytes(), "classic")
+    assert Skin.load() == skin
+    for invalid in ("[]", "{", '{"model":"bad"}', '{"model":"classic","png":"***"}'):
+        config.write_text(invalid)
+        with pytest.raises(ValueError):
+            Skin.load()
+
+
+def test_switch_and_restore_without_touching_launch_profile(client, tmp_path, monkeypatch):
+    client.resize(750, 510)
+    client.navigation.button(8).click()
+    panel = client.outfit
+    assert panel.isVisible() and panel.skin == Skin() and not panel.reset.isEnabled()
+    assert not client.save_profile_button.isVisible()
+    original = panel.portrait.image
+    panel.turn.click()
+    assert panel.portrait.image != original
+    panel.turn.click()
+    panel.model.setCurrentIndex(panel.model.findData("classic"))
+    assert Skin.load().model == "classic" and panel.portrait.image != original
+    panel.import_file(ASSETS / "companion_classic.png")
+    custom = Skin.load()
+    assert custom.png and custom == panel.skin
+    panel.import_file(tmp_path / "missing.png")
+    assert Skin.load() == custom and panel.skin == custom
+
+    def failure(self):
+        raise OSError("read only")
+
+    with monkeypatch.context() as changes:
+        changes.setattr(Skin, "save", failure)
+        panel.reset.click()
+        assert panel.skin == Skin.load() == custom
+        assert panel.model.currentData() == "classic"
+    panel.reset.click()
+    assert Skin.load() == Skin() and panel.portrait.image == original
+    assert not (tmp_path / "launcher-config.json").exists()
+    assert "png" not in json.loads((tmp_path / "companion-skin.json").read_bytes())
+
+
+def test_binding_is_private_to_the_session(tmp_path, monkeypatch):
+    monkeypatch.setenv("MINECOMPANION_HOME", str(tmp_path))
+    binding = tmp_path / "skin-session.json"
+    with skin_session("one", "123/world", 12345):
+        assert json.loads(binding.read_text()) == {
+            "session": "one",
+            "world": "123/world",
+            "port": 12345,
+        }
+        binding.write_text('{"session":"two"}')
+    assert binding.exists()
+    with pytest.raises(RuntimeError), skin_session("three", "123/other", 12346):
+        raise RuntimeError("startup failed")
+    assert not binding.exists()
+
+
+def test_startup_failure_and_motion_preference(client):
+    client.refreshing = Future()
+    client.refreshing.set_exception(RuntimeError("test failure"))
+    client.refresh()
+    assert client.opening.done and "无法读取" in client.status.text()
+    client.showMinimized()
+    QApplication.processEvents()
+    assert not client.mark.idle.isActive()
+    client.showNormal()
+    QApplication.processEvents()
+    assert client.mark.idle.isActive() and not client.opening.isVisible()
+    client._navigate(7)
+    assert not client.mark.idle.isActive()
+    client.motion.click()
+    client._navigate(0)
+    assert not motion_enabled() and not client.mark.idle.isActive()
+
+
+def test_startup_deadline_returns_control(client):
+    client.opening.deadline.timeout.emit()
+    assert client.opening.done and client.isEnabled()
+    assert "运行日志" in client.details.text()
+
+
+def test_corrupt_choice_can_be_reset_from_settings(client, tmp_path):
+    path = tmp_path / "companion-skin.json"
+    path.write_text('{"model":"slim","png":"bad"}')
+    client._navigate(8)
+    assert client.outfit.reset.isEnabled()
+    assert "不可用" in client.outfit.note.text()
+    client.outfit.reset.click()
+    assert Skin.load() == Skin()
+    assert json.loads(path.read_text()) == {"model": "slim"}
+
+
+def test_world_error_never_strands_the_startup_overlay(client):
+    client.scan = Future()
+    client.scan.set_exception(OSError("mock discovery failure"))
+    client.refresh()
+    assert client.opening.done and client.world.reason == "manual"
+    assert client.isEnabled() and "游戏连接" in client.world.message

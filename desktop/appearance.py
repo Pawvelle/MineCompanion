@@ -58,22 +58,32 @@ def icon(name: str, size: int = 18, color: str = "#c1c5c4") -> QIcon:
 
 # Display-only preferences live independently of the launch profile. A theme change
 # must work before the user has configured a model. Fabric reads just the skin flag.
-def preferences() -> tuple[str, bool]:
+def _read() -> dict:
     try:
         data = json.loads((home_config_dir() / "appearance.json").read_text("utf-8"))
-    except (ValueError, OSError):
-        return "dark", False
-    if not isinstance(data, dict):
-        return "dark", False
+    except (ValueError, OSError, RecursionError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def motion_enabled() -> bool:
+    return _read().get("motion") is not False
+
+
+def preferences() -> tuple[str, bool]:
+    data = _read()
     theme = data.get("theme")
     return theme if theme in ("light", "system") else "dark", data.get("game_skin") is True
 
 
-def save_preferences(theme: str, game_skin: bool) -> None:
+def save_preferences(theme: str, game_skin: bool, motion: bool = True) -> None:
     root = home_config_dir()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     target = QSaveFile(str(root / "appearance.json"))
-    content = json.dumps({"theme": theme, "game_skin": game_skin}).encode()
+    data = {"theme": theme, "game_skin": game_skin}
+    if not motion:
+        data["motion"] = False
+    content = json.dumps(data).encode()
     if not target.open(QIODevice.OpenModeFlag.WriteOnly):
         raise OSError(target.errorString())
     if target.write(content) != len(content) or not target.commit():
@@ -129,6 +139,7 @@ def stylesheet(light: bool) -> str:
 
 _STYLE = Template("""
 QMainWindow, QWidget#content, QScrollArea, QWidget#form { background: $bg; border: none; }
+QWidget#stage { background: $selected; border-radius: 14px; }
 QWidget#sidebar { background: $rail; }
 QLabel, QCheckBox, QPushButton, QStatusBar {
     font-size: 13px; color: $text; background: transparent;

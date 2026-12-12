@@ -1,16 +1,19 @@
-"""One brief greeting in the live home page, driven by Qt's animation clock."""
+"""One launch transition and sparse, independent idle blinks."""
 
 import os
+import random
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QSettings, QVariantAnimation
-from PySide6.QtGui import QHideEvent, QPainter, QPaintEvent, QPixmap, QShowEvent
-from PySide6.QtWidgets import QGraphicsOpacityEffect, QLabel, QWidget
+from PySide6.QtCore import QEvent, QRectF, QSettings, Qt, QTimer, QVariantAnimation
+from PySide6.QtGui import QColor, QHideEvent, QPainter, QPaintEvent, QPixmap, QShowEvent
+from PySide6.QtWidgets import QLabel, QWidget
 
 from .brand import render_icon
 
-DURATION_MS = 780
+BLINK_MS = 188
+ENTER_MS = 130
+FADE_MS = 350
 
 
 def reduced_motion() -> bool:
@@ -33,7 +36,84 @@ def _ease(ms: int, start: int, end: int) -> float:
 
 def eye_scale(ms: int) -> float:
     """Close quickly, hold for a beat and reopen a little more slowly."""
-    return 1.0 - 0.83 * (_ease(ms, 330, 410) - _ease(ms, 435, 565))
+    return 1.0 - 0.83 * (_ease(ms, 0, 65) - _ease(ms, 81, BLINK_MS))
+
+
+class StartupOverlay(QWidget):
+    """Cover the client area until the first controller/discovery refresh."""
+
+    def __init__(self, parent: QWidget):
+        super().__init__(parent)
+        self.setGeometry(parent.rect())
+        parent.installEventFilter(self)
+        self.enter = QVariantAnimation(self)
+        self.leave = QVariantAnimation(self)
+        for animation, duration in ((self.enter, ENTER_MS), (self.leave, FADE_MS)):
+            animation.setDuration(duration)
+            animation.setStartValue(0)
+            animation.setEndValue(duration)
+            animation.valueChanged.connect(self.update_frame)
+        self.leave.finished.connect(self.dismiss)
+        self.deadline = QTimer(self)
+        self.deadline.setSingleShot(True)
+        self.done = False
+        self.remaining = 0
+
+    def update_frame(self, _value) -> None:
+        if self.leave.currentTime() >= self.remaining + 120:
+            self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.update()
+
+    def mousePressEvent(self, event) -> None:
+        # A click on the logo can skip the fade, never launch a hidden action.
+        event.accept()
+        self.dismiss()
+
+    def eventFilter(self, obj, event) -> bool:
+        if event.type() == QEvent.Type.Resize:
+            self.setGeometry(obj.rect())
+        return False
+
+    def begin(self, light: bool, color: str, enabled: bool) -> None:
+        if not enabled:
+            self.dismiss()
+            return
+        self.background = QColor(color)
+        self.logo = render_icon(256, tile=False, light=light)
+        self.raise_()
+        self.enter.start()
+        self.deadline.start(1800)
+
+    def ready(self) -> None:
+        if self.done or not self.deadline.isActive():
+            return
+        self.deadline.stop()
+        # A fast first refresh may arrive during the first Cocoa paint. Fit both
+        # fades into the same transition so the mark never covers the home text.
+        self.remaining = ENTER_MS - self.enter.currentTime()
+        self.leave.start()
+
+    def dismiss(self) -> None:
+        if not self.done:
+            self.done = True
+            self.deadline.stop()
+            self.enter.stop()
+            self.leave.stop()
+            self.hide()
+            self.parentWidget().removeEventFilter(self)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        elapsed = self.leave.currentTime()
+        opacity = 1 - _ease(elapsed, self.remaining + 80, FADE_MS)
+        ink = 0.25 + 0.75 * _ease(self.enter.currentTime(), 0, ENTER_MS)
+        with QPainter(self) as painter:
+            painter.setOpacity(opacity)
+            painter.fillRect(self.rect(), self.background)
+            painter.setOpacity(ink * (1 - _ease(elapsed, self.remaining, self.remaining + 95)))
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            # Optical centre of the source SVG is at y=86.5 in a 180-unit viewBox.
+            rect = QRectF(self.width() / 2 - 64, self.height() / 2 - 128 * 86.5 / 180, 128, 128)
+            painter.drawImage(rect, self.logo)
 
 
 class WelcomeMark(QLabel):
@@ -41,13 +121,16 @@ class WelcomeMark(QLabel):
         super().__init__(home)
         self.setAccessibleName("MineCompanion")
         self.setFixedSize(86, 86)
-        self._played = False
-        self._alpha = 1.0
-        self._home_fade: QGraphicsOpacityEffect | None = None
+        self.enabled = False
+        self.second = False
+        self.idle = QTimer(self)
+        self.idle.setSingleShot(True)
+        self.idle.setTimerType(Qt.TimerType.PreciseTimer)
+        self.idle.timeout.connect(self._blink)
         self.animation = QVariantAnimation(self)
-        self.animation.setDuration(DURATION_MS)
+        self.animation.setDuration(BLINK_MS)
         self.animation.setStartValue(0)
-        self.animation.setEndValue(DURATION_MS)
+        self.animation.setEndValue(BLINK_MS)
         self.animation.valueChanged.connect(self._frame)
         self.animation.finished.connect(self._finish)
 
@@ -57,58 +140,48 @@ class WelcomeMark(QLabel):
         mark.setDevicePixelRatio(2)
         return mark
 
-    def set_theme(self, light: bool) -> None:
+    def set_theme(self, light: bool, motion: bool = True) -> None:
         self._light = light
-        self._scale = 1.0
         self._still = self._render(1.0)
+        self.enabled = motion and not reduced_motion()
+        self.reschedule()
+
+    def visible_home(self) -> bool:
+        return self.enabled and self.isVisible() and not self.window().isMinimized()
+
+    def reschedule(self) -> None:
+        self._pause()
+        if self.visible_home():
+            self.idle.start(random.randint(4000, 9000))
+
+    def _blink(self) -> None:
+        if self.visible_home():
+            self.animation.start()
+
+    def _frame(self, ms: int) -> None:
+        if not self.visible_home():
+            self._pause()
+        elif 0 < ms < BLINK_MS:
+            self.setPixmap(self._render(eye_scale(ms)))
+
+    def _finish(self) -> None:
+        self.setPixmap(self._still)
+        if not self.second and self.visible_home() and random.random() < 0.1:
+            self.second = True
+            self.idle.start(random.randint(125, 195))
+        else:
+            self.reschedule()
+
+    def _pause(self) -> None:
+        self.idle.stop()
+        self.animation.stop()
+        self.second = False
         self.setPixmap(self._still)
 
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
-        if self._played:
-            return
-        self._played = True
-        if reduced_motion():
-            return
-        # QWidget owns the effect. Parenting it as well would mutate the home child
-        # list during Qt’s recursive show and hide traversal.
-        self._home_fade = QGraphicsOpacityEffect()
-        self.parentWidget().setGraphicsEffect(self._home_fade)
-        self._frame(0)
-        self.animation.start()
-
-    def _frame(self, ms: int) -> None:
-        if self._home_fade is None:
-            return
-        # Keep the entire interface legible and interactive from the first frame.
-        self._home_fade.setOpacity(0.89 + 0.11 * _ease(ms, 475, DURATION_MS))
-        alpha = _ease(ms, 0, 300)
-        if alpha != self._alpha:
-            self._alpha = alpha
-            self.update()
-        scale = eye_scale(ms)
-        if scale != self._scale:
-            self._scale = scale
-            self.setPixmap(self._still if scale == 1 else self._render(scale))
-
-    def paintEvent(self, event: QPaintEvent) -> None:
-        if self._alpha == 1:
-            super().paintEvent(event)
-            return
-        with QPainter(self) as painter:
-            painter.setOpacity(self._alpha)
-            painter.drawPixmap(0, 0, self.pixmap())
-
-    def _finish(self) -> None:
-        if self._home_fade is not None:
-            self.animation.stop()
-            self._alpha = 1.0
-            self.setPixmap(self._still)
-            self.parentWidget().setGraphicsEffect(None)
-            self._home_fade = None
-            self.update()
+        self.reschedule()
 
     def hideEvent(self, event: QHideEvent) -> None:
-        # Navigating away or minimising ends the greeting. Returning never replays it.
-        self._finish()
+        self._pause()
         super().hideEvent(event)

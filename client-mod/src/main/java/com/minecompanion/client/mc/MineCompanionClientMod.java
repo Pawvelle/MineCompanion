@@ -25,6 +25,7 @@ public class MineCompanionClientMod implements ClientModInitializer {
     public void onInitializeClient() {
         MineCompanionKeys.register();
         WorldBeacon beacon = new WorldBeacon();
+        CompanionSkin skin = new CompanionSkin();
         CompanionSessionController sessionController = new CompanionSessionController(Minecraft.getInstance());
         controller = sessionController;
         CompanionHudOverlay hudOverlay = new CompanionHudOverlay(sessionController);
@@ -37,6 +38,7 @@ public class MineCompanionClientMod implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             sessionController.onClientTick();
             beacon.tick(mc);
+            skin.tick(mc, sessionController, beacon);
             MineCompanionKeys.handleTick(
                     mc,
                     () -> mc.setScreen(new CompanionChatScreen(sessionController)),
@@ -46,6 +48,7 @@ public class MineCompanionClientMod implements ClientModInitializer {
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
             beacon.close();
+            skin.clear(mc);
             sessionController.shutdown();
         });
         LOGGER.info("MineCompanion client mod initialized.");

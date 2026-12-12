@@ -37,6 +37,10 @@ final class WorldBeacon {
                 .getMetadata().getVersion().getFriendlyString();
     }
 
+    String identity() {
+        return pid + "/" + world;
+    }
+
     void tick(Minecraft mc) {
         boolean playing = mc.level != null && mc.player != null;
         IntegratedServer server = playing ? mc.getSingleplayerServer() : null;

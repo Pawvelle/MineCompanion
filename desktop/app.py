@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from PySide6.QtCore import QLockFile, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QLockFile, QSize, Qt, QTimer
 from PySide6.QtGui import QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -54,11 +54,13 @@ from . import appearance
 from .appearance import icon
 from .brand import render_icon
 from .discovery import World, check_bridge, detect_local, discover_world, valid_file
-from .intro import WelcomeMark
+from .intro import StartupOverlay, WelcomeMark, reduced_motion
 from .launch_view import brief, model_name, overview
 from .prism import TARGET, inventory, review
 from .profiles import LauncherProfile, build_settings, home_config_dir, load_profile, save_profile
 from .secrets import load_api_key, store_api_key
+from .skin_panel import SkinPanel
+from .skins import skin_session
 from .worker import ControllerWorker
 
 
@@ -159,6 +161,34 @@ class Window(QMainWindow):
         self.timer.start(150)
         self.render(controller.get_status(), [])
         self.home.setFocus()
+        self.opening = StartupOverlay(self)
+        self.opening.deadline.timeout.connect(self._slow_start)
+        self.opening.begin(
+            self.light,
+            (appearance.LIGHT if self.light else appearance.DARK)["bg"],
+            self.mark.enabled and not self.bridge_error,
+        )
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not self.opening.done and self.refreshing is None:
+            self.refresh()
+
+    def hideEvent(self, event) -> None:
+        self.opening.dismiss()
+        super().hideEvent(event)
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "opening"):
+            if self.isMinimized():
+                self.opening.dismiss()
+            self.mark.reschedule()
+
+    def _slow_start(self) -> None:
+        self.opening.dismiss()
+        self.status.setText("正在检查运行环境")
+        self.details.setText("检查时间较长。可以先打开设置或查看运行日志。")
 
     def _build_sidebar(self, shell: QHBoxLayout) -> None:
         self.sidebar = sidebar = QWidget()
@@ -174,7 +204,8 @@ class Window(QMainWindow):
             (2, "model", "模型"),
             (3, "game", "游戏连接"),
             (5, "persona", "伙伴人格"),
-            (7, "appearance", "外观与皮肤"),
+            (8, "cube", "伙伴外观"),
+            (7, "appearance", "界面设置"),
             (6, "advanced", "高级选项"),
             (4, "mod", "客户端 Mod"),
             (1, "logs", "运行日志"),
@@ -200,6 +231,7 @@ class Window(QMainWindow):
         menu.addWidget(version)
 
     def _navigate(self, index: int) -> None:
+        self.opening.dismiss()
         if index >= 2:
             self.tabs.setCurrentIndex(index - 2)
             self.pages.setCurrentIndex(1)
@@ -226,7 +258,7 @@ class Window(QMainWindow):
         if page:
             self.navigation.button(selected).setFocus()
         self.settings_title.setText(self.navigation.button(2 + section).accessibleName())
-        self.save_profile_button.setVisible(section not in (2, 5))
+        self.save_profile_button.setVisible(section not in (2, 5, 6))
 
     def _build_home(self) -> None:
         self.home = QWidget()
@@ -337,13 +369,18 @@ class Window(QMainWindow):
             button.setIcon(glyph)
         for glyph, symbol in self.field_icons.items():
             glyph.setPixmap(icon(symbol, 17, colors["secondary"]).pixmap(QSize(17, 17), 2.0))
-        self.mark.set_theme(light)
+        self.light = light
+        self.mark.set_theme(light, self.motion.isChecked())
+        if hasattr(self, "opening"):
+            self.opening.dismiss()
 
     def _appearance_changed(self) -> None:
         self._apply_theme()
         try:
             appearance.save_preferences(
-                self.theme_combo.currentData(), self.skin_combo.currentData()
+                self.theme_combo.currentData(),
+                self.skin_combo.currentData(),
+                self.motion.isChecked(),
             )
         except OSError:
             self.visual_note.setText("无法保存外观设置，请检查本机配置目录是否可写。")
@@ -359,6 +396,13 @@ class Window(QMainWindow):
             self.theme_combo.addItem(title, code)
         self.theme_combo.setCurrentIndex(self.theme_combo.findData(mode))
         form.addRow("界面主题", self.theme_combo)
+        self.motion = QCheckBox("开场淡入与首页眨眼")
+        self.motion.setChecked(appearance.motion_enabled())
+        if reduced_motion():
+            self.motion.setText("已跟随系统减少动态效果")
+            self.motion.setEnabled(False)
+        form.addRow("角色动画", self.motion)
+        self.motion.toggled.connect(self._appearance_changed)
         form.addRow(divider())
         form.addRow(label("游戏内聊天", "group"))
         self.skin_combo = QComboBox()
@@ -395,6 +439,8 @@ class Window(QMainWindow):
         self._build_persona_tab()
         self._build_advanced_tab()
         self._build_appearance_tab()
+        self.outfit = SkinPanel()
+        self.tabs.addWidget(self.outfit)
         self.restart_button = QPushButton("重启并应用")
         self.restart_button.setEnabled(False)
         self.restart_button.clicked.connect(self._on_restart_clicked)
@@ -926,6 +972,20 @@ class Window(QMainWindow):
                 )
                 if world and discover_world() != world:
                     raise ValueError("游戏已切换，请重新启动伙伴")
+                if cfg.game.auth == "offline" and cfg.game.host in (
+                    "127.0.0.1",
+                    "::1",
+                    "localhost",
+                ):
+                    available = exits.enter_context(
+                        skin_session(
+                            controller.events.session,
+                            world.identity if world else "",
+                            cfg.game.port,
+                        )
+                    )
+                    if not available:
+                        self.issue = "无法保存本机外观会话，请检查配置目录权限。"
                 await controller.start(cfg)
                 self.bound_world = world
                 self.live_config = cfg
@@ -1013,7 +1073,11 @@ class Window(QMainWindow):
                 self.close()
             return
         if self.scan and self.scan.done():
-            discovered = self.scan.result()
+            try:
+                discovered = self.scan.result()
+            except Exception:
+                discovered = World("读取世界失败，请检查游戏连接设置。", reason="manual")
+                self.opening.dismiss()
             if discovered != self.world and self.issue == self.world.message:
                 self.issue = ""
             self.world = discovered
@@ -1037,8 +1101,19 @@ class Window(QMainWindow):
                 self.issue = str(error)
             self.command = None
         if self.refreshing and self.refreshing.done():
-            self.render(*self.refreshing.result())
-            self.refreshing = None
+            finished, self.refreshing = self.refreshing, None
+            try:
+                status, logs = finished.result()
+            except Exception:
+                self.opening.dismiss()
+                self.status.setText("无法读取伙伴状态")
+                self.details.setText("请重新打开 MineCompanion，或查看运行日志。")
+            else:
+                self.render(status, logs)
+                if status.error:
+                    self.opening.dismiss()
+                elif not self.scan:
+                    self.opening.ready()
         if self.refreshing is None:
             controller = self.worker.controller
             self.refreshing = self.worker.submit(
@@ -1098,7 +1173,7 @@ class Window(QMainWindow):
         self.test_model_button.setEnabled(idle and not self.simulated and self.config is None)
         self.cancel_button.setEnabled(status.lifecycle == "running" and not self.command)
         self.restart_button.setVisible(
-            self._dirty_while_running and self.tabs.currentIndex() not in (2, 5)
+            self._dirty_while_running and self.tabs.currentIndex() not in (2, 5, 6)
         )
         self.restart_button.setEnabled(
             self.config is None and self._dirty_while_running and running and not self.command

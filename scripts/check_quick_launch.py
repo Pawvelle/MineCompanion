@@ -32,6 +32,7 @@ def exercise(app: QApplication, directory: Path, listener: socket.socket) -> Non
     pid = os.getpid()
     file = directory / f"world-{pid}.json"
     pointer = directory / "active-client.json"
+    binding = directory / "skin-session.json"
     sessions = set()
     state = dict(
         pid=pid,
@@ -79,6 +80,11 @@ def exercise(app: QApplication, directory: Path, listener: socket.socket) -> Non
             assert session not in sessions
             sessions.add(session)
             wait(connected, 65)
+            assert json.loads(binding.read_bytes()) == {
+                "session": session,
+                "world": f"{pid}/{state['world']}",
+                "port": state["port"],
+            }
             assert sorted(children().values()) == ["llama-server", "node"]
             assert load_profile().llama_server_path and not load_profile().owner_username
             if mode == "stop":
@@ -87,7 +93,7 @@ def exercise(app: QApplication, directory: Path, listener: socket.socket) -> Non
                 state["world"] = "B"
             else:
                 window.close()
-            wait(lambda: not pointer.exists() and not children())
+            wait(lambda: not pointer.exists() and not binding.exists() and not children())
         finally:
             for connection in sockets:
                 connection.close()

@@ -1,5 +1,7 @@
 package com.minecompanion.client.mc.ui;
 
+import com.minecompanion.client.mc.CompanionSkin;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -252,6 +254,7 @@ public final class UiDraw {
     }
 
     private static PlayerInfo findPlayerInfo(Minecraft mc, String username) {
+        if (CompanionSkin.activePlayer() != null) return CompanionSkin.activePlayer();
         if (mc == null || username == null || username.isBlank()) {
             return null;
         }

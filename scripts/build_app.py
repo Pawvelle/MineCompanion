@@ -140,7 +140,7 @@ def main() -> None:
             CFBundleName="MineCompanion",
             CFBundlePackageType="APPL",
             CFBundleShortVersionString="3.0.1",
-            CFBundleVersion="303",
+            CFBundleVersion="304",
             LSUIElement=True,
             MINECOMPANION_ROOT=str(ROOT),
             MINECOMPANION_PYTHON=str(args.python.absolute()),
