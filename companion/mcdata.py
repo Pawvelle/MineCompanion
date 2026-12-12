@@ -17,6 +17,7 @@ from functools import lru_cache
 from typing import Any
 
 from .config import ROOT
+from .localization import installed_names
 
 MCDATA_PC_DIR = (
     ROOT / "bridge" / "node_modules" / "minecraft-data" / "minecraft-data" / "data" / "pc"
@@ -355,6 +356,16 @@ class GameData:
             if parsed:
                 self._recipes_by_name[out_item.name] = parsed
 
+        self.labels = {
+            key: label for key, label in installed_names().items()
+            if key in self.items_by_name or key in self.blocks_by_name
+        }
+        aliases: dict[str, tuple[str, ...]] = {}
+        for key, label in self.labels.items():
+            if key in self.items_by_name and len(label) > 1:
+                aliases[label] = (*aliases.get(label, ()), key)
+        aliases.update(ITEM_ALIASES_ZH)
+        self.aliases = dict(sorted(aliases.items(), key=lambda pair: -len(pair[0])))
         self.foods_by_name: dict[str, FoodSpec] = {}
         for raw in foods:
             spec = FoodSpec(
@@ -485,10 +496,12 @@ class GameData:
         """Extract candidate canonical Minecraft item names mentioned in Chinese/English text."""
         matches: list[str] = []
         lowered = text.lower()
-        # Match longer Chinese aliases first so "石镐" wins before "石头".
-        for alias in sorted(ITEM_ALIASES_ZH, key=len, reverse=True):
-            if alias in text:
-                for target in ITEM_ALIASES_ZH[alias]:
+        # Consume longest mentions first so an embedded noun cannot change the target.
+        unclaimed = text
+        for alias, targets in self.aliases.items():
+            if alias in unclaimed:
+                unclaimed = unclaimed.replace(alias, " ")
+                for target in targets:
                     if target in self.items_by_name and target not in matches:
                         matches.append(target)
         words = re.findall(r"[a-z][a-z0-9_]{0,40}", lowered)

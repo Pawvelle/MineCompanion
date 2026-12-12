@@ -87,7 +87,9 @@ def item_label(identifier: str, data: GameData, *, english: bool = False) -> str
     spec = data.item_by_name(identifier) or data.block_by_name(identifier)
     if english:
         return spec.display_name.lower() if spec else identifier.replace("_", " ")
-    return _LABELS.get(identifier) or (spec.display_name if spec else "这个材料")
+    return _LABELS.get(identifier) or data.labels.get(identifier) or (
+        spec.display_name if spec else "这个材料"
+    )
 
 
 def mining_knowledge(text: str, data: GameData) -> str | None:

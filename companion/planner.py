@@ -29,7 +29,7 @@ from .episode import Episode, Receipt, WorldIndex
 from .grounding import asks_current_position, conflicting_claim, is_hypothetical, premature_arrival
 from .item_goal import GoalStep, ItemGoalPlan, plan_item_batch
 from .knowledge import is_open_ended_request
-from .mcdata import ITEM_ALIASES_ZH, GameData, parse_chinese_number
+from .mcdata import GameData, parse_chinese_number
 from .models import ModelClient, ModelError
 from .objectives import InventoryObjective, RecipeQuery, SurveyObjective, planner_catalog
 from .registry import Skill, SkillContext, SkillRegistry
@@ -215,9 +215,9 @@ def _craft_batch(data: GameData, text: str) -> tuple[tuple[str, int], ...]:
         entry = re.fullmatch(
             r"([一二两三四五六七八九十0-9]{1,3}[个把块根份张支]?)?(.+)", re.sub(r"\s+", "", part)
         )
-        if not entry or entry[2] not in ITEM_ALIASES_ZH:
+        if not entry or entry[2] not in data.aliases:
             return ()
-        name = ITEM_ALIASES_ZH[entry[2]][0]
+        name = data.aliases[entry[2]][0]
         if not data.recipes_for(name):
             return ()
         amount = entry[1] or ""
