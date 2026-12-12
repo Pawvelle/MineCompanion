@@ -1,15 +1,31 @@
-# MineCompanion v0.1 Foundation
+# MineCompanion v3 开发分支
 
-MineCompanion 是 Minecraft Java Edition 的中文陪玩智能体。它用独立角色加入玩家开放的 LAN 世界，在原生聊天栏交流、跟随、停止和报告游戏状态。Python 负责决策与技能，Node.js 负责 Mineflayer 适配。
+MineCompanion 是 Minecraft Java Edition 的中文陪玩智能体。它用独立角色加入玩家开放的 LAN 世界，可通过 Fabric 面板或原版聊天交流、跟随、采集、合成与探索。Python 负责决策与技能，Node.js 负责 Mineflayer 适配。
 
 | 版本 | 本地资源 | 启动行为 |
 |---|---|---|
 | Full | 发布目标含 llama.cpp 和 Qwen3.5-4B Q4_K_M。源码环境执行 `scripts/setup.py --edition full` 下载资源。 | 默认本地，可显式选 API |
 | Lite | 源码环境执行 `scripts/setup.py --edition lite` 安装 Bridge，可追加 `--local` 下载资源。 | 可显式选 API，或使用已准备的本地资源 |
 
-两版使用同一套 Python、Bridge、技能和测试。v0.1 提供运行配置和资源清单，安装包留待后续发布。
+两版使用同一套 Python、Bridge、技能和测试。仓库只提供源码与资源清单。
 
-## Agent Core v2
+## 启动器与游戏内面板
+
+按下文创建并激活环境、准备资源。已有环境需同步项目和桌面依赖。
+
+```sh
+python -m pip install -r requirements.txt -r desktop/requirements.txt
+python -m desktop.app
+```
+
+1. 本地模式选择 GGUF 和 llama-server，点击「测试模型连接」会临时加载并执行推理。测试结束后再启动。已有独立服务可选择 OpenAI 兼容接口，明确填写回环地址（含 /v1）与模型 ID，外部服务由用户管理。在线测试会发起真实请求，可能产生费用。
+2. 填写局域网地址、端口、主玩家及独立伙伴身份，按服务器要求选择认证方式。启动后按 G 打开面板或按 Y 快速发送。安装方式见 [Fabric 客户端](client-mod/README.md)。请使用 JDK 25 构建，并将 Mod 与匹配的 Fabric API 安装到 26.1 实例后重启。
+3. 关闭面板保留后台任务。用启动器停止服务或退出窗口可结束受管会话。凭据自动发现使用 `~/.minecompanion/active-client.json`。macOS 密钥使用系统钥匙串，存储不可用时仅保留在进程内。
+4. CLI 可使用下文命令，Fabric 需要追加 `--client-port 0 --no-native-chat`。后者关闭伙伴的原版聊天收发，玩家仍可使用 T。
+
+当前验证范围与限制见[独立审计](docs/agent-v3/independent-audit.md)。下文早期 LAN 记录属于历史版本。
+
+## Agent Core 与协议
 
 游戏内客户端可以直接对接[本地 API v1](contracts/client-api-v1.md)。生产入口加入
 `--client-port 0 --no-native-chat` 后会打印本地连接凭据文件的路径。首次安装或更新后从
@@ -65,16 +81,17 @@ model:
 
 运行 `python main.py --mode mock` 打开确定性演示。新增技能时定义严格参数模型、异步执行函数和权限，在本轮组装函数中注册。详细示例见 [技能协议](contracts/skill-protocol.md)，开发流程见 [开发文档](docs/DEVELOPMENT.md)。
 
-连接超时时核对房主世界是否仍开放、端口是否更新、双方版本和独立账号是否正确。若缺少本地模型，重新运行安装脚本。长时间跟随最多持续 30 分钟，目标离开可见范围时会结束。本版实现基础动作，采集、合成、战斗、建造、农业与高级自主生存安排在后续迭代。
+连接超时时核对房主世界是否仍开放、端口是否更新、双方版本和独立账号是否正确。若缺少本地模型，重新运行安装脚本。长时间跟随最多持续 30 分钟，目标离开可见范围时会结束。复杂任务仍受地形、观测范围与模型表现影响。
 
-## Phase 2 工程基线
+## 工程结构
 
-MineCompanion 是独立的跨平台陪玩客户端。CLI 与最小 PySide6 窗口共享 Application Controller。Python 负责观测、对话、受限步骤、权限和调度，Node.js 负责 Mineflayer 及游戏动作。正式桌面界面、多目标自主规划及新增游戏能力仍在开发。
+MineCompanion 是独立的跨平台陪玩客户端。CLI 与 PySide6 启动器共享 Application Controller。Python 负责观测、对话、受限步骤、权限和调度，Node.js 负责 Mineflayer 及游戏动作。
 
 | 目录 | 职责 |
 |---|---|
 | `companion/` | Agent、Controller、模型、调度及 Python 技能 |
-| `bridge/actions/` | Mineflayer 独立动作，现有跟随与导航 |
+| `bridge/actions/` | Mineflayer 动作，包括移动、采集、生产、交付和探索 |
+| `client-mod/` | Fabric 游戏内面板与协议客户端 |
 | `desktop/` | PySide6 窗口及 Mock 开发入口 |
 | `contracts/` 和 `tests/` | 共享合同及回归测试 |
 

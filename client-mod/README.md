@@ -1,6 +1,6 @@
 # MineCompanion Fabric Client (`client-mod`)
 
-Minecraft 26.1 Fabric 游戏内客户端模块。通过本机回环 HTTP/WebSocket 接口（`contracts/client-api-v1.md`）连接 MineCompanion v2.1 Python 后端，提供不依赖原版 `T` 键聊天栏和外部桌面端的游戏内完整交互体验。
+Minecraft 26.1 Fabric 游戏内客户端模块。通过本机回环 HTTP/WebSocket 接口（`contracts/client-api-v1.md`）连接 MineCompanion v2.1 / v3 Python 后端，提供不依赖原版 `T` 键聊天栏和外部桌面端的游戏内完整交互体验。
 
 ## 环境要求
 
@@ -36,7 +36,7 @@ client-mod/
 
 ## 构建与测试命令
 
-在 `client-mod/` 目录下执行（确保 `JAVA_HOME` 指向 JDK 25）：
+激活项目 Python 环境并安装 requirements.txt，联调默认使用 PATH 中的 python，可通过 MINECOMPANION_PYTHON 指定解释器。在 `client-mod/` 目录下执行（确保 `JAVA_HOME` 指向 JDK 25）：
 
 ```bash
 # 运行全部自动化单元测试与真实 Python ClientAPI 联调测试

@@ -1,35 +1,35 @@
 # MineCompanion v3 验收与使用指南
 
 - 分支：`feature/agent-v3`（基于游戏内客户端基线 `2044027` 分支建立）
-- 工作树：`/Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3`
+- 以下为初次开发的历史记录，当前结论及完整测试见[独立审计](independent-audit.md)。
 
 ---
 
 ## 一、v3 核心升级总览
 
 1. **LLM 主导的认知循环与常识决策（Phase A & B）**
-   - [audit.md](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/docs/agent-v3/audit.md)：定位 v2.1 中由固定 `ITEM_WORKFLOW_KEYWORDS`、`help_needed` 12 动词锁定及方向提示模板造成的认知局限。
-   - [knowledge.py](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/companion/knowledge.py)：通用资源分类（食物方块/动物、燃料、木材、矿石）、周围环境摘要与开放式指令识别。
+   - [audit.md](../../docs/agent-v3/audit.md)：定位 v2.1 中由固定 `ITEM_WORKFLOW_KEYWORDS`、`help_needed` 12 动词锁定及方向提示模板造成的认知局限。
+   - [knowledge.py](../../companion/knowledge.py)：通用资源分类（食物方块/动物、燃料、木材、矿石）、周围环境摘要与开放式指令识别。
    - 新增通用感知与食物获取能力：
-     - [bridge/perception.js](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/bridge/perception.js)、[bridge/actions/collect.js](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/bridge/actions/collect.js)（作物成熟度与 `sweet_berry_bush` 采摘）
-     - [bridge/actions/hunt.js](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/bridge/actions/hunt.js) 与 [companion/skills/hunt.py](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/companion/skills/hunt.py)（被动动物安全狩猎）
-     - [companion/skills/perception.py](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/companion/skills/perception.py)（`scan_surroundings`）
-     - [bridge/actions/explore.js](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/bridge/actions/explore.js) 与 [companion/skills/explore.py](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/companion/skills/explore.py)（`category=food/wood/ore/any` 开放探索）
-   - [planner.py](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/companion/planner.py) & [verifier.py](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/companion/verifier.py)：开放式请求不被强制吞入固定 `ItemGoal`、支持 `cognitive_mode`（`lightweight` / `advanced`）、补充作物收获掉落校验，并在 `scan_surroundings` / `explore_area(category="food")` 后继续由模型决策下一步采集或狩猎。
+     - [bridge/perception.js](../../bridge/perception.js)、[bridge/actions/collect.js](../../bridge/actions/collect.js)（作物成熟度与 `sweet_berry_bush` 采摘）
+     - [bridge/actions/hunt.js](../../bridge/actions/hunt.js) 与 [companion/skills/hunt.py](../../companion/skills/hunt.py)（被动动物安全狩猎）
+     - [companion/skills/perception.py](../../companion/skills/perception.py)（`scan_surroundings`）
+     - [bridge/actions/explore.js](../../bridge/actions/explore.js) 与 [companion/skills/explore.py](../../companion/skills/explore.py)（`category=food/wood/ore/any` 开放探索）
+   - [planner.py](../../companion/planner.py) & [verifier.py](../../companion/verifier.py)：开放式请求不被强制吞入固定 `ItemGoal`、支持 `cognitive_mode`（`lightweight` / `advanced`）、补充作物收获掉落校验，并在 `scan_surroundings` / `explore_area(category="food")` 后继续由模型决策下一步采集或狩猎。
 
 2. **智能任务切换与协作队列（Phase B）**
-   - [task_manager.py](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/companion/task_manager.py) & [agent.py](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/companion/agent.py)：
+   - [task_manager.py](../../companion/task_manager.py) & [agent.py](../../companion/agent.py)：
      - 区分 `urgent_stop`、`resume`、`queue`（如「顺便帮我…」）、`supplement`、`chat` 与 `command`。
      - 新任务抢占旧任务时，系统安全中止底层动作并保留未完成的 `TaskPlan` 到 `paused_stack`，不再要求玩家手动先发「停止」。
      - 跟随期间闲聊保持连续跟随不中断；支持「继续刚才没完成的事情」恢复此前暂存任务。
 
 3. **统一多供应商模型接入与自然对话（Phase C）**
-   - [providers.py](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/companion/providers.py)：统一适配 `local`（llama.cpp）、`openai`、`anthropic`、`gemini`（使用请求头 `x-goog-api-key` 鉴权，不写入 URL）、`deepseek` 及 `openai_compatible`，并提供异步 `check_model_connection` 探测与耗时统计。
-   - [dialogue.py](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/companion/dialogue.py)：移除 `explore_area` 参数错误时的机械「你能给我指个方向吗？」模板，补充常见食材与作物中文标签。
+   - [providers.py](../../companion/providers.py)：统一适配 `local`（llama.cpp）、`openai`、`anthropic`、`gemini`（使用请求头 `x-goog-api-key` 鉴权，不写入 URL）、`deepseek` 及 `openai_compatible`，并提供异步 `check_model_connection` 探测与耗时统计。
+   - [dialogue.py](../../companion/dialogue.py)：移除 `explore_area` 参数错误时的机械「你能给我指个方向吗？」模板，补充常见食材与作物中文标签。
 
 4. **轻量 PySide6 外部启动器与零配置游戏内发现（Phase D & E）**
-   - [desktop/app.py](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/desktop/app.py)、[desktop/profiles.py](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/desktop/profiles.py)、[desktop/secrets.py](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/desktop/secrets.py)：提供供应商/模型/认知模式配置、系统钥匙串（Keychain）安全存储 API Key（不落盘 JSON）、本地 `.gguf` 与 `llama-server` 选择、异步「测试模型连接」、一键启动/停止/安全重启生效及运行诊断日志。
-   - [client_discovery.py](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/companion/client_discovery.py) & [CredentialFile.java](file:///Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3/client-mod/src/main/java/com/minecompanion/client/core/CredentialFile.java)：后端与启动器原子写入 0600 权限 `~/.minecompanion/active-client.json`；Fabric 客户端优先自动发现并解析 `bot_username`，无需手动翻找 `.local/client-v1-*.json`。
+   - [desktop/app.py](../../desktop/app.py)、[desktop/profiles.py](../../desktop/profiles.py)、[desktop/secrets.py](../../desktop/secrets.py)：提供供应商/模型/认知模式配置、系统钥匙串（Keychain）安全存储 API Key（不落盘 JSON）、本地 `.gguf` 与 `llama-server` 选择、异步「测试模型连接」、一键启动/停止/安全重启生效及运行诊断日志。
+   - [client_discovery.py](../../companion/client_discovery.py) & [CredentialFile.java](../../client-mod/src/main/java/com/minecompanion/client/core/CredentialFile.java)：后端与启动器原子写入 0600 权限 `~/.minecompanion/active-client.json`；Fabric 客户端优先自动发现并解析 `bot_username`，无需手动翻找 `.local/client-v1-*.json`。
 
 ---
 
@@ -61,8 +61,9 @@
 使用带有 `aiohttp`、`PySide6` 与系统钥匙串支持的 Python 环境启动：
 
 ```sh
-cd /Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3
-PATH="/opt/anaconda3/envs/minecompanion/bin:$PATH" /opt/anaconda3/bin/python -m desktop.app
+conda activate minecompanion
+python -m pip install -r requirements.txt -r desktop/requirements.txt
+python -m desktop.app
 ```
 
 1. 在「模型配置」选择供应商（默认 `local`），按需填写模型/Key 并点击「测试模型连接」。
@@ -72,8 +73,9 @@ PATH="/opt/anaconda3/envs/minecompanion/bin:$PATH" /opt/anaconda3/bin/python -m 
 ### 2. CLI 后端启动方式（保留兼容）
 
 ```sh
-cd /Users/joey/Documents/Projects/MineCompanion/.worktrees/agent-v3
-PATH="/opt/anaconda3/envs/minecompanion/bin:$PATH" /opt/anaconda3/bin/python main.py \
+conda activate minecompanion
+python -m pip install -r requirements.txt -r desktop/requirements.txt
+python main.py \
   --edition full --provider local --auth offline --port <LAN端口> \
   --owner <主玩家ID> --bot-username MineCompanion --client-port 0 --no-native-chat
 ```
@@ -87,5 +89,5 @@ PATH="/opt/anaconda3/envs/minecompanion/bin:$PATH" /opt/anaconda3/bin/python mai
 
 ## 四、已知限制与待续事项
 
-- 在线模型供应商（OpenAI / Anthropic / Gemini / DeepSeek / OpenAI-compatible）在本轮自动化验收中均通过本地回环 HTTP Stub 验证；**未在未经授权的情况下调用真实付费 API**。若需进行线上强模型与本地 4B 的真实世界对比测试，可在 Launcher 中填入已授权 API Key 后直接切换运行。
+- 在线模型供应商仅做协议模拟，包含 HTTPX MockTransport 和本机 HTTP 替身；**未在未经授权的情况下调用真实付费 API**。若需进行线上强模型与本地 4B 的真实世界对比测试，可在 Launcher 中填入已授权 API Key 后直接切换运行。
 - 当前更新的 Mod JAR 需玩家重启一次游戏内的 `MineCompanion-Fabric-26.1` 实例并重新开启局域网端口后生效。

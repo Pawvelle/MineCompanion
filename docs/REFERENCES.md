@@ -36,3 +36,7 @@ Phase 2 使用 Codex 执行架构调整、测试和文档交接。主要输入�
 | Mindcraft CE | `9da32467b2176eb2a91bdc90eca3e14f56e672b9`（`src/agent/agents/task.js`, `src/agent/library/skills.js`） | MIT | 移植 `TaskRunner` 预算/停滞防线、工具动态过滤、缺料诊断（`calculateLimitingResource` 思路）与结构化结果反馈。 |
 | Voyager | `55e45a880755d0c8c66ca7fb5fe7962ac8974f89`（`voyager/agents/{action,critic}.py`, `voyager/voyager.py`） | MIT | 移植 2-message 无状态紧凑上下文窗口、核心物品优先级裁剪及客观 `critique` 反馈机制。 |
 | MineDojo | `2731bc27394269643b43828d9db8ab3a364601f0`（`minedojo/sim/handlers/agent/observations/{lifestats,true_flat_inventory}.py`, `minedojo/tasks/meta/{harvest,tech_tree}.py`） | MIT | 借鉴生命/饥饿/扁平库存结构化表示及确定性库存增量成功谓词（`companion/verifier.py`）。 |
+
+## v3 开发工具
+
+`client-mod/gradlew`、`gradlew.bat` 和 `gradle/wrapper/gradle-wrapper.jar` 来自 Gradle 9.8.2，保留 Apache-2.0 脚本声明和 JAR 内的 META-INF/LICENSE。Wrapper JAR 的 SHA-256 与[上游校验值](https://services.gradle.org/distributions/gradle-9.8.2-wrapper.jar.sha256)一致。桌面在 macOS 上通过 keyring 25.7.0 使用系统钥匙串。模型、推理程序、Qt 和 npm 依赖均未纳入 Git 源码树。

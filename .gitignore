@@ -22,3 +22,11 @@ worlds/
 saves/
 .DS_Store
 .vscode/
+.worktrees/
+*.gguf
+*.gguf.part
+active-client.json
+client-v1-*.json
+launcher-config.json
+launcher.lock
+*.local.yml

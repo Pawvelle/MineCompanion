@@ -48,12 +48,9 @@ JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-25.jdk/Contents/Home ./gradl
 1. **创建实例**：在 Prism Launcher 中点击「添加实例」→ Minecraft 版本选择 `26.1` → 模组加载器选择 `Fabric Loader`（`>= 0.18.4`，推荐 `0.20.1`）→ 名称填 `MineCompanion-Fabric-26.1`。
 2. **Java 设置**：实例设置 → Java → 选择 JDK 25（本机已验证：`/Library/Java/JavaVirtualMachines/temurin-25.jdk/Contents/Home/bin/java`）。
 3. **安装 Mod**：打开实例的 `mods/` 目录，放入以下两个 JAR：
-   - Fabric API `0.145.1+26.1`（本机 Gradle 已缓存：`/Users/joey/.gradle/caches/modules-2/files-2.1/net.fabricmc.fabric-api/fabric-api/0.145.1+26.1/88edb9dfcda202a8bdf4ea77b6a8ced41481734/fabric-api-0.145.1+26.1.jar`）
+   - Fabric API `0.145.1+26.1`
    - 本客户端 Mod：`client-mod/build/libs/minecompanion-client-0.1.0.jar`
-4. **（推荐）配置自动读取后端 `.local/` 凭证目录**：
-   - 在 Prism Launcher 实例设置 → Java → JVM 参数中添加：
-     `-Dminecompanion.localDir=/Users/joey/Documents/Projects/MineCompanion/.local`
-     （若从 `feature/agent-v2` worktree 启动后端，请指向对应启动目录的 `.local` 路径）；或者进入游戏后按 `G` →「设置」→ 填入该 `.local` 目录路径并点击「连接」。
+4. **凭证发现**。v3 启动器或启用客户端接口的 CLI 自动写入 `~/.minecompanion/active-client.json`。升级后可清空旧配置路径。兼容旧版 CLI 时，仍可在设置中选择对应的 `.local` 目录。
 5. **启动 Minecraft 并开放 LAN**：
    - 启动 `MineCompanion-Fabric-26.1`，进入或新建世界，按 `Esc` →「对局域网开放」，记录 LAN 端口号（例如 `63374`）。
 6. **启动 Python v2.1 后端**：
