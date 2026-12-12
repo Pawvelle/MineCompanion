@@ -1,0 +1,101 @@
+"""Bounded local discovery. Never derive a network host from a beacon."""
+
+import json
+import os
+import re
+import shutil
+import stat
+import time
+from dataclasses import dataclass
+from itertools import islice
+from pathlib import Path
+
+from companion.config import ROOT
+
+from .profiles import LauncherProfile, home_config_dir
+
+
+@dataclass(frozen=True)
+class World:
+    message: str
+    player: str = ""
+    port: int = 0
+    identity: str = ""
+
+
+def read_world(path: Path) -> World | None:
+    try:
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 2048:
+            return None
+        if os.name == "posix" and (info.st_uid != os.getuid() or info.st_mode & 0o077):
+            return None
+        if not -1 <= time.time() - info.st_mtime <= 6:
+            return None
+        data = json.loads(path.read_bytes())
+        pid = data["pid"]
+        if type(pid) is not int or pid <= 0 or path.name != f"world-{pid}.json":
+            return None
+        if os.name == "posix":
+            os.kill(pid, 0)
+        if not data["world"]:
+            return World("请进入单人世界")
+        if data["integrated"] is not True:
+            return World("多人服务器请在设置中手动连接")
+        player = data["player"]
+        if not re.fullmatch(r"[A-Za-z0-9_]{1,16}", player):
+            return World("无法确认玩家，请手动配置")
+        if data["minecraft"] != "26.1":
+            return World("自动连接仅支持 26.1", player)
+        if data["published"] is not True:
+            return World("请按 Esc → 对局域网开放", player)
+        port = data["port"]
+        if type(port) is int and 1 <= port <= 65535 and isinstance(data["world"], str):
+            return World(f"26.1   ·   LAN {port}", player, port, f"{pid}/{data['world']}")
+    except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
+        pass
+    return None
+
+
+def discover_world() -> World:
+    try:
+        files = list(islice(home_config_dir().glob("world-*.json"), 65))
+        if len(files) > 64:
+            return World("状态文件过多，请手动连接")
+        worlds = [w for path in files if (w := read_world(path))]
+    except OSError:
+        worlds = []
+    active = [w for w in worlds if w.player]
+    if len(active) > 1:
+        return World("多个世界，请在设置中手动连接")
+    return next(iter(active or worlds), World("等待游戏 · 请确认已安装新版 Mod"))
+
+
+def valid_file(value: str, executable: bool = False) -> bool:
+    path = ROOT / Path(value).expanduser()
+    return path.is_file() and os.access(path, os.X_OK if executable else os.R_OK)
+
+
+def detect_local(profile: LauncherProfile) -> None:
+    if not valid_file(profile.gguf_path):
+        candidates = list(islice((ROOT / "models").glob("*.gguf"), 32))
+        if len(candidates) == 1:
+            profile.gguf_path = str(candidates[0])
+    if not valid_file(profile.llama_server_path, True):
+        runtime = ROOT / "runtime"
+        name = "llama-server.exe" if os.name == "nt" else "llama-server"
+        paths = [runtime / name]
+        for version in islice(runtime.glob("b*"), 12):
+            paths.extend(islice(version.glob(f"*/{name}"), 4))
+        if installed := shutil.which(name):
+            paths.append(Path(installed))
+        profile.llama_server_path = next((str(p) for p in paths if valid_file(str(p), True)), "")
+
+
+def check_bridge() -> str:
+    if not shutil.which("node"):
+        return "缺少 Node.js 22"
+    for name in ("mineflayer", "mineflayer-pathfinder"):
+        if not (ROOT / "bridge/node_modules" / name / "package.json").is_file():
+            return "缺少 Bridge 依赖，请检查 bridge/node_modules"
+    return ""

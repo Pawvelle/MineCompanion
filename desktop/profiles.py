@@ -38,6 +38,7 @@ class LauncherProfile:
     cognitive_mode: CognitiveMode = "lightweight"
     gguf_path: str = "models/Qwen3.5-4B-Q4_K_M.gguf"
     llama_server_path: str = ""
+    manual: bool = False
     mc_host: str = "127.0.0.1"
     mc_port: int = 25565
     mc_version: str = "26.1"
@@ -64,7 +65,15 @@ def load_profile(path: Path | None = None) -> LauncherProfile:
     if not isinstance(raw, dict):
         return LauncherProfile()
     defaults = asdict(LauncherProfile())
-    filtered = {k: raw[k] for k in defaults if k in raw}
+    filtered = {
+        key: value
+        for key, value in raw.items()
+        if key in defaults and type(value) is type(defaults[key])
+    }
+    if not 0 <= filtered.get("client_port", 0) <= 65535:
+        filtered.pop("client_port")
+    if not 1 <= filtered.get("mc_port", 25565) <= 65535:
+        filtered.pop("mc_port")
     if "provider" in filtered:
         try:
             filtered["provider"] = normalize_provider(str(filtered["provider"]))
