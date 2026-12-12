@@ -21,6 +21,7 @@ class World:
     player: str = ""
     port: int = 0
     identity: str = ""
+    reason: str = ""
 
 
 def read_world(path: Path) -> World | None:
@@ -39,16 +40,16 @@ def read_world(path: Path) -> World | None:
         if os.name == "posix":
             os.kill(pid, 0)
         if not data["world"]:
-            return World("请进入单人世界")
+            return World("请进入单人世界", reason="menu")
         if data["integrated"] is not True:
-            return World("多人服务器请在设置中手动连接")
+            return World("多人服务器请在设置中手动连接", reason="manual")
         player = data["player"]
         if not re.fullmatch(r"[A-Za-z0-9_]{1,16}", player):
-            return World("无法确认玩家，请手动配置")
+            return World("无法确认玩家，请手动配置", reason="manual")
         if data["minecraft"] != "26.1":
-            return World("自动连接仅支持 26.1", player)
+            return World("自动连接仅支持 26.1", player, reason="manual")
         if data["published"] is not True:
-            return World("请按 Esc → 对局域网开放", player)
+            return World("请按 Esc → 对局域网开放", player, reason="lan")
         port = data["port"]
         if type(port) is int and 1 <= port <= 65535 and isinstance(data["world"], str):
             return World(f"26.1   ·   LAN {port}", player, port, f"{pid}/{data['world']}")
@@ -61,14 +62,14 @@ def discover_world() -> World:
     try:
         files = list(islice(home_config_dir().glob("world-*.json"), 65))
         if len(files) > 64:
-            return World("状态文件过多，请手动连接")
+            return World("状态文件过多，请手动连接", reason="manual")
         worlds = [w for path in files if (w := read_world(path))]
     except OSError:
         worlds = []
     active = [w for w in worlds if w.player]
     if len(active) > 1:
-        return World("多个世界，请在设置中手动连接")
-    return next(iter(active or worlds), World("等待游戏 · 请确认已安装新版 Mod"))
+        return World("多个世界，请在设置中手动连接", reason="manual")
+    return next(iter(active or worlds), World("等待游戏 · 请确认已安装新版 Mod", reason="absent"))
 
 
 def valid_file(value: str, executable: bool = False) -> bool:

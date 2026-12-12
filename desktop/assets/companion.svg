@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="cap" x1="0%" y1="0%" x2="96%" y2="86%">
+      <stop stop-color="#d5fac0"/><stop offset="1" stop-color="#91db96"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop stop-color="#f6fbed"/><stop offset="1" stop-color="#d8ebd5"/>
+    </linearGradient>
+  </defs>
+  <!-- An extruded speech balloon, with a stepped grass edge. -->
+  <path fill="#9ac1aa" d="M8 42Q8 35 14 30L34 14Q40 9 48 9H107Q120 9 120 22V78Q120 85 114 90L94 105Q89 109 81 109H50L29 122Q24 124 24 118V109H21Q8 109 8 96Z"/>
+  <path fill="#6bb882" d="M92 33L119 17Q120 20 120 23V46L112 53V61L104 67V59L94 66Z"/>
+  <path fill="url(#face)" d="M8 42Q8 29 21 29H85Q98 29 98 42V96Q98 109 85 109H50L29 122Q24 124 24 118V109H21Q8 109 8 96Z"/>
+  <path fill="#88d18d" d="M8 43Q8 29 21 29H85Q98 29 98 42V56H80V49H65V44H47V49H31V56H19V49H8Z"/>
+  <path fill="url(#cap)" d="M10 35Q11 32 16 28L34 14Q40 9 48 9H107Q115 9 118 15L96 35Q93 30 84 30H22Q15 30 10 35Z"/>
+  <path fill="#f2ffe2" d="M11 34Q15 28 23 28H83Q93 28 96 35Q90 31 83 31H22Q16 31 11 34Z"/>
+  <path fill="#ace499" d="M37 21L44 15H56L49 21ZM73 26L79 21H90L84 26Z"/>
+  <path fill="#e6ffd4" d="M63 19L70 13H81L74 19Z"/>
+  <g fill="#19372f">
+    <rect x="30" y="65" width="12" height="19" rx="3.5"/>
+    <rect x="64" y="65" width="12" height="19" rx="3.5"/>
+  </g>
+</svg>

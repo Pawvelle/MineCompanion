@@ -10,34 +10,20 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from PySide6.QtCore import QRect
-from PySide6.QtGui import QColor, QImage, QPainter
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def icon(resources: Path) -> None:
-    # Small pixel companion, drawn directly at each macOS icon size.
+    # Also support invoking the script by path from outside the project.
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from desktop.brand import render_icon
+
     with TemporaryDirectory(suffix=".iconset") as directory:
         for base in (16, 32, 128, 256, 512):
             for scale in (1, 2):
                 size = base * scale
-                image = QImage(size, size, QImage.Format.Format_ARGB32)
-                image.fill(0)
-                pen = QPainter(image)
-                pen.scale(size / 16, size / 16)
-                pen.setRenderHint(QPainter.RenderHint.Antialiasing)
-                pen.setBrush(QColor("#142631"))
-                pen.setPen(QColor("#2b414a"))
-                pen.drawRoundedRect(QRect(1, 1, 14, 14), 3, 3)
-                pen.setRenderHint(QPainter.RenderHint.Antialiasing, False)
-                mint = QColor("#88eac2")
-                pen.fillRect(3, 5, 10, 6, mint)
-                pen.fillRect(7, 3, 2, 2, mint)
-                for x in (5, 10):
-                    pen.fillRect(x, 7, 1, 2, QColor("#142631"))
-                    pen.fillRect(x, 11, 1, 1, mint)
-                pen.end()
+                image = render_icon(size)
                 suffix = "@2x" if scale == 2 else ""
                 image.save(f"{directory}/icon_{base}x{base}{suffix}.png")
         run("iconutil", "-c", "icns", directory, "-o", resources / "Companion.icns")
