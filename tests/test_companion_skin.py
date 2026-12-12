@@ -72,15 +72,19 @@ def test_official_sheet_layers_and_uv(model, width):
             assert image.pixelColor(x + 32, y).alpha() == 0
     for x in (9, 14):
         assert image.pixelColor(x, 13).name() == "#ffafb9"
-    # The two clips match the app icon on the base and raised layers.
+    # The icon's screen-right clip is on the character's left, on both layers.
     for outer in (False, True):
         faces = parts(model)["head"].faces(outer)
-        for side, start in (("left", 1), ("right", 4)):
-            tile = image.copy(*faces[side])
-            for y in range(3):
-                for x in range(3):
-                    expected = "#ce527c" if x == y or x + y == 2 else "#fff4f6"
-                    assert tile.pixelColor(start + x, 2 + y).name() == expected
+        left = image.copy(*faces["left"])
+        right = image.copy(*faces["right"])
+        for y in range(3):
+            for x in range(3):
+                expected = "#ce527c" if x == y or x + y == 2 else "#fff4f6"
+                assert left.pixelColor(1 + x, 2 + y).name() == expected
+                hair = right.pixelColor(4 + x, 2 + y)
+                assert hair.alpha() == 255
+                assert hair.name() in {"#fff4f6", "#ffe1e8", "#ffcad9"}
+        assert all(right.pixelColor(x, y).name() != "#ce527c" for x in range(8) for y in range(8))
     assert preview(Skin(model)) != preview(Skin(model), back=True)
 
 

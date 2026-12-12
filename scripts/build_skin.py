@@ -8,7 +8,7 @@ from desktop.skins import ASSETS, parts
 ENTITY = (
     ASSETS.parents[1] / "client-mod/src/main/resources/assets/minecompanion_client/textures/entity"
 )
-# Petal-pink bob, rose clips, porcelain face and a petal collar.
+# Petal-pink bob, a rose clip, porcelain face and a petal collar.
 # Each row is in Minecraft UV order, viewed from outside. Dots leave the
 # second layer transparent. The base is complete even with overlays disabled.
 INK = {
@@ -100,22 +100,24 @@ def hair(face: str, outer: bool) -> list[str]:
         if outer:
             rows[4:] = ["BB.CBB.B", "CB.CBC.C", "CC..CC..", "....D..."]
         return rows
-    # Work from the temple towards the nape, then mirror the complete lock and clip.
+    # Draw the bare lock from temple to nape. The icon shows her left temple.
     rows = [
         "CBBBCCCD",
         "CBBCBCCC",
-        "BAAACBBC",
-        "BAAABBAC",
-        "BAAABBBC",
+        "BBBCCBBC",
+        "BABBBBAC",
+        "BBCCBBBC",
         "BBBCCBCD",
         "ABDDCCDD",
         "BCDEDEED",
     ]
     if outer:
         rows[5:] = ["BBBCCBC.", "AB...C..", "........"]
+    if face == "right":
+        return [row[::-1] for row in rows]
     for y, clip in enumerate(("RAR", "ARA", "RAR"), start=2):
         rows[y] = rows[y][0] + clip + rows[y][4:]
-    return rows if face == "left" else [row[::-1] for row in rows]
+    return rows
 
 
 def dress(face: str, outer: bool) -> list[str]:
