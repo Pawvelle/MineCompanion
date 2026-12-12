@@ -131,6 +131,7 @@ class WorldPolicy:
                     ]
                     region = current_region
             inv = self.data.normalize_inventory(state.inventory)
+            plan.episode.last_stock = inv
             ready_inventory = dict(inv)
             for item in state.inventory:
                 name, remaining = item.get("name"), item.get("durability_remaining")
@@ -447,6 +448,7 @@ class WorldPolicy:
                 plan.termination = "stalled"
                 plan.final_reply = plan.last_failure or "执行状态未推进，任务已中止。"
                 return plan
+            plan.deterministic_steps += 1
             receipt = await self.runtime.act(plan, skill.name, args, context, state)
             if receipt is None:
                 return plan

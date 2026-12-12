@@ -39,6 +39,10 @@ class Episode:
     unchanged: int = 0
     pending_transfer: bool = False
     retried_interruption: bool = False
+    last_stock: dict[str, int] | None = None
+    checked_stock: dict[str, int] | None = None
+    craft_ready: bool = False
+    sighting_announced: bool = False
 
     def record(self, tool: str, args: dict, before: State, receipt: Receipt) -> None:
         self.feedback = receipt.feedback()
@@ -76,6 +80,20 @@ class Episode:
         return args
 
 
+@dataclass(frozen=True)
+class CompletedFocus:
+    """Ordered output identities only. Neither quantities nor permissions carry over."""
+
+    player: str
+    items: tuple[str, ...]
+    at: float = field(default_factory=time.monotonic)
+
+    def references(self, player: str) -> dict[str, str]:
+        if player != self.player or time.monotonic() - self.at >= 120:
+            return {}
+        return {f"@{i}": item for i, item in enumerate(self.items, 1)}
+
+
 @dataclass
 class WorldIndex:
     """Short-lived observation points across goals, scoped to a live world."""
@@ -84,6 +102,13 @@ class WorldIndex:
     views: dict[str, tuple[float, Cell]] = field(default_factory=dict)
 
     routes: dict[tuple[Cell, str], tuple[float, int]] = field(default_factory=dict)
+    focus: CompletedFocus | None = None
+
+    def clear(self) -> None:
+        self.views.clear()
+        self.routes.clear()
+        self.focus = None
+        self.scope = (None, None)
 
     def learn_source(self, before: State, source: str, product: str, receipt: Receipt) -> None:
         """Evidence about a local approach, never an instruction to harvest."""
@@ -128,8 +153,7 @@ class WorldIndex:
     def observe(self, state: State, *, surface: bool) -> None:
         scope = state.game_session, state.dimension
         if scope != self.scope or not state.connected:
-            self.views.clear()
-            self.routes.clear()
+            self.clear()
             self.scope = scope
         here = block_cell(state.position)
         if not state.connected or not state.game_session or not here or not surface:

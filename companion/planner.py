@@ -20,6 +20,7 @@ from pydantic import ValidationError
 from .action_runtime import ActionRuntime, TaskPlan, TaskStep, TerminationReason, state_fingerprint
 from .client import GameClient, GameError
 from .context import ContextBuilder
+from .dialogue import direct_stock_query
 from .grounding import asks_current_position, conflicting_claim, is_hypothetical, premature_arrival
 from .item_goal import ItemGoalPlan, plan_item_batch
 from .knowledge import is_open_ended_request
@@ -396,6 +397,25 @@ class TaskRunner:
         if plan.survey is not None:
             return await self.policy.survey(plan, context, plan.survey)
 
+        if (
+            not plan.steps
+            and not plan.target_item
+            and not plan.navigation_target
+            and "get_state" in tools
+            and not is_hypothetical(plan.goal)
+            and direct_stock_query(plan.goal)
+        ):
+            state = await self.runtime.observe(plan)
+            if not state.connected:
+                return self.runtime.cancel_plan(plan)
+            receipt = await self.runtime.act(plan, "get_state", {}, context, state)
+            if receipt:
+                plan.termination = (
+                    "completed" if receipt.verdict.status == "succeeded" else "failed"
+                )
+                plan.final_reply = receipt.verdict.evidence or "暂时无法确认背包。"
+            return plan
+
         # If resuming a deterministic item plan directly, skip Turn-1 re-intent call.
         if plan.deterministic_started and self._can_run_deterministic(plan, set(tools)):
             done = await self.policy.pursue(plan, context, set(tools))
@@ -460,6 +480,12 @@ class TaskRunner:
                 else ()
             )
 
+            focus = self.runtime.world.focus
+            references = (
+                focus.references(plan.player)
+                if focus and plan.owner and "obtain" in offered and not candidates
+                else {}
+            )
             messages = self.context_builder.build_messages(
                 player=plan.player,
                 owner=plan.owner,
@@ -470,6 +496,7 @@ class TaskRunner:
                 persona_prompt=persona_prompt,
                 goal_plan=goal_hint,
                 goal_candidates=candidates,
+                references=references,
                 step_history=[s.summary() for s in plan.steps],
                 last_result_json=plan.episode.feedback or plan.last_result_json,
                 last_critique=plan.last_critique,
@@ -554,13 +581,20 @@ class TaskRunner:
                     else:
                         schema = TransferObjective if plan.deliver_to else InventoryObjective
                         objective = schema.model_validate(decision.arguments)
-                        targets = objective.bind(self.data, state)
                         transfer = isinstance(objective, TransferObjective) and objective.deliver
+                        if references and (
+                            focus is not self.runtime.world.focus
+                            or not focus.references(plan.player)
+                        ):
+                            raise ValueError("expired reference")
+                        targets = objective.bind(self.data, state, {} if transfer else references)
                         if transfer and objective.additional:
                             raise ValueError("ambiguous delivery")
                         if plan.batch:
                             # Never discard an explicitly parsed quantity or member.
-                            targets = plan.batch
+                            targets = InventoryObjective(
+                                items=dict(plan.batch), additional=objective.additional
+                            ).bind(self.data, state)
                         elif plan.target_item and self._explicit_item_request(plan):
                             if plan.target_item not in dict(targets) and not (
                                 plan.generic_wood_goal or plan.generic_plank_goal

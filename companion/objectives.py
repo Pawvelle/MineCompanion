@@ -21,12 +21,14 @@ class InventoryObjective(StrictModel):
     items: dict[str, Count] = Field(min_length=1, max_length=6)
     additional: bool = False
 
-    def bind(self, data: GameData, state: State) -> tuple[tuple[str, int], ...]:
+    def bind(
+        self, data: GameData, state: State, references: dict[str, str] | None = None
+    ) -> tuple[tuple[str, int], ...]:
         """Resolve relative quantities once, before any irreversible action."""
         held = data.normalize_inventory(state.inventory)
         bound = []
         for key, quantity in self.items.items():
-            name = key.removeprefix("minecraft:")
+            name = (references or {}).get(key, key.removeprefix("minecraft:"))
             if any(existing == name for existing, _ in bound):
                 raise ValueError("duplicate target")
             if not data.item_by_name(name):

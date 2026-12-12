@@ -77,6 +77,12 @@ class SurvivalMonitor:
         try:
             generation = agent.scheduler.generation
             state = await agent.game.state()
+            if not agent.scheduler.is_current(generation):
+                return False
+            # Piggyback passive perception on the existing safety tick. Active
+            # navigation owns its own observations (including underground probes).
+            if agent.active_plan is None and agent.paused_task is None:
+                agent.runner.runtime.world.observe(state, surface=True)
             if not state.connected:
                 self.clear_suspended()
                 return False

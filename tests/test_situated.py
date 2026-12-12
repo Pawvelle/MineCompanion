@@ -112,3 +112,124 @@ async def test_interruption_after_product_arrives_reconciles_without_repeating()
         assert len(agent.last_plan.steps) == 1
     finally:
         await agent.scheduler.close()
+
+
+async def test_deictic_output_rebinds_after_inventory_change_without_transfer():
+    world = SimulatedWorld(inventory={"oak_planks": 20}, resources=["crafting_table"])
+    world.snapshot.game_session = "s"
+    agent = scripted(
+        world,
+        {"items": {"bowl": 1, "stick": 2}},
+        {"items": {"@2": 3}, "additional": True},
+    )
+    try:
+        await agent.handle("Steve", "做一个碗和两根木棍", 0)
+        assert agent.last_plan.termination == "completed"
+        world.inv["stick"] = 7
+        await agent.handle("Steve", "后者再追加三根", 0)
+        assert agent.last_plan.termination == "completed"
+        assert agent.last_plan.target_count == 10
+        assert world.inv["stick"] == 11
+        assert '"@2":{"id":"stick","held_now":7}' in agent.model.prompts[-1][1]["content"]
+        assert not agent.last_plan.delivered
+        await agent.handle("Alex", "你刚才做了什么？", 0)
+        assert '"previous"' not in agent.model.prompts[-1][1]["content"]
+    finally:
+        await agent.scheduler.close()
+
+
+async def test_stale_world_reference_rejected_before_execution():
+    world = SimulatedWorld()
+    world.snapshot.game_session = "s"
+    agent = scripted(world, {"items": {"stick": 1}}, *[{"items": {"@1": 8}}] * 2)
+    try:
+        await agent.handle("Steve", "帮我做一根木棍", 0)
+        assert agent.runner.runtime.world.focus
+        world.snapshot.dimension = "nether"
+        await agent.handle("Steve", "接着补齐八根", 0)
+        assert agent.last_plan.termination == "blocked"
+        assert not agent.last_plan.steps
+        assert not agent.runner.runtime.world.focus
+    finally:
+        await agent.scheduler.close()
+
+
+async def test_scope_bound_no_inference_for_direct_multi_stock():
+    world = SimulatedWorld(inventory={"stick": 31})
+    agent = scripted(world)
+    try:
+        await agent.handle("Steve", "库存里有多少碗和木棍？", 0)
+        assert "木棍 × 31" in world.replies[-1] and "碗 × 0" in world.replies[-1]
+        assert not agent.model.prompts
+        assert [s.tool for s in agent.last_plan.steps] == ["get_state"]
+    finally:
+        await agent.scheduler.close()
+
+
+async def test_new_intermediate_proves_recipe_ready_without_owner_repeating_goal():
+    from companion.cooperation import HelpRequest
+    from companion.survival import SuspendedTask
+
+    world = SimulatedWorld(resources=["sand"])
+    world.snapshot.game_session = "s"
+    agent = scripted(world)
+    try:
+        plan = agent.runner.create_plan(
+            goal="制作木棍", player="Steve", owner=True, generation=0, max_steps=6
+        )
+        plan.deterministic_started = True
+        plan.help = HelpRequest.materials("stick", "oak_log", 1, 0)
+        plan.episode.last_stock = {}
+        plan.space.observe(await world.state())
+        agent.paused_task = SuspendedTask(
+            kind="plan", stop_epoch=agent.scheduler.stop_epoch, plan=plan, waiting_since=1
+        )
+        world.inv["spruce_planks"] = 1
+        await agent._background_tick()
+        assert agent.paused_task
+        world.inv["spruce_planks"] = 2
+        world.snapshot.health = 3
+        await agent._background_tick()
+        assert agent.paused_task
+        world.snapshot.health = 20
+        await agent._background_tick()
+        assert not agent.paused_task and world.inv["stick"] == 4
+        assert agent.last_plan.goal_id == plan.goal_id
+        assert not agent.model.prompts
+    finally:
+        await agent.scheduler.close()
+
+
+async def test_idle_sensing_and_private_sighting_do_not_restart_or_broadcast():
+    from companion.cooperation import HelpRequest
+    from companion.events import EventJournal
+    from companion.persona import PersonaConfig
+    from companion.survival import SuspendedTask
+
+    world = SimulatedWorld(resources=["sand"])
+    world.snapshot.game_session = "s"
+    agent = scripted(world)
+    agent.events = EventJournal()
+    agent.persona = PersonaConfig(proactive_alerts=False)
+    try:
+        await agent.survival.tick(agent)
+        assert agent.runner.runtime.world.recall("sand") == (0, 64, 0)
+        plan = agent.runner.create_plan(
+            goal="寻找煤矿", player="Steve", owner=True, generation=0, max_steps=6
+        )
+        plan.help = HelpRequest("mine", "coal", ("coal_ore",))
+        plan.space.observe(await world.state())
+        agent.paused_task = SuspendedTask(
+            "plan", agent.scheduler.stop_epoch, plan=plan, waiting_since=1
+        )
+        world.world_blocks.append("coal_ore")
+        await agent._background_tick()
+        assert not agent.events.history
+        agent.persona = PersonaConfig(proactive_alerts=True)
+        await agent._background_tick()
+        await agent._background_tick()
+        assert len(agent.events.history) == 1
+        assert agent.paused_task.plan is plan
+        assert not world.replies and not agent.model.prompts and not plan.steps
+    finally:
+        await agent.scheduler.close()

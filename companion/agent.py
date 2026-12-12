@@ -20,13 +20,16 @@ from .cooperation import HelpRequest, safe_to_work
 from .dialogue import (
     english_for,
     help_reply,
+    item_label,
     mining_knowledge,
     progress_reply,
     readable,
     task_reply,
 )
+from .episode import CompletedFocus
 from .events import EventJournal
 from .grounding import asks_current_position, is_hypothetical
+from .item_goal import plan_item_batch
 from .mcdata import GameData, load_game_data
 from .memory import Memory
 from .models import ModelClient, ModelError
@@ -623,7 +626,35 @@ class Agent:
         if plan.help.kind == "mine" and plan.help.minimum_count and plan.help.target:
             if held.get(plan.help.target, 0) >= plan.help.minimum_count:
                 return True
-        return all(held.get(item, 0) >= count for item, count in plan.outstanding())
+        if all(held.get(item, 0) >= count for item, count in plan.outstanding()):
+            return True
+        # An owner may supply intermediates or a different valid material. Only
+        # wake on new stock that eliminates ALL gathering and travel requirements.
+        episode = plan.episode
+        if (
+            plan.help.kind != "materials"
+            or not plan.owner
+            or not plan.deterministic_started
+            or plan.deliver_to
+            or plan.return_to_player
+            or plan.space.shaft_entry
+            or not state.game_session
+            or (state.game_session, state.dimension) != plan.space.scope
+            or not state.connected
+            or not safe_to_work(state)
+            or episode.last_stock is None
+            or not any(n > episode.last_stock.get(k, 0) for k, n in held.items())
+        ):
+            return False
+        if held != episode.checked_stock:
+            proof = plan_item_batch(self.data, plan.outstanding(), held, [])
+            episode.checked_stock = held
+            episode.craft_ready = (
+                not proof.missing_raw
+                and 0 < len(proof.steps) <= plan.max_steps - len(plan.steps)
+                and all(step.action == "craft" for step in proof.steps)
+            )
+        return episode.craft_ready
 
     async def resume_paused(
         self, generation: int, *, guidance: tuple[int, int, int] | None = None
@@ -741,11 +772,51 @@ class Agent:
             return
         generation = self.scheduler.generation
         state = await self.game.state()
-        same_world = pending.plan.space.scope == (state.game_session, state.dimension)
+        if (
+            self.paused_task is not pending
+            or not self.scheduler.is_current(generation)
+            or self.scheduler.stop_epoch != pending.stop_epoch
+            or not state.connected
+            or pending.plan.space.scope != (state.game_session, state.dimension)
+        ):
+            return
         supplied = self._goal_supplied(pending, state)
         if not supplied and request.kind in {"mine", "route", "player"}:
             start = pending.plan.space.last_cell
             current = block_cell(state.position)
+            if (
+                request.kind == "mine"
+                and not pending.guide_action_id
+                and self.events
+                and self.persona
+                and self.persona.proactive_alerts
+                and not pending.plan.episode.sighting_announced
+                and self.active_plan is None
+                and state.game_session
+                and current
+                and safe_to_work(state)
+            ):
+                for resource in state.resources:
+                    point = block_cell(resource.position)
+                    if (
+                        resource.name in request.options
+                        and point
+                        and math.dist(current, point) <= 12
+                    ):
+                        pending.plan.episode.sighting_announced = True
+                        en = english_for(pending.plan.goal)
+                        label = item_label(resource.name, self.data, english=en)
+                        message = (
+                            f"I can see {label} nearby. Say ‘resume’ when you're ready."
+                            if en
+                            else f"我看到附近有{label}了。准备好就说「继续」，我再去试试。"
+                        )
+                        # The local panel only. A sighting does not authorize movement.
+                        self.events.publish(
+                            "chat.completed",
+                            {"id": uuid4().hex, "status": "completed", "text": message},
+                        )
+                        break
             if (
                 request.kind != "mine"
                 or not pending.guide_action_id
@@ -756,12 +827,7 @@ class Agent:
                 or math.dist(start, current) < 3
             ):
                 return
-        if (
-            same_world
-            and self.paused_task is pending
-            and state.connected
-            and (supplied or request.can_resume(state, self.owner))
-        ):
+        if supplied or request.can_resume(state, self.owner):
             await self.resume_paused(generation)
 
     async def _send_reply(
@@ -924,6 +990,26 @@ class Agent:
                 )
             if finished.owner and finished.plan_id == self._latest_owner_plan_id:
                 self.last_plan = finished
+                index = self.runner.runtime.world
+                if (
+                    self.scheduler.is_current(finished.generation)
+                    and finished.space.scope == index.scope
+                    and index.scope[0]
+                ):
+                    if (
+                        finished.termination == "completed"
+                        and finished.target_verified
+                        and finished.verified_stock
+                        and not finished.delivered
+                    ):
+                        index.focus = CompletedFocus(
+                            finished.player, tuple(name for name, _ in finished.outstanding())
+                        )
+                    elif finished.target_item or any(
+                        step.tool not in {"get_state", "scan_surroundings"}
+                        for step in finished.steps
+                    ):
+                        index.focus = None
             if finished.owner:
                 ran_stop = finished.stop_reason == "player_stop" or any(
                     step.tool == "stop" and step.status == "succeeded" for step in finished.steps
@@ -1254,6 +1340,7 @@ class Agent:
 
     async def _invalidate(self, *, death: bool = False) -> None:
         self._background_follow = False
+        self.runner.runtime.world.clear()
         self.task_manager.clear_queue()
         if death:
             self.paused_task = None

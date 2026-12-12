@@ -182,14 +182,28 @@ def readable(text: str, data: GameData, *, english: bool = False) -> str:
     return _WORD.sub(replace, text)
 
 
+_INVENTORY = re.compile(r"背包|库存|inventory|carrying|items", re.I)
+_QUANTITY = re.compile(r"有什么|有没有|有多少|do you have|how many", re.I)
+
+
+def direct_stock_query(question: str) -> bool:
+    """Only the intersection is specific enough to skip intent inference."""
+    return bool(_INVENTORY.search(question) and _QUANTITY.search(question))
+
+
 def _state_reply(state: State, question: str, data: GameData, english: bool) -> str:
-    if re.search(
-        r"背包|库存|有什么|有没有|有多少|inventory|carrying|items|do you have|how many",
-        question,
-        re.I,
-    ):
+    if _INVENTORY.search(question) or _QUANTITY.search(question):
         counts = data.normalize_inventory(state.inventory)
         asked = data.resolve_item_alias(question)
+        if 1 < len(asked) <= 6:
+            # Resolve all candidates, including wood variants. Do not assume
+            # missing stock or add different item IDs into a fictional total.
+            listing = [
+                f"{item_label(k, data, english=english)} × {counts.get(k, 0)}" for k in asked
+            ]
+            if english:
+                return "In my inventory: " + ", ".join(listing) + "."
+            return "我刚看了背包，" + "、".join(listing) + "。"
         if asked:
             name = next((candidate for candidate in asked if counts.get(candidate)), asked[0])
             label = item_label(name, data, english=english)
