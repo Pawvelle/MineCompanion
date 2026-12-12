@@ -30,6 +30,7 @@ from .item_goal import GoalStep, ItemGoalPlan, plan_item_batch
 from .knowledge import is_open_ended_request
 from .mcdata import ITEM_ALIASES_ZH, GameData, parse_chinese_number
 from .models import ModelClient, ModelError
+from .objectives import InventoryObjective, RecipeQuery, planner_catalog
 from .registry import Skill, SkillContext, SkillRegistry
 from .scheduler import StopReason, TaskScheduler
 from .schemas import Decision, SkillResult, State
@@ -176,6 +177,7 @@ class TaskPlan:
     handed_over: int = 0
     confirmed_all: bool = True
 
+    objective_retries: int = 0
     episode: Episode = field(default_factory=Episode)
 
     def checkpoint(self) -> TaskPlan:
@@ -552,6 +554,15 @@ class TaskRunner:
         if position_query:
             tools = ["get_state"]
         skills_catalog = self.registry.catalog()
+        if (
+            not position_query and not plan.navigation_target
+            and "craft_item" in self.registry.skills
+        ):
+            entries = planner_catalog(
+                plan.owner and self.enable_deterministic and "collect_block" in tools
+            )
+            tools = [entry["name"] for entry in entries] + tools
+            skills_catalog = entries + skills_catalog
         context = SkillContext(self.game, self.scheduler, plan.player, plan.owner, plan.generation)
         open_ended = is_open_ended_request(plan.goal)
         max_model_turns = (
@@ -585,7 +596,20 @@ class TaskRunner:
                 plan.final_reply = "机器人当前未连接到世界。"
                 return plan
 
-            goal_hint = self._build_item_goal_hint(plan, state)
+            if plan.steps and any(
+                step.tool not in {"get_state", "scan_surroundings", "explore_area"}
+                for step in plan.steps
+            ):
+                tools = [name for name in tools if name != "obtain"]
+            # Never condition semantic extraction on the first intermediate recipe step.
+            offered = tools
+            goal_hint = None
+            if "obtain" in tools and not open_ended:
+                offered = [t for t in tools if t not in {"craft_item", "smelt_item"}]
+                if plan.target_item and not plan.navigation_target and not plan.return_to_player:
+                    offered = [t for t in offered if t in {"obtain", "recipe"}]
+            else:
+                goal_hint = self._build_item_goal_hint(plan, state)
             extra_note = ""
             if position_query:
                 extra_note = "请调用 get_state，使用实时坐标回答位置问题。"
@@ -605,6 +629,10 @@ class TaskRunner:
             elif goal_hint and goal_hint.steps:
                 extra_note = f"建议优先执行：{goal_hint.steps[0].detail}"
 
+            if "obtain" in offered:
+                candidates = self.data.resolve_item_alias(_normalize_tools(plan.goal))
+
+
             messages = self.context_builder.build_messages(
                 player=plan.player,
                 owner=plan.owner,
@@ -614,15 +642,16 @@ class TaskRunner:
                 memory_context=memory_context,
                 persona_prompt=persona_prompt,
                 goal_plan=goal_hint,
+                goal_candidates=candidates if "obtain" in offered else (),
                 step_history=[s.summary() for s in plan.steps],
                 last_result_json=plan.episode.feedback or plan.last_result_json,
                 last_critique=plan.last_critique,
                 extra_note=extra_note,
-                allowed_tools=tools,
+                allowed_tools=offered,
             )
 
             plan.phase = "planning"
-            decision = await self._decide_cancellable(plan, messages, tools)
+            decision = await self._decide_cancellable(plan, messages, offered)
             plan.model_calls += 1
             self._record_model_usage(plan)
 
@@ -662,9 +691,56 @@ class TaskRunner:
                 plan.final_reply = "机器人当前未连接到世界。"
                 return plan
 
+            if decision.tool in {"obtain", "recipe"}:
+                if decision.tool not in tools:
+                    plan.termination = "blocked"
+                    plan.final_reply = "当前请求不能执行这个操作。"
+                    return plan
+                try:
+                    if decision.tool == "recipe":
+                        query = RecipeQuery.model_validate(decision.arguments)
+                        plan.final_reply = query.answer(self.data, state, plan.goal)
+                        plan.termination = "completed"
+                        return plan
+                    objective = InventoryObjective.model_validate(decision.arguments)
+                    targets = objective.bind(self.data, state)
+                    if plan.deliver_to and objective.additional:
+                        raise ValueError("ambiguous delivery")
+                    if plan.batch:
+                        # Never discard an explicitly parsed quantity or member.
+                        targets = plan.batch
+                    elif plan.target_item and self._explicit_item_request(plan):
+                        if plan.target_item not in dict(targets) and not (
+                            plan.generic_wood_goal or plan.generic_plank_goal
+                        ):
+                            raise ValueError("conflicting goal")
+                except ValueError:
+                    if not plan.objective_retries:
+                        plan.objective_retries += 1
+                        plan.last_critique = (
+                            "目标与原指令、物品目录或数量不符。请使用有效物品 ID 和 1 至 64 "
+                            "的整数数量，列出全部最终目标。不能确认就询问玩家。"
+                        )
+                        continue
+                    plan.termination = "blocked"
+                    plan.final_reply = "我没能确认物品种类和数量，能再说一下具体需求吗？"
+                    return plan
+                plan.target_item, plan.target_count = targets[0]
+                plan.batch = targets if len(targets) > 1 else ()
+                if plan.batch:
+                    plan.generic_wood_goal = plan.generic_plank_goal = False
+                plan.deterministic_started = True
+                done = await self._run_deterministic_item_goal(plan, context, set(tools))
+                if done is not None:
+                    return done
+                plan.termination = "blocked"
+                plan.final_reply = "当前缺少执行这个目标所需的技能。"
+                return plan
+
             if (
                 not plan.steps
                 and not open_ended
+                and not plan.objective_retries
                 and (
                     decision.tool is None
                     or (

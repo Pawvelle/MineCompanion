@@ -64,6 +64,12 @@ class CompatibleModel:
 
     async def _decide(self, payload: dict, tools: Sequence[str]) -> Decision:
         schema = Decision.model_json_schema()
+        if self.local:
+            # llama.cpp builds ordered JSON grammars. Decide before narrating the action.
+            fields = schema["properties"]
+            order = ("tool", "arguments", "reply", "continue_task")
+            schema["properties"] = {key: fields[key] for key in order}
+            schema["required"] = [key for key in order if key in schema["required"]]
         if tools:
             schema["properties"]["tool"]["anyOf"][0]["enum"] = list(tools)
         if self.schema_mode:

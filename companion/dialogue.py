@@ -231,6 +231,15 @@ def task_reply(plan: TaskPlan, data: GameData) -> str:
         return help_reply(plan.help, data, english=english)
     if plan.target_item and plan.target_verified and plan.termination == "completed":
         if plan.batch:
+            if english:
+                items = ", ".join(
+                    f"{item_label(k, data, english=True)} × {n}" for k, n in plan.batch
+                )
+                if not plan.delivered:
+                    return f"In my inventory: {items}."
+                if plan.receipt_confirmed:
+                    return f"You picked up {items}."
+                return f"I dropped {items} near you. Did you get everything?"
             listing = "、".join(f"{item_label(name, data)}×{n}" for name, n in plan.batch)
             if plan.delivered:
                 if plan.receipt_confirmed:
