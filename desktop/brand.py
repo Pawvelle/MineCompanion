@@ -13,14 +13,19 @@ COMPACT = ASSETS / "companion-small.svg"
 
 
 @lru_cache(maxsize=8)
-def mark_svg(*, light: bool = False, mono: bool = False, compact: bool = False) -> bytes:
+def mark_svg(
+    *, light: bool = False, mono: bool = False, compact: bool = False, tile: bool = False
+) -> bytes:
     """Light refers to the background. The source is drawn for dark surfaces."""
     source = (COMPACT if compact else MARK).read_bytes()
     if mono:
         line = b"#000000" if light else b"#FFFFFF"
-        return source.replace(b"#E2E8DF", line).replace(b"#91B795", line)
-    if light:
-        return source.replace(b"#E2E8DF", b"#242925").replace(b"#91B795", b"#537755")
+        return source.replace(b"#FFF9FB", line).replace(b"#FFADC7", line)
+    if tile or light:
+        # The tile always has a pale surface. Small translucent marks use
+        # deeper rose for contrast against the light interface.
+        pink = b"#CE527C" if tile else b"#B04770"
+        return source.replace(b"#FFF9FB", b"#392D38").replace(b"#FFADC7", pink)
     return source
 
 
@@ -50,7 +55,7 @@ def render_icon(
             # The supplied block's vertical centre is 86.5 on a 180-unit canvas.
             side = 784 if compact else 718
             box = QRectF(512 - side / 2, 512 - side * 86.5 / 180, side, side)
-        data = mark_svg(light=light and not tile, mono=mono, compact=compact)
+        data = mark_svg(light=light, mono=mono, compact=compact, tile=tile)
         if eye_scale != 1.0:
             # Each SVG rect has its own local origin at the centre of the eye.
             data = data.replace(b"scale(1 1)", f"scale(1 {eye_scale:.5f})".encode())

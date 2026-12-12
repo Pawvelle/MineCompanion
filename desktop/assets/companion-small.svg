@@ -1,14 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="1024" height="1024">
   <title>MineCompanion · compact</title>
-  <path id="top" d="M25 51 L90 18 L155 51 L90 84 Z" fill="#91B795" fill-opacity=".15"/>
-  <g fill="none" stroke="#E2E8DF" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">
+  <path id="top" d="M25 51 L90 18 L155 51 L90 84 Z" fill="#FFADC7" fill-opacity=".22"/>
+  <g fill="none" stroke="#FFF9FB" stroke-width="8" stroke-linejoin="round" stroke-linecap="round">
     <path id="outline" d="M25 51 L90 18 L155 51 V122 L90 155 L25 122 Z"/>
     <path id="planes" d="M25 51 L90 84 L155 51 M90 84 V155"/>
-    <path id="grass" stroke="#91B795" stroke-width="6.5"
-          d="M25 66 L52 79.71 V90.71 L67 98.32 V87.32 L90 99 L111 88.34 V99.34 L130 89.69 V78.69 L155 66"/>
+    <path id="clip" stroke="#FFADC7" stroke-width="8.5" d="M109 95 L129 105 M129 85 L109 115"/>
   </g>
-  <g id="eyes" fill="#E2E8DF">
-    <rect x="40" y="94.5" width="12" height="16" rx="6" transform="rotate(-7 46 102)"/>
-    <rect x="63" y="106.5" width="12" height="16" rx="6" transform="rotate(-7 69 114)"/>
+  <g id="eyes" fill="#FFF9FB">
+    <g transform="rotate(-7 46 102) translate(46 102.5)">
+      <rect id="left-eye" x="-6" y="-8.5" width="12" height="17" rx="6" transform="scale(1 1)"/>
+    </g>
+    <g transform="rotate(-7 69 114) translate(69 114.5)">
+      <rect id="right-eye" x="-6" y="-8.5" width="12" height="17" rx="6" transform="scale(1 1)"/>
+    </g>
   </g>
 </svg>

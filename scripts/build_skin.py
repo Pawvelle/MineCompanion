@@ -8,32 +8,27 @@ from desktop.skins import ASSETS, parts
 ENTITY = (
     ASSETS.parents[1] / "client-mod/src/main/resources/assets/minecompanion_client/textures/entity"
 )
-# Pearl bob, peach barrette, two ink eyes and a periwinkle sailor coat.
-# The dot is transparent. Each row is in Minecraft UV order, viewed from outside.
+# Milk-white bob, a single rose clip, porcelain face and a petal collar.
+# Each row is in Minecraft UV order, viewed from outside. Dots leave the
+# second layer transparent. The base is complete even with overlays disabled.
 INK = {
-    "A": "#FFF3DD",
-    "B": "#F5E1C8",
-    "C": "#E5C6B4",
-    "D": "#CBA6A2",
-    "E": "#A67F85",
-    "s": "#FFE4D5",
-    "t": "#F4C3B0",
-    "p": "#F49E9C",
+    "A": "#FFFCF9",
+    "B": "#F5EDEF",
+    "C": "#E4D0D8",
+    "D": "#D5B9C3",
+    "s": "#FFEADC",
+    "t": "#F8D6CB",
+    "p": "#FFAFB9",
     "x": "#312936",
-    "o": "#584351",
-    "0": "#44445F",
-    "1": "#595B81",
-    "2": "#797FA9",
-    "3": "#989EC9",
-    "4": "#B5BCE2",
-    "5": "#CAD2EF",
-    "W": "#FFFBF1",
-    "w": "#EEE9E7",
-    "v": "#CDC8D1",
-    "r": "#CA6775",
-    "R": "#F0898A",
-    "P": "#FFB6A4",
-    "Y": "#FFE1A2",
+    "W": "#FFFCF8",
+    "w": "#EFE6EE",
+    "v": "#DCCBD8",
+    "0": "#524153",
+    "1": "#7F5768",
+    "2": "#B96A85",
+    "3": "#E182A3",
+    "4": "#F0A8BF",
+    "5": "#FFCBDA",
 }
 
 
@@ -55,151 +50,111 @@ def sheet(model: str) -> QImage:
 
 def hair(face: str, outer: bool) -> list[str]:
     if face == "top":
-        return [
-            "BBBBBCBB",
-            "ABBBBBBA",
-            "BAABBBAA",
-            "BBBBBBBB",
-            "BBBBBBBB",
-            "BBBABBBB",
-            "AABBAABB",
-            "AABBBBAA",
-        ]
+        return ["AAAAAAAA"] * 8
     if face == "bottom":
-        return ["........"] * 8 if outer else ["D" * 8] * 4 + ["DCttttCD"] * 4
+        return ["........"] * 8 if outer else ["CCCCCCCC"] * 5 + ["CCttttCC"] * 3
     if face == "front":
         if outer:
             return [
-                "AABBBBAA",
-                "BBABAAAB",
-                "CBAB.BBA",
-                "BC...C.P",
+                "AAAAAAAA",
+                "AAAAAAAA",
+                "BBAAA..B",
+                "B......B",
+                "B......B",
                 "B......B",
                 "C......C",
                 "C......C",
-                "D......D",
             ]
         return [
             "BBBBBBBB",
-            "ACBBBBBC",
-            "BCDCDDCB",
-            "CDtststC",
+            "BBBBBBBB",
+            "CCCCtttC",
+            "BssssssB",
             "BsxssxsB",
-            "CpossopC",
-            "CDssssDC",
-            "DEtsstED",
+            "BpxssxpB",
+            "CssssssC",
+            "CtsssstC",
         ]
     if face == "back":
-        if outer:
-            return [
-                "BBBBBBBB",
-                "BBBAABBB",
-                "AABAABAA",
-                "BBBBBBBB",
-                "BCBBBBCB",
-                "BCCBBCCB",
-                "CCBCCBCC",
-                ".C.CC.C.",
-            ]
-        return [
-            "BBBBBBBB",
-            "BBBBBBBB",
-            "CBBBBBBC",
-            "CBCBBCBC",
-            "DBCCCCBD",
-            "DCCBBCCD",
-            "DDCCBCDD",
-            "EDDDDDEE",
-        ]
-    if outer:
-        side = [
-            "ABBBBBBB",
-            "ABBBABBB",
-            "BBABBAAA",
-            "BBABBBBB",
-            "B.BBCCBB",
-            "C.CBCCBC",
-            "C..CC.CC",
-            "D..C..C.",
-        ]
-        if face == "left":
-            side[2:5] = ["BPBPBAAA", "BRYRBBBB", "B.RRCCBB"]
-    else:
-        side = [
-            "BBBBBBBB",
-            "BBBBBBBB",
-            "BCBBBBBB",
-            "BCBBBCCB",
-            "BDBBCBCB",
-            "CDCBCBCC",
-            "CDCCCCCD",
-            "DECDDDDE",
-        ]
-    return side if face == "left" else [line[::-1] for line in side]
+        return ["A" * 8] * 2 + ["B" * 8] * 4 + ["C" * 8, ".CCCCCC." if outer else "D" * 8]
+    # The barrette sits on the face visible to the right of the eyes in the logo.
+    rows = [
+        "AAAAAAAA",
+        "AAAAAAAA",
+        "BBBBBBBB",
+        "BBBBBBBB",
+        "BBBBBBBB",
+        "BBBBBBBB",
+        "CCCCCCCC",
+        "C..CCCC." if outer else "CDDDDDDD",
+    ]
+    if face == "left":
+        rows[2:5] = ["B3B3BBBB", "BB2BBBBB", "B3B3BBBB"]
+    return rows
 
 
-def coat(face: str, outer: bool) -> list[str]:
+def dress(face: str, outer: bool) -> list[str]:
     if face == "front":
         if outer:
             return [
                 "WW....WW",
-                "wWW..WWw",
-                "34WWWW43",
-                "33PYYP33",
-                "3rR..Rr3",
-                "...43...",
-                "...43...",
-                ".2.43.2.",
-                "33344333",
-                "wwWWWWww",
+                "WWW..WWW",
+                "wW3WW3Ww",
+                ".w4224w.",
+                "..3..3..",
                 "........",
                 "........",
+                "33333333",
+                "45555554",
+                "54555545",
+                "54555545",
+                "54555545",
             ]
         return [
-            "43tsst34",
-            "443WW344",
-            "334ww433",
-            "332rr233",
-            "33rwwr33",
-            "33344333",
-            "33344333",
-            "23344332",
-            "22233222",
-            "22222222",
-            "11011011",
-            "11011011",
+            "WWwttwWW",
+            "5WWwwWW5",
+            "553ww355",
+            "55422455",
+            "55355355",
+            "45555554",
+            "45555554",
+            "33333333",
+            "45555554",
+            "45555554",
+            "54555545",
+            "54555545",
         ]
     if face == "back":
         if outer:
             return [
-                "CCCCCCCC",
-                "DC.CC.CD",
-                "wwwwwwww",
-                "33444433",
-                "wwwwwwww",
+                "WBBBBBBW",
+                "WWWWWWWW",
+                ".wWWWWw.",
+                "...ww...",
                 "........",
                 "........",
-                "........",
-                "33333333",
-                "wwWWWWww",
+                ".33..33.",
+                "33244233",
+                "..3..3..",
+                "..3..3..",
                 "........",
                 "........",
             ]
         return [
+            "WCCCCCCW",
+            "WWWWWWWW",
+            "5wWWWWw5",
+            "555ww555",
+            "45555554",
+            "45555554",
+            "45555554",
             "33333333",
-            "33444433",
-            "33333333",
-            "34444443",
-            "23333332",
-            "32222223",
-            "33333333",
-            "33333333",
-            "33333333",
-            "22222222",
-            "11011011",
-            "11011011",
+            "45555554",
+            "45555554",
+            "54555545",
+            "54555545",
         ]
-    return [c * 4 for c in ("w443....3w.." if outer else "433333333211")]
+    return [c * 4 for c in ("WWw....34555" if outer else "WW5555434555")]
 
 
 def paint(name: str, face: str, w: int, h: int, outer: bool) -> list[str]:
@@ -210,31 +165,28 @@ def paint(name: str, face: str, w: int, h: int, outer: bool) -> list[str]:
         if outer:
             color = "W" if arm and face == "top" else "."
         else:
-            color = ("4" if arm else "1") if face == "top" else ("s" if arm else "0")
+            color = ("w" if arm else "4") if face == "top" else ("s" if arm else "0")
         return [color * w] * h
     if name == "body":
-        return coat(face, outer)
+        return dress(face, outer)
     if arm:
-        rows = [c * w for c in ("W443..34Ww.." if outer else "W44333334wts")]
+        # A soft sleeve with a pink cuff and a small notch on the outside.
+        rows = [c * w for c in ("WWWw..wWW4w." if outer else "WWWwwwvww4wt")]
         if face == name.split("_")[0] and outer:
-            rows[1:5] = ["4554", "4444", "3333", "3..3"]
-        if face == "front" and outer:
-            rows[6] = "4" + "3" * (w - 1)
-            rows[9] = "W" * w
-            if name == "left_arm":
-                rows = [row[::-1] for row in rows]
+            rows[7:10] = ["WWWW", "W44W", "4334"]
         return rows
     if outer:
-        rows = [c * w for c in "11w.....w21."]
-        if face == "front":
-            rows[8:11] = ["WWWW", "2ww2", "1111"]
-        if face == name.split("_")[0]:
-            rows[8] = "wRPw"
-    else:
-        rows = [c * w for c in "110vwwwwv210"]
+        rows = [c * w for c in "445w...w..1."]
         if face in ("front", "back"):
-            rows[0:3] = ["1101", "1101", "wwwv"]
-            rows[3:8] = ["vvvv", "wwwv", "WWwv", "WWwv", "wwwv"]
+            rows[:4] = ["5455", "5455", "wwww", "..WW"]
+        if (name == "left_leg") == (face == "front"):
+            rows[:4] = [row[::-1] for row in rows[:4]]
+        if face == "front":
+            rows[7:11] = ["WWWW", "....", "....", "1111"]
+    else:
+        rows = [c * w for c in "445wvwWw1w10"]
+        if face in ("front", "back"):
+            rows[3:8] = ["wwwv", "vvvv", "wwwv", "WWwv", "wwwv"]
             if (name == "left_leg") == (face == "front"):
                 rows = [row[::-1] for row in rows]
     return rows
@@ -253,7 +205,7 @@ if __name__ == "__main__":
     from desktop.skins import Skin
 
     views = QImage(1440, 1000, QImage.Format.Format_RGB32)
-    views.fill(QColor("#DADDE4"))
+    views.fill(QColor("#E3E0E5"))
     with QPainter(views) as painter:
         for reverse in (False, True):
             painter.drawImage(-60 + 560 * reverse, 0, preview(Skin(), reverse, 1000))

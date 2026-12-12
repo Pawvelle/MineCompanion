@@ -67,8 +67,14 @@ def test_official_sheet_layers_and_uv(model, width):
             assert max(visible) == 255
             assert min(visible) == (0 if outer else 255)
     for x in (10, 13):
-        assert image.pixelColor(x, 12).name() == "#312936"
-        assert image.pixelColor(x + 32, 12).alpha() == 0
+        for y in (12, 13):
+            assert image.pixelColor(x, y).name() == "#312936"
+            assert image.pixelColor(x + 32, y).alpha() == 0
+    for x in (9, 14):
+        assert image.pixelColor(x, 13).name() == "#ffafb9"
+    # The left side of the second layer carries the rose clip, never the face.
+    assert image.pixelColor(50, 11).name() == "#b96a85"
+    assert image.pixelColor(49, 10).name() == "#e182a3"
     assert preview(Skin(model)) != preview(Skin(model), back=True)
 
 

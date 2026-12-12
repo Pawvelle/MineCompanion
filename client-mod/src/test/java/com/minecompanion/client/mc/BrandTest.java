@@ -3,6 +3,7 @@ package com.minecompanion.client.mc;
 import com.minecompanion.client.core.ClientPreferences.ScaleMode;
 import com.minecompanion.client.mc.ui.AvatarStyle;
 import com.minecompanion.client.mc.ui.ChatLayout;
+import com.minecompanion.client.mc.ui.McTheme;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -46,6 +47,29 @@ class BrandTest {
                         }
                     }
                     assertTrue(count > 100 && count < height * height / 2);
+                }
+            }
+        }
+    }
+
+    @Test
+    void bothAvatarSizesUseTheSameRoseAsTheirStatusIndicator() throws Exception {
+        for (var theme : new McTheme[]{McTheme.DARK, McTheme.LIGHT}) {
+            assertEquals(theme.dark() ? 0xFFFFADC7 : 0xFFB04770, theme.ok());
+            assertNotEquals(theme.err(), theme.ok());
+            for (var suffix : new String[]{"", "_small"}) {
+                String path = "/assets/minecompanion_client/textures/gui/companion_"
+                        + (theme.dark() ? "dark" : "light") + suffix + ".png";
+                try (var stream = getClass().getResourceAsStream(path)) {
+                    assertNotNull(stream);
+                    var image = ImageIO.read(stream);
+                    int rose = 0;
+                    for (int y = 0; y < image.getHeight(); y++) {
+                        for (int x = image.getWidth() / 2; x < image.getWidth(); x++) {
+                            if (image.getRGB(x, y) == theme.ok()) rose++;
+                        }
+                    }
+                    assertTrue(rose > 0, "missing rose barrette on " + path);
                 }
             }
         }

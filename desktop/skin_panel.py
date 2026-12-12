@@ -127,7 +127,7 @@ class SkinPanel(QWidget):
         self.note.setMinimumHeight(44)
         options.addWidget(self.note)
         options.addSpacing(8)
-        info = QLabel("需安装 Mod 0.1.5 或更新版本。离线伙伴在本机世界实时换装，仅你可见。")
+        info = QLabel("新版官方皮肤需要 Mod 0.1.6 或更新版本。离线伙伴实时换装，仅本机可见。")
         info.setWordWrap(True)
         info.setObjectName("caption")
         options.addWidget(info)

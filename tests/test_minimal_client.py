@@ -110,7 +110,9 @@ def test_kit_svg_and_png_use_the_same_line_mark():
         path = ROOT / "brand" / name
         data = path.with_suffix(".svg").read_bytes()
         assert data == mark_svg(light=light, mono=mono)
-        assert b'id="eyes"' in data and b'id="grass"' in data and b"Gradient" not in data
+        for feature in ("eyes", "clip", "fringe", "blush"):
+            assert f'id="{feature}"'.encode() in data
+        assert b'id="grass"' not in data and b"Gradient" not in data
         image = QImage(str(path.with_suffix(".png")))
         assert image.width() == image.height() == 1024 and image.hasAlphaChannel()
         # Both eyes must remain opaque against the unfilled face.
@@ -201,3 +203,23 @@ def test_prism_checks_wait_for_settings(monkeypatch, tmp_path):
         while not w.closed and monotonic() < end:
             QTest.qWait(20)
         assert w.closed
+
+
+def test_rose_marks_and_themed_state_dots_stay_in_sync():
+    from desktop.appearance import DARK, LIGHT
+    from desktop.brand import mark_svg, render_icon
+
+    for light, theme in ((False, DARK), (True, LIGHT)):
+        for compact in (True, False):
+            data = mark_svg(light=light, compact=compact)
+            assert theme["accent"].upper().encode() in data
+            assert b'id="clip"' in data and b'id="grass"' not in data
+            assert (b'id="blush"' in data) != compact
+            assert (b'id="fringe"' in data) != compact
+            assert data.count(b"scale(1 1)") == 2
+        assert theme["accent"] != theme["text"]
+    for size in (16, 32, 64, 128, 256):
+        tile = render_icon(size)
+        assert tile == render_icon(size, light=True)
+        assert tile.pixelColor(0, 0).alpha() == 0
+        assert tile.pixelColor(size // 2, size // 2).alpha() == 255
