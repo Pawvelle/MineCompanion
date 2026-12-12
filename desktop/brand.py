@@ -1,5 +1,6 @@
 """MineCompanion artwork. The same vector paths feed Qt, Fabric and the ICNS."""
 
+from functools import lru_cache
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
@@ -11,14 +12,15 @@ MARK = ASSETS / "companion.svg"
 COMPACT = ASSETS / "companion-small.svg"
 
 
+@lru_cache(maxsize=8)
 def mark_svg(*, light: bool = False, mono: bool = False, compact: bool = False) -> bytes:
     """Light refers to the background. The source is drawn for dark surfaces."""
     source = (COMPACT if compact else MARK).read_bytes()
     if mono:
         line = b"#000000" if light else b"#FFFFFF"
-        return source.replace(b"#F5F5F4", line).replace(b"#97B392", line)
+        return source.replace(b"#E2E8DF", line).replace(b"#91B795", line)
     if light:
-        return source.replace(b"#F5F5F4", b"#202021").replace(b"#97B392", b"#537755")
+        return source.replace(b"#E2E8DF", b"#242925").replace(b"#91B795", b"#537755")
     return source
 
 
@@ -29,8 +31,9 @@ def render_icon(
     light: bool = False,
     mono: bool = False,
     compact: bool | None = None,
+    eye_scale: float = 1.0,
 ) -> QImage:
-    """Render in sRGB. Small sizes get wider strokes and one step on the grass line."""
+    """Rasterize the vector at its original aspect ratio, with optical sizing for small icons."""
     if compact is None:
         compact = size <= (32 if tile else 22)
     scale = 4 if size <= 256 else 2
@@ -44,8 +47,13 @@ def render_icon(
         box = QRectF(0, 0, 1024, 1024)
         if tile:
             QSvgRenderer(str(ASSETS / "app-tile.svg")).render(painter, box)
-            box = QRectF(134, 138, 756, 756) if compact else QRectF(192, 196, 640, 640)
+            # The supplied block's vertical centre is 86.5 on a 180-unit canvas.
+            side = 784 if compact else 718
+            box = QRectF(512 - side / 2, 512 - side * 86.5 / 180, side, side)
         data = mark_svg(light=light and not tile, mono=mono, compact=compact)
+        if eye_scale != 1.0:
+            # Each SVG rect has its own local origin at the centre of the eye.
+            data = data.replace(b"scale(1 1)", f"scale(1 {eye_scale:.5f})".encode())
         QSvgRenderer(data).render(painter, box)
     finally:
         painter.end()

@@ -1,6 +1,6 @@
 # MineCompanion 极简客户端
 
-本次改动基于 `d7608b4`，实现提交为 `6261128`。macOS 开发版仍为 3.0.1，构建号 302。Minecraft 26.1 客户端 Mod 版本为 0.1.3。Agent、技能、Bridge、权限和 API v1 均保持不变。
+本次图标与动效更新基于 `cddf774`。macOS 开发版仍为 3.0.1，构建号 303。Minecraft 26.1 客户端 Mod 版本为 0.1.4。Agent、技能、Bridge、权限和 API v1 均保持不变。
 
 ## 更新与日常使用
 
@@ -46,7 +46,11 @@
 
 [品牌资源与矢量规范](../../brand/README.md) · [实际 Dock 局部截图](refresh/dock.png)
 
-主界面采用中性灰背景和单色主按钮。鼠尾草绿只用于草皮、在线与健康等小范围提示。移除森林插画和装饰背景，打开后直接进入可操作界面，无开场动画。浅色界面使用深色轮廓，小尺寸图标加粗并简化草皮。
+[启动动效预览，深浅两色并排](refresh/intro.mp4) · [SVG 源文件](../../desktop/assets/companion.svg)
+
+新版保留原稿 130 × 66 的顶面菱形、71 单位竖棱、眼睛位置、朝向和淡绿色顶面。调整线宽并拉开右侧草皮与上棱的间隙。首页、系统图标、Fabric 头像共用这套投影。
+
+首次打开首页时，Logo 在 300 毫秒内淡入，330–410 毫秒轻轻闭眼，停留 25 毫秒，565 毫秒恢复睁眼。主页从一开始就可操作，最后由 89% 不透明度逐渐恢复至 100%，总时长 780 毫秒。计时与发现、加载并行。切页、隐藏窗口会结束动效，返回首页、切换主题或重新聚焦均不会重播。macOS 入口读取系统「减少动态效果」偏好，开启时直接展示静态标识。
 
 启动入口沿用 Swift 监督进程，Qt 仍使用本机指定的 Python。构建脚本在工程的 `.local/qt.noindex` 中生成供系统识别的本地应用名称和图标链接，不复制解释器。主应用只在链接解析到选定的解释器时使用它。缓存缺失或 Python 位置变动时回退至原启动方式，此时 Dock 名称可能显示为 Python，重新构建即可恢复。请从工程根目录的应用启动。
 
@@ -54,26 +58,28 @@
 
 | 验证 | 结果 | 覆盖范围 |
 |---|---|---|
-| Ruff | 通过 | 全库检查与 9 个相关文件的格式检查 |
-| Python | 290 通过 | 既有回归、主题与头像偏好、单一主操作、日志筛选、Prism 延迟检查、Dock 标识和品牌资源 |
+| Ruff | 通过 | 全库检查与 11 个相关文件的格式检查 |
+| Python | 296 通过 | 既有回归、主题与头像偏好、单一主操作、日志筛选、Prism 延迟检查、Dock 标识、投影比例、眼睛中心、单次播放、中断与静态模式 |
 | Node.js | 38 通过 | Bridge 测试 |
 | Java 25 | 28 通过，无跳过 | 离线 Gradle 构建和 JUnit，包括偏好回退、资源透明度与窄屏布局 |
-| macOS | 通过 | Finder 列表与显示简介、实际 Dock 的名称和图标、真实窗口、主应用严格签名校验、重复唤起信号与退出。比较了品牌包和应用中 10 份 ICNS 尺寸图，解码结果一致 |
+| macOS | 通过 | 实际 Dock 的名称和图标、真实窗口、主应用严格签名校验、重复唤起信号与退出。比较了品牌包和应用中 10 份 ICNS 尺寸图，解码结果一致 |
 | Qt 视觉 | 通过 | Cocoa 深浅主题，750 × 510、830 × 628 和 1060 × 765 三种窗口尺寸。验证等待、就绪、启动、运行和停止控件 |
+| 开场动效 | 通过 | 原生 Cocoa 窗口从调用显示至结束，单次深色约 805 毫秒、浅色约 816 毫秒。注入减少动态效果标志后，两种主题均为 0 个动画帧。系统开关在测试机上实际为关闭，未改动用户偏好 |
 | 本地进程 | 3 条路径通过 | 真实 Qwen3.5-4B Q4_K_M 服务和 Node Bridge，模拟世界发现与 TCP 监听端。测试重复点击、主动停止、世界切换及关闭，检查子进程、线程和活动凭证回收 |
 | Fabric 开发实例 | 通过 | 隔离的 Minecraft 26.1、Loader 0.20.1、Fabric API 0.145.1+26.1，加载下方相同哈希的 JAR。测试程序通过 KeyMapping 触发默认 G、Y，使用中文和 GUI 缩放 2，截取 5 张游戏画面后正常退出 |
 | Java 模拟交互 | 通过 | 离线核对侧栏、复制、断线草稿、窄屏 Esc 与恢复后发送 |
-| Prism 更新 | 临时目录通过 | 只读识别现有 26.1 / Loader 0.20.1 实例的 0.1.1 → 0.1.3。使用两版实际 JAR 在临时实例验证 0.1.2 → 0.1.3 的备份、替换、哈希与无关文件保留 |
+| Prism 更新 | 临时目录通过 | 只读识别现有 26.1 / Loader 0.20.1 实例的 0.1.1 → 0.1.4。使用两版实际 JAR 在临时实例验证 0.1.3 → 0.1.4 的备份、替换、哈希与无关文件保留 |
 
-### 验证中发现并修正的问题
+### 动效检查
 
-- 关闭窗口的回归曾有一次超过 4 秒。跟踪时发现会话已关闭，首页仍在等待后台校验多份 JAR。将检查移至首次打开设置，保留安装前的版本、进程和哈希检查。原测试时限未变。
-- 在标题界面强制绘制测试背包时，物品组件尚未绑定，构造物品堆栈导致崩溃。增加绑定状态检查。修复后在进入世界前断言回退为空，进入临时世界后确认物品可构造并实际显示。
-- 首次 Dock 核对时图标正确但名称为 python3.12。修正后系统报告窗口和 Dock 名称均为 MineCompanion。未变更系统 Dock 偏好。
+- 预览文件是 Cocoa 首页局部逐帧导出，48 帧、60 fps，最后一帧为静态终态。应用运行时直接绘制 SVG，无视频解码、额外等待页或循环计时器。
+- 在 360 × 360 透明画布上分别测量两只眼睛的不透明度重心。深浅两套图中，闭眼相对睁眼的中心位置变化都小于 0.01 像素。两眼之外的像素逐一相同。
+- 初期中断测试发现，Qt 隐藏页面时若同时删除父页面的子对象，可能导致崩溃。修复后由控件单独持有透明度效果，动画结束立即释放。已复测播放中切页、隐藏后再次显示、操作按钮及静态模式。
+- 本地进程检查与游戏渲染检查分别进行，前者使用真实模型与模拟游戏端，后者使用实际游戏与模拟伙伴数据。
 
 ### 产物与复查
 
-安装包为 `client-mod/build/libs/minecompanion-client-0.1.3.jar`。SHA-256 为 `760c77e0875e4faaaeb0a93f71c09a5c3b87f1864a76222c567d27feb3421b23`。已核对压缩包完整性、入口类、元数据、图标和所有随包纹理。应用和 JAR 是本地构建产物，Git 保留源文件、生成器与品牌资源。
+安装包为 `client-mod/build/libs/minecompanion-client-0.1.4.jar`。SHA-256 为 `fc9cec6f7b785efd30872f15d912ca55ecdc758ab06b5756f27c4cd5136f4cfd`。已核对压缩包完整性、入口类、元数据、图标和所有随包纹理。应用和 JAR 是本地构建产物，Git 保留源文件、生成器与品牌资源。
 
 在已有开发环境的工程根目录使用以下命令。验证时各组分别设置进程超时，Python 190 秒、Node 90 秒、Gradle 290 秒、本地服务 340 秒、隔离游戏运行 120 秒。游戏检查使用临时测试驱动，未编入交付 Mod。
 
@@ -82,7 +88,7 @@ python -m scripts.build_brand
 python -m scripts.build_app
 codesign --verify --strict MineCompanion.app
 ruff check .
-ruff format --check desktop/app.py desktop/appearance.py desktop/brand.py desktop/discovery.py desktop/launch_view.py scripts/build_app.py scripts/build_brand.py tests/test_client_refresh.py tests/test_minimal_client.py
+ruff format --check desktop/app.py desktop/appearance.py desktop/brand.py desktop/discovery.py desktop/launch_view.py scripts/build_app.py scripts/build_brand.py tests/test_client_refresh.py tests/test_minimal_client.py desktop/intro.py tests/test_logo_intro.py
 QT_QPA_PLATFORM=offscreen MINECOMPANION_NO_KEYRING=1 MC_TEST_BRIDGE=1 python -m pytest -q -ra --tb=short -o faulthandler_timeout=18
 node --test --test-timeout=15000 tests/node/*.test.cjs
 (cd client-mod && JAVA_HOME="$(/usr/libexec/java_home -v 25)" ./gradlew --offline --no-daemon test --rerun build)

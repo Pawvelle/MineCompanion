@@ -50,6 +50,9 @@ final class Launcher: NSObject, NSApplicationDelegate {
                        .joined(separator: ":")
         env["MINECOMPANION_WRAPPER"] = String(getpid())
         env["MINECOMPANION_ICON"] = bundle.path(forResource: "Companion", ofType: "icns")
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            env["MINECOMPANION_REDUCE_MOTION"] = "1"
+        }
         task.environment = env
         // Only use the Dock identity when it points to the already selected interpreter.
         let interpreter = URL(fileURLWithPath: python)

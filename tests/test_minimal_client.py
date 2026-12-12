@@ -115,12 +115,12 @@ def test_kit_svg_and_png_use_the_same_line_mark():
         assert image.width() == image.height() == 1024 and image.hasAlphaChannel()
         # Both eyes must remain opaque against the unfilled face.
         foreground = "#000000" if light and mono else "#ffffff" if mono else None
-        for x in (297, 522):
-            pixel = image.pixelColor(x, 680)
+        for x, y in ((262, 583), (393, 651)):
+            pixel = image.pixelColor(x, y)
             assert pixel.alpha() == 255
             if foreground:
                 assert pixel.name() == foreground
-        assert image.pixelColor(411, 680).alpha() == 0
+        assert image.pixelColor(327, 617).alpha() == 0
     assert mark_svg(compact=True) != mark_svg()
     for size in (16, 32):
         assert render_icon(size) == render_icon(size, compact=True)

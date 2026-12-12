@@ -54,6 +54,7 @@ from . import appearance
 from .appearance import icon
 from .brand import render_icon
 from .discovery import World, check_bridge, detect_local, discover_world, valid_file
+from .intro import WelcomeMark
 from .launch_view import brief, model_name, overview
 from .prism import TARGET, inventory, review
 from .profiles import LauncherProfile, build_settings, home_config_dir, load_profile, save_profile
@@ -249,9 +250,7 @@ class Window(QMainWindow):
         layout.addLayout(header)
         center = Qt.AlignmentFlag.AlignHCenter
         layout.addStretch(4)
-        self.mark = QLabel()
-        self.mark.setAccessibleName("MineCompanion")
-        self.mark.setFixedSize(78, 78)
+        self.mark = WelcomeMark(self.home)
         layout.addWidget(self.mark, alignment=center)
         layout.addSpacing(16)
         self.status = label("", "status")
@@ -338,9 +337,7 @@ class Window(QMainWindow):
             button.setIcon(glyph)
         for glyph, symbol in self.field_icons.items():
             glyph.setPixmap(icon(symbol, 17, colors["secondary"]).pixmap(QSize(17, 17), 2.0))
-        mark = QPixmap.fromImage(render_icon(156, tile=False, light=light))
-        mark.setDevicePixelRatio(2)
-        self.mark.setPixmap(mark)
+        self.mark.set_theme(light)
 
     def _appearance_changed(self) -> None:
         self._apply_theme()
