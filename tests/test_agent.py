@@ -112,8 +112,9 @@ async def test_repeat_follow_does_not_duplicate():
 async def test_fast_stop_invalidates_inflight_model():
     agent, game, model, scheduler = build(decision("follow", player="Steve"), delay=0.03)
     pending = asyncio.create_task(agent.handle("Steve", "跟我", 0))
-    while not model.prompts:
-        await asyncio.sleep(0)
+    async with asyncio.timeout(5):
+        while not model.prompts:
+            await asyncio.sleep(0)
     await agent.handle("Steve", "先别跟了，在这里等我。", 0)
     await pending
     assert scheduler.generation == 1

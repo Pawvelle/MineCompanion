@@ -323,8 +323,6 @@ class Agent:
                 await self.report(reply, generation=generation)
                 return
             if owner and has_paused and (turn_kind == "resume" or RESUME.fullmatch(stripped)):
-                if self.paused_task is None:
-                    self.paused_task = self.task_manager.pop_paused()
                 if not await self.resume_paused(generation):
                     help_req = self.help_needed
                     await self.report(
@@ -597,6 +595,7 @@ class Agent:
 
     async def pause_task(self) -> SkillResult:
         self._stay_put = True
+        self.task_manager.clear_queue()
         self._background_follow = False
         if self.help_needed and self.paused_task:
             self.paused_task = replace(self.paused_task, waiting_since=None, guide_action_id=None)
@@ -623,6 +622,8 @@ class Agent:
     async def resume_paused(
         self, generation: int, *, guidance: tuple[int, int, int] | None = None
     ) -> bool:
+        if self.active_plan is not None or not self.scheduler.is_current(generation):
+            return False
         pending = self.paused_task
         if pending is None:
             pending = self.task_manager.pop_paused()
@@ -686,6 +687,8 @@ class Agent:
                 pending.plan.space.last_discovery = None
         self._stay_put = False
         self._background_follow = False
+        if pending.kind == "continuous" and pending in self.task_manager.paused_stack:
+            self.task_manager.paused_stack.remove(pending)
         if pending.plan is not None:
             for queued_paused in list(self.task_manager.paused_stack):
                 if queued_paused.plan and queued_paused.plan.goal_id == pending.plan.goal_id:
@@ -1237,10 +1240,10 @@ class Agent:
 
     async def _invalidate(self, *, death: bool = False) -> None:
         self._background_follow = False
+        self.task_manager.clear_queue()
         if death:
             self.paused_task = None
             self.task_manager.clear_paused()
-            self.task_manager.clear_queue()
             self._stay_put = False
             self._auto_follow_cooldown_until = time.monotonic() + 2.0
         elif self.help_needed and self.paused_task:

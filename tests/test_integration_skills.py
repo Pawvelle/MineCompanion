@@ -405,8 +405,9 @@ async def test_skill_cancellation_timeout_and_generation_isolation():
         task = asyncio.create_task(
             registry.run("collect_block", {"block": "oak_log", "count": 1}, ctx_gen0)
         )
-        while game.active_action is None:
-            await asyncio.sleep(0.01)
+        async with asyncio.timeout(5):
+            while game.active_action is None:
+                await asyncio.sleep(0.01)
         stop_res = await scheduler.stop()
         assert stop_res.status == "cancelled"
         assert (await task).status == "cancelled"
@@ -614,8 +615,9 @@ async def test_fast_stop_phrase_cancels_active_task_without_llm():
     agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
     task = asyncio.create_task(agent.handle("Steve", "帮我采集 4 个原木。", 0))
     try:
-        while game.active_action is None:
-            await asyncio.sleep(0.01)
+        async with asyncio.timeout(5):
+            while game.active_action is None:
+                await asyncio.sleep(0.01)
         await agent.handle("Steve", "停止当前动作。", scheduler.generation)
         await task
         assert any(a.status == "cancelled" for a in game.actions.values())

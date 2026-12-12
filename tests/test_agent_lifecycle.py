@@ -43,7 +43,7 @@ class ControlledModel:
         if self.block_index == idx:
             self.entered.set()
             try:
-                await self.release.wait()
+                await asyncio.wait_for(self.release.wait(), 5)
             except asyncio.CancelledError:
                 self.cancelled.set()
                 raise
@@ -65,7 +65,7 @@ class HoldCancelBridge(MockBridge):
         self.holds += 1
         if self.holds == 1:
             self.entered.set()
-            await self.release.wait()
+            await asyncio.wait_for(self.release.wait(), 5)
         return await super().cancel(action_id)
 
 
@@ -100,7 +100,7 @@ class ControlledChatBridge(MockBridge):
     async def chat(self, text: str) -> None:
         if text == self.gate_text:
             self.entered.set()
-            await self.release.wait()
+            await asyncio.wait_for(self.release.wait(), 5)
         await super().chat(text)
 
 
@@ -111,7 +111,7 @@ async def test_planning_phase_stop_cancels_inflight_model_and_reports_planning_c
     agent = Agent(game, model, basic_registry(), scheduler, Memory(None), "Steve")
     try:
         pending = asyncio.create_task(agent.handle("Steve", "跟着我", 0))
-        await model.entered.wait()
+        await asyncio.wait_for(model.entered.wait(), 5)
         await agent.handle("Steve", "!stop", scheduler.generation)
         try:
             async with asyncio.timeout(0.5):
@@ -139,7 +139,7 @@ async def test_python_skill_cancellation_propagates_and_cleans_up():
         nonlocal side_effect_ran, cleaned_up
         started.set()
         try:
-            await gate.wait()
+            await asyncio.wait_for(gate.wait(), 5)
             side_effect_ran = True
             return SkillResult(status="succeeded", message="不应到达这里")
         finally:
@@ -155,7 +155,7 @@ async def test_python_skill_cancellation_propagates_and_cleans_up():
     agent = Agent(game, model, registry, scheduler, Memory(None), "Steve")
     try:
         pending = asyncio.create_task(agent.handle("Steve", "执行慢技能", 0))
-        await started.wait()
+        await asyncio.wait_for(started.wait(), 5)
         await agent.handle("Steve", "停下", scheduler.generation)
         try:
             async with asyncio.timeout(0.5):
@@ -189,8 +189,9 @@ async def test_game_action_stop_cancels_action_and_blocks_followup_steps():
     agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
     try:
         pending = asyncio.create_task(agent.handle("Steve", "走过去", 0))
-        while game.snapshot.action is None:
-            await asyncio.sleep(0.005)
+        async with asyncio.timeout(5):
+            while game.snapshot.action is None:
+                await asyncio.sleep(0.005)
         await agent.handle("Steve", "!stop", scheduler.generation)
         await pending
 
@@ -261,7 +262,7 @@ async def test_stale_timeout_does_not_cancel_new_task_action():
     agent = Agent(game, model, registry, scheduler, Memory(None), "Steve")
     try:
         old_task = asyncio.create_task(agent.handle("Steve", "慢动作", 0))
-        await game.entered.wait()
+        await asyncio.wait_for(game.entered.wait(), 5)
         # Preempt while old task is mid-cancel/timeout; hold release until new starts.
         new_task = asyncio.create_task(agent.handle("Steve", "改做新任务", scheduler.generation))
         await asyncio.sleep(0)
@@ -286,7 +287,7 @@ async def test_old_plan_cannot_overwrite_newer_last_plan_or_active_plan():
     async def slow_old(context: SkillContext, _: NoParameters) -> SkillResult:
         old_started.set()
         try:
-            await old_release.wait()
+            await asyncio.wait_for(old_release.wait(), 5)
         except asyncio.CancelledError:
             pass
         return SkillResult(status="succeeded", message="旧任务返回")
@@ -299,7 +300,7 @@ async def test_old_plan_cannot_overwrite_newer_last_plan_or_active_plan():
     agent = Agent(game, model, registry, scheduler, Memory(None), "Steve")
     try:
         old_task = asyncio.create_task(agent.handle("Steve", "旧任务", 0))
-        await old_started.wait()
+        await asyncio.wait_for(old_started.wait(), 5)
         await agent.handle("Steve", "新任务", scheduler.generation)
         assert agent.last_plan is not None and agent.last_plan.goal == "新任务"
 
@@ -435,7 +436,7 @@ async def test_skill_exception_cleans_up_and_stale_model_error_is_suppressed(cap
 
         async def decide(self, messages, *, tools=()):
             self.entered.set()
-            await self.release.wait()
+            await asyncio.wait_for(self.release.wait(), 5)
             raise ModelError("模型服务连接失败")
 
     game2 = MockBridge()
@@ -444,7 +445,7 @@ async def test_skill_exception_cleans_up_and_stale_model_error_is_suppressed(cap
     agent2 = Agent(game2, model2, basic_registry(), scheduler2, Memory(None), "Steve")
     try:
         pending = asyncio.create_task(agent2.handle("Steve", "你好", 0))
-        await model2.entered.wait()
+        await asyncio.wait_for(model2.entered.wait(), 5)
         await agent2.handle("Steve", "!stop", scheduler2.generation)
         model2.release.set()
         await pending
@@ -466,7 +467,7 @@ async def test_stale_reply_dropped_before_chat_send_on_stop(monkeypatch):
     async def gated_send_reply(player, text, reply, bot_username, *, expected_generation=None):
         if reply == "任务已经成功完成了！":
             entered.set()
-            await release.wait()
+            await asyncio.wait_for(release.wait(), 5)
         return await orig_send_reply(
             player, text, reply, bot_username, expected_generation=expected_generation
         )
@@ -474,7 +475,7 @@ async def test_stale_reply_dropped_before_chat_send_on_stop(monkeypatch):
     monkeypatch.setattr(agent, "_send_reply", gated_send_reply)
     try:
         pending = asyncio.create_task(agent.handle("Steve", "帮我完成任务", 0))
-        await entered.wait()
+        await asyncio.wait_for(entered.wait(), 5)
         await agent.handle("Steve", "!stop", scheduler.generation)
         release.set()
         await pending
@@ -535,7 +536,7 @@ async def test_stop_during_submit_reserves_cancelled_id_without_waiting_for_subm
 
         async def submit(self, action_id, name, arguments, timeout):
             self.entered.set()
-            await self.release.wait()
+            await asyncio.wait_for(self.release.wait(), 5)
             return await super().submit(action_id, name, arguments, timeout)
 
     game = DelayedSubmit()
@@ -543,7 +544,7 @@ async def test_stop_during_submit_reserves_cancelled_id_without_waiting_for_subm
     old = asyncio.create_task(
         scheduler.start("follow", {"player": "Steve"}, 30, 0, continuous=True)
     )
-    await game.entered.wait()
+    await asyncio.wait_for(game.entered.wait(), 5)
     try:
         stopped = await asyncio.wait_for(scheduler.stop(), 0.3)
         assert stopped.data.get("cancel_confirmed") is True
@@ -598,7 +599,7 @@ async def test_skill_timeout_does_not_wait_for_skill_that_delays_cancellation():
             await asyncio.Future()
         except asyncio.CancelledError:
             cancelled.set()
-            await release.wait()
+            await asyncio.wait_for(release.wait(), 5)
             late_results.append(
                 await context.scheduler.start(
                     "follow", {"player": "Steve"}, 30, context.generation, continuous=True
@@ -614,7 +615,7 @@ async def test_skill_timeout_does_not_wait_for_skill_that_delays_cancellation():
     registry.register(Skill("linger", "慢动作", NoParameters, linger, 0.04, True, "scheduler"))
     context = SkillContext(game, scheduler, "Steve", True, 0)
     pending = asyncio.create_task(registry.run("linger", {}, context))
-    await entered.wait()
+    await asyncio.wait_for(entered.wait(), 5)
     try:
         await asyncio.wait_for(cancelled.wait(), 0.3)
         done, _ = await asyncio.wait({pending}, timeout=0.3)
@@ -642,7 +643,7 @@ async def test_stale_success_waiting_inside_chat_cannot_delay_stop():
         "Steve",
     )
     pending = asyncio.create_task(agent.handle("Steve", "你好", 0))
-    await game.entered.wait()
+    await asyncio.wait_for(game.entered.wait(), 5)
     try:
         stop = asyncio.create_task(agent.handle("Steve", "!stop", 0))
         done, _ = await asyncio.wait({stop}, timeout=0.3)
@@ -717,7 +718,7 @@ async def test_plan_history_keeps_the_reason_that_invalidated_its_generation():
     agent = Agent(game, model, basic_registry(), scheduler, Memory(None), "Steve")
     pending = asyncio.create_task(agent.handle("Steve", "你好", 0))
     try:
-        await model.entered.wait()
+        await asyncio.wait_for(model.entered.wait(), 5)
         await scheduler.stop()
         await scheduler.preempt()
         await pending
@@ -764,7 +765,7 @@ async def test_stop_event_invalidates_queued_chat_before_first_state_lookup():
         async def state(self):
             if not self.reading.is_set():
                 self.reading.set()
-                await self.release.wait()
+                await asyncio.wait_for(self.release.wait(), 5)
             return await super().state()
 
         async def chat(self, text):
@@ -803,7 +804,7 @@ async def test_failed_skill_without_a_submission_does_not_cancel_prior_follow(mo
         try:
             await asyncio.Future()
         except asyncio.CancelledError:
-            await release.wait()
+            await asyncio.wait_for(release.wait(), 5)
             late_results.append(
                 await context.scheduler.stop(expected_generation=context.generation)
             )
@@ -879,5 +880,22 @@ async def test_survival_timeout_can_resume_interrupted_unverified_navigation():
             (2, "completed"),
         ]
         assert game.replies[-1] == "已到达 X 7 Y 64 Z -4。"
+    finally:
+        await scheduler.close()
+
+
+async def test_continuous_monitor_cancels_when_bridge_never_returns_terminal_state():
+    class LostUpdates(MockBridge):
+        async def action(self, action_id):
+            raise GameError("no updates")
+
+    game = LostUpdates()
+    scheduler = TaskScheduler(game)
+    try:
+        await scheduler.start("follow", {"player": "Steve"}, 0.02, 0, continuous=True)
+        timer = game.pending.pop(scheduler.active[0])
+        timer.cancel()
+        await asyncio.wait_for(scheduler.monitor, 2)
+        assert scheduler.active is None and game.snapshot.action is None
     finally:
         await scheduler.close()

@@ -34,8 +34,11 @@ async def managed_process(*args: str, **options) -> AsyncIterator[asyncio.subpro
             try:
                 await asyncio.wait_for(process.wait(), 5)
             except TimeoutError:
-                process.kill()
-                await process.wait()
+                try:
+                    process.kill()
+                except ProcessLookupError:
+                    pass
+                await asyncio.wait_for(process.wait(), 3)
 
 
 async def drain(
@@ -56,12 +59,10 @@ async def bridge(
     node = shutil.which("node")
     if not node or not (ROOT / "bridge/node_modules/mineflayer").is_dir():
         raise ValueError("请激活 Conda 环境并运行 python scripts/setup.py")
-    check = await asyncio.create_subprocess_exec(
-        node,
-        "--version",
-        stdout=asyncio.subprocess.PIPE,
-    )
-    out, _ = await check.communicate()
+    async with managed_process(
+        node, "--version", stdout=asyncio.subprocess.PIPE, env=child_env(key_env)
+    ) as check:
+        out, _ = await asyncio.wait_for(check.communicate(), 5)
     if not out.startswith(b"v22."):
         raise ValueError("Mineflayer Bridge 需要 Node.js 22，请激活 minecompanion 环境")
     token = secrets.token_urlsafe(32)

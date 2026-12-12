@@ -112,7 +112,7 @@ class ClientAPI:
             if data != payload:
                 return response({"error": "id_conflict"}, 409)
             if pending := self.pending_stops.get(command_id):
-                await pending.wait()
+                await asyncio.wait_for(pending.wait(), 8)
             return response({**result, "duplicate": True})
         agent = self.controller.agent
         if agent is None:
@@ -126,7 +126,7 @@ class ClientAPI:
             if not agent.enqueue(command_id, text.strip()):
                 return response({"error": "queue_full"}, 429)
         elif kind == "task.resume":
-            if agent.paused_task is None:
+            if agent.paused_task is None and agent.task_manager.peek_paused() is None:
                 return response({"error": "nothing_to_resume"}, 409)
             if not agent.enqueue(command_id, None):
                 return response({"error": "queue_full"}, 429)
@@ -142,7 +142,7 @@ class ClientAPI:
             self.pending_stops[command_id] = asyncio.Event()
             reply["confirmed"] = False
             try:
-                stopped = await agent.pause_task()
+                stopped = await asyncio.wait_for(agent.pause_task(), 7)
                 reply["confirmed"] = stopped.data.get("cancel_confirmed") is True
             except (GameError, TimeoutError):
                 pass
@@ -167,7 +167,7 @@ class ClientAPI:
             return response({"error": "invalid_cursor"}, 400)
         if len(self.sockets) >= 8:
             return response({"error": "too_many_subscriptions"}, 429)
-        ws = web.WebSocketResponse(heartbeat=15, max_msg_size=1024, compress=False)
+        ws = web.WebSocketResponse(timeout=2, heartbeat=15, max_msg_size=1024, compress=False)
         self.sockets.add(ws)
         sender: asyncio.Task | None = None
         try:
@@ -206,7 +206,10 @@ class ClientAPI:
                         for event in pending:
                             await ws.send_json(event)
                         after = pending[-1]["seq"]
-                await changed.wait()
+                try:
+                    await asyncio.wait_for(changed.wait(), 15)
+                except TimeoutError:
+                    continue
         except (TimeoutError, ConnectionError):
             await ws.close(code=1011, message=b"reconnect with your last event sequence")
 

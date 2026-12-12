@@ -163,7 +163,7 @@ class TaskScheduler:
                 monitor_context = copy_context()
                 monitor_context.run(_ACTION_OWNER.set, None)
                 self.monitor = asyncio.create_task(
-                    self._monitor(action_id, name, generation), context=monitor_context
+                    self._monitor(action_id, name, generation, timeout), context=monitor_context
                 )
                 self._track(self.monitor)
                 return self.result(action)
@@ -193,8 +193,20 @@ class TaskScheduler:
             await asyncio.sleep(0.25)
         return Action(id=action_id, name="", status="cancelled")
 
-    async def _monitor(self, action_id: str, name: str, generation: int) -> None:
-        action = await self._wait(action_id, generation)
+    async def _monitor(self, action_id: str, name: str, generation: int, timeout: float) -> None:
+        try:
+            async with asyncio.timeout(timeout + 1):
+                action = await self._wait(action_id, generation)
+        except TimeoutError:
+            if not self.active or self.active[0] != action_id:
+                return
+            cleanup = await self._cancel_action(action_id)
+            action = Action(
+                id=action_id,
+                name=name,
+                status="timed_out",
+                reason="持续动作监控超时。" + cleanup.message,
+            )
         if generation == self.generation and action.status in {"failed", "timed_out"}:
             LOGGER.info("持续动作 %s 结束，状态 %s，原因 %s", name, action.status, action.reason)
             if self.on_continuous_failure:

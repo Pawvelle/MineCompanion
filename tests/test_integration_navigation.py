@@ -33,8 +33,9 @@ async def test_navigation_can_be_cancelled_and_old_generation_cannot_restart():
     registry = create_registry()
     context = SkillContext(game, scheduler, "Steve", True, 0)
     task = asyncio.create_task(registry.run("navigate_to", TARGET, context))
-    while not game.snapshot.action:
-        await asyncio.sleep(0.01)
+    async with asyncio.timeout(5):
+        while not game.snapshot.action:
+            await asyncio.sleep(0.01)
     assert (await scheduler.stop()).status == "cancelled"
     assert (await task).status == "cancelled"
     assert (await registry.run("navigate_to", TARGET, context)).status == "cancelled"

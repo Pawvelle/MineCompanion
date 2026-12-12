@@ -219,7 +219,7 @@ async def test_missing_cursor_snapshots_and_simultaneous_stop_retries_wait_for_c
 
         async def cancel(self, action_id):
             self.entered.set()
-            await self.release.wait()
+            await asyncio.wait_for(self.release.wait(), 5)
             return await super().cancel(action_id)
 
     game = DelayedCancel()

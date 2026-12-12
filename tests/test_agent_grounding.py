@@ -239,7 +239,7 @@ class RetryGate:
         if self.n == 2:
             return decision(reply="我已经停止了跟随。")
         self.started.set()
-        await self.release.wait()
+        await asyncio.wait_for(self.release.wait(), 5)
         return decision(reply="我已经停止了跟随。")
 
 
@@ -251,7 +251,7 @@ async def test_stop_during_grounding_retry_drops_stale_claim():
     try:
         await agent.handle("Steve", "跟着我", 0)
         pending = asyncio.create_task(agent.handle("Steve", "休息吧", scheduler.generation))
-        await model.started.wait()
+        await asyncio.wait_for(model.started.wait(), 5)
         await agent.handle("Steve", "!stop", scheduler.generation)
         model.release.set()
         await pending

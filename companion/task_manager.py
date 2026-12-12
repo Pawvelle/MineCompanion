@@ -74,7 +74,7 @@ class TaskManager:
         self.task_queue: deque[QueuedTask] = deque(maxlen=max_queued)
 
     def push_paused(self, task: SuspendedTask | None) -> None:
-        if task is None:
+        if task is None or any(existing is task for existing in self.paused_stack):
             return
         if task.plan is not None:
             # Avoid duplicate stack entries for the exact same goal_id.
@@ -132,7 +132,16 @@ class TaskManager:
         if has_help and HELP_ACK_CHAT_RE.match(stripped):
             return "chat"
         if (has_active_plan or has_paused or has_active_action) and (
-            QUIET_CHAT_RE.match(stripped) or asks_position
+            QUIET_CHAT_RE.match(stripped)
+            or asks_position
+            or (
+                stripped.endswith(("?", "？"))
+                and not re.match(
+                    r"^(?:能否|能不能|可不可以|可以|请|帮|麻烦|你能|can you|could you|would you)",
+                    stripped,
+                    re.I,
+                )
+            )
         ):
             return "chat"
         return "command"

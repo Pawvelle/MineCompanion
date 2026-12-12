@@ -42,7 +42,7 @@ class HoldCancel(MockBridge):
         self.holds += 1
         if self.holds == 1:
             self.entered.set()
-            await self.release.wait()
+            await asyncio.wait_for(self.release.wait(), 5)
         return await super().cancel(action_id)
 
 
@@ -192,14 +192,14 @@ async def test_external_stop_suppresses_stale_success():
 
     async def slow(context: SkillContext, _: NoParameters) -> SkillResult:
         started.set()
-        await release.wait()
+        await asyncio.wait_for(release.wait(), 5)
         return SkillResult(status="succeeded", message="挖好了")
 
     registry = SkillRegistry()
     registry.register(Skill("slow", "慢动作", NoParameters, slow, 5, True, "read-only"))
     agent, game, _, scheduler = build(decision("slow"), registry=registry)
     pending = asyncio.create_task(agent.handle("Steve", "挖一下", 0))
-    await started.wait()
+    await asyncio.wait_for(started.wait(), 5)
     await agent.handle("Steve", "!stop", scheduler.generation)
     release.set()
     await pending
@@ -219,7 +219,7 @@ async def test_external_stop_during_model_stop_keeps_one_current_reply():
     try:
         await agent.handle("Steve", "跟着我", 0)
         pending = asyncio.create_task(agent.handle("Steve", "不要继续了", scheduler.generation))
-        await game.entered.wait()
+        await asyncio.wait_for(game.entered.wait(), 5)
         external = asyncio.create_task(agent.handle("Steve", "!stop", scheduler.generation))
         await asyncio.sleep(0)
         game.release.set()
@@ -280,7 +280,7 @@ async def test_timeout_does_not_override_a_newer_task():
     )
     try:
         pending = asyncio.create_task(agent.handle("Steve", "慢慢来", 0))
-        await game.entered.wait()
+        await asyncio.wait_for(game.entered.wait(), 5)
         newer = asyncio.create_task(agent.handle("Steve", "改做新任务", scheduler.generation))
         await asyncio.sleep(0)
         game.release.set()
