@@ -49,7 +49,11 @@ def test_brand_is_rasterized_from_the_same_artwork():
     from desktop.discovery import ROOT
 
     logo = ROOT / "client-mod/src/main/resources/assets/minecompanion_client/icon.png"
-    assert QImage(str(logo)).size() == render_icon(128).size()
+    fabric = QImage(str(logo))
+    reference = render_icon(128)
+    assert fabric.size() == reference.size()
+    for x, y in ((0, 0), (24, 64), (64, 64), (80, 30), (64, 117)):
+        assert fabric.pixelColor(x, y) == reference.pixelColor(x, y)
     for size in (16, 32, 128, 1024):
         image = render_icon(size)
         assert image.pixelColor(size // 2, size // 2).alpha() == 255
@@ -92,6 +96,23 @@ def test_compact_launch_navigation_and_filtered_logs(monkeypatch, tmp_path):
         assert "10:10:10" in w.output.toPlainText()
         w.navigation.button(0).click()
         assert not w.sidebar.isVisible()
+
+        w._navigate(3)
+        w.manual.setChecked(True)
+        assert w.owner_edit.isVisible() and w.mc_port_spin.isVisible()
+        w.manual.setChecked(False)
+        assert not w.owner_edit.isVisible() and not w.mc_port_spin.isVisible()
+
+        # Only save a synthetic profile. Never run the connection test.
+        monkeypatch.setattr("desktop.app.store_api_key", lambda *_: False)
+        w._navigate(2)
+        w.provider_combo.setCurrentIndex(w.provider_combo.findData("deepseek"))
+        assert not w.gguf_edit.isVisible() and "费用" in w.cost_note.text()
+        w.api_key_edit.setText("test-only")
+        w.save_profile_button.click()
+        assert "钥匙串" in w.statusBar().currentMessage()
+        assert not w.sidebar.isVisible()
+        assert "test-only" not in (tmp_path / "launcher-config.json").read_text()
     finally:
         w.close()
         end = monotonic() + 4

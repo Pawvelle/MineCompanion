@@ -561,7 +561,8 @@ class Window(QMainWindow):
         if self._save_current_profile():
             self.pages.setCurrentIndex(0)
             self.issue = ""
-            self.statusBar().showMessage("配置已保存", 2500)
+            if self.profile.provider == "local" or self.api_key_edit.text() == self.saved_key:
+                self.statusBar().showMessage("配置已保存", 2500)
 
     def _build_logs_tab(self) -> None:
         tab = QWidget()
@@ -598,7 +599,6 @@ class Window(QMainWindow):
         controls.addWidget(self.log_search, 1)
         controls.addWidget(self.log_tail)
         layout.addLayout(controls)
-        self.output.setPlaceholderText("启动伙伴后，聊天记录和运行日志会显示在这里。")
         layout.addWidget(self.output, stretch=1)
         self.pages.addWidget(tab)
 
@@ -728,7 +728,7 @@ class Window(QMainWindow):
             and self.api_key_edit.text() != self.saved_key
             and not store_api_key(profile.provider, self.api_key_edit.text())
         ):
-            self.statusBar().showMessage("钥匙串不可用，密钥更改仅在本次运行中生效。")
+            self.statusBar().showMessage("钥匙串不可用，密钥更改仅在本次运行中生效。", 9000)
         else:
             self.saved_key = self.api_key_edit.text()
         self.profile = profile
@@ -812,7 +812,7 @@ class Window(QMainWindow):
                 mc_version="26.1",
             )
         if not profile.owner_username:
-            self.issue = "请在「游戏与伙伴」中填写主玩家名。"
+            self.issue = "请在「游戏连接」中填写主玩家名。"
             return
         try:
             cfg = build_settings(profile, api_key_value=self.api_key_edit.text().strip() or None)
