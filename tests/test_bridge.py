@@ -137,3 +137,29 @@ async def test_real_bridge_disconnected_contract():
             assert len({e.session for e in events if e.type == "connection"}) >= 2
             assert [e.seq for e in events] == list(range(1, len(events) + 1))
             assert await game.events(events[-1].seq) == []
+
+
+@pytest.mark.skipif(not os.environ.get("MC_TEST_BRIDGE"), reason="requires installed Node 22")
+def test_node_perception_roundtrips_to_strict_state():
+    from companion.schemas import State
+
+    # Real JS perception, simulated Mineflayer world.
+    snapshot = subprocess.check_output(
+        [
+            "node",
+            "-e",
+            """
+        const { Vec3 } = require('vec3')
+        const bot = {
+          entity: {position: new Vec3(0,64,0)},
+          entities: {1: {name: 'cow', position: new Vec3(2,64,0)}},
+          registry: {blocksByName: {}}, findBlocks: () => []
+        }
+        console.log(JSON.stringify({connected:true,username:'Bot',
+            ...require('./perception').observe(bot)}))
+        """,
+        ],
+        cwd=ROOT / "bridge",
+        timeout=5,
+    )
+    assert State.model_validate_json(snapshot).entities[0].edible_source

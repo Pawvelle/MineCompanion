@@ -132,10 +132,10 @@ def _extract_count_arg(arguments: Mapping[str, Any]) -> int:
 
 _HARVEST_DROPS: dict[str, tuple[str, ...]] = {
     "sweet_berry_bush": ("sweet_berries",),
-    "wheat": ("wheat", "wheat_seeds"),
+    "wheat": ("wheat",),
     "carrots": ("carrot",),
-    "potatoes": ("potato", "poisonous_potato"),
-    "beetroots": ("beetroot", "beetroot_seeds"),
+    "potatoes": ("potato",),
+    "beetroots": ("beetroot",),
     "melon": ("melon_slice", "melon"),
     "hay_block": ("hay_block", "wheat"),
 }
@@ -202,6 +202,37 @@ class ExecutionVerifier:
         lowered = tool.lower()
         item_arg = _extract_item_arg(arguments)
         requested_count = _extract_count_arg(arguments)
+
+        if lowered == "hunt_food":
+            meats = {
+                "cow": "beef",
+                "pig": "porkchop",
+                "sheep": "mutton",
+                "chicken": "chicken",
+                "rabbit": "rabbit",
+            }
+            target = arguments.get("target")
+            expected = {meats[target]} if target in meats else set(meats.values())
+            expected |= {"cooked_" + item for item in expected}
+            gained = sum(max(0, delta.get(item, 0)) for item in expected)
+            if not gained or not post_state.connected:
+                return VerificationOutcome(
+                    "failed",
+                    "transient",
+                    "未确认背包新增肉类。",
+                    "重新检查背包或改找其他食物。",
+                    True,
+                    delta,
+                )
+            partial = gained < requested_count
+            return VerificationOutcome(
+                "partial" if partial else "succeeded",
+                "transient" if partial else "none",
+                f"背包新增 {gained} 份肉类。",
+                "还未达到要求的数量。" if partial else "",
+                partial,
+                delta,
+            )
 
         if any(k in lowered for k in ("collect", "mine", "gather", "dig")):
             return self._verify_collect(item_arg, requested_count, delta, result)
@@ -302,8 +333,10 @@ class ExecutionVerifier:
                 inventory_delta=delta,
             )
         expected_drops = set(self.data.block_drops(target))
-        expected_drops.update(_HARVEST_DROPS.get(target, ()))
-        expected_drops.add(target)
+        if target in _HARVEST_DROPS:
+            expected_drops = set(_HARVEST_DROPS[target])
+        else:
+            expected_drops.add(target)
         acquired = {
             name: count for name, count in delta.items() if name in expected_drops and count > 0
         }

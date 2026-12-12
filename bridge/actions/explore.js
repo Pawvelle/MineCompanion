@@ -92,7 +92,7 @@ async function explore(bot, { target, category, distance = 16, strategy = 'surfa
   })
 
   const initial = scanNow()
-  if (initial.found && !relocate) return { ...metrics(initial), strategy }
+  if (initial.found && !relocate && (target || category !== 'any')) return { ...metrics(initial), strategy }
 
   const last = explorations.get(bot) ?? 0
   const first = heading ?? last
@@ -151,7 +151,7 @@ module.exports = {
       (args.distance === undefined ||
         (Number.isSafeInteger(args.distance) && args.distance >= 4 && args.distance <= 64)) &&
       (args.strategy === undefined || ['surface', 'stairs'].includes(args.strategy)) &&
-      !(args.strategy === 'stairs' && (args.target?.endsWith('_ore') || args.target === 'ancient_debris')) &&
+      !(args.strategy === 'stairs' && (args.category === 'ore' || args.target?.endsWith('_ore') || args.target === 'ancient_debris')) &&
       (args.relocate === undefined || typeof args.relocate === 'boolean') &&
       (args.heading === undefined ||
         (Number.isSafeInteger(args.heading) && args.heading >= 0 && args.heading <= 3))

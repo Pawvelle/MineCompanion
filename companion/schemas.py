@@ -42,6 +42,7 @@ class Resource(StrictModel):
 class NearbyEntity(Resource):
     distance: float
     threat: bool
+    edible_source: bool = False
 
 
 class State(StrictModel):

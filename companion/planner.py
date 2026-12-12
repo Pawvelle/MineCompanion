@@ -867,12 +867,14 @@ class TaskRunner:
                 if (
                     skill_obj is not None
                     and skill_obj.name == "explore_area"
-                    and open_ended
+                    and (open_ended or decision.arguments.get("category") == "food")
                     and plan.owner
                     and len(plan.steps) < plan.max_steps
                 ):
                     goal_lower = plan.goal.lower()
-                    food_req = any(k in goal_lower for k in ("吃", "食物", "饿", "food", "hungry"))
+                    food_req = decision.arguments.get("category") == "food" or any(
+                        k in goal_lower for k in ("吃", "食物", "饿", "food", "hungry")
+                    )
                     if result.data.get("found_target") and food_req:
                         discovered = result.data.get("discovered") or {}
                         found_json = json.dumps(discovered, ensure_ascii=False)
@@ -883,7 +885,7 @@ class TaskRunner:
                         continue
                     if (
                         not result.data.get("found_target")
-                        and self.cognitive_mode == "advanced"
+                        and (food_req or self.cognitive_mode == "advanced")
                         and len(plan.steps) < 3
                     ):
                         plan.last_critique = (

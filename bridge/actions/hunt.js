@@ -65,7 +65,7 @@ module.exports = {
     return Object.keys(args).every(k => allowed.has(k)) &&
       (args.target === undefined || args.target === null ||
         (validIdentifier(args.target) && PASSIVE_FOOD_ANIMALS.has(args.target))) &&
-      (args.count === undefined || validCount(args.count)) &&
+      (args.count === undefined || (validCount(args.count) && args.count <= 8)) &&
       (args.max_distance === undefined ||
         (Number.isSafeInteger(args.max_distance) && args.max_distance >= 4 && args.max_distance <= 24))
   },
@@ -118,11 +118,16 @@ module.exports = {
         let lastPos = animal.position.clone()
 
         while (!signal.aborted && Date.now() < killDeadline) {
+          if (isUnsafe(bot)) {
+            complete('failed', '附近出现危险，已中止狩猎。', { code: 'unsafe', collected })
+            return
+          }
           const current = bot.entities?.[animal.id]
           if (!current || !current.isValid) {
             killed = true
             break
           }
+          if (current !== animal || !PASSIVE_FOOD_ANIMALS.has(current.name)) break
           lastPos = current.position.clone()
           const dist = bot.entity.position.distanceTo(lastPos)
           if (dist > 2.8) {
@@ -138,6 +143,8 @@ module.exports = {
               break
             }
           }
+          if (signal.aborted) return
+          if (isUnsafe(bot) || bot.entities?.[animal.id] !== animal) continue
           if (bot.entity.position.distanceTo(lastPos) <= 3.5) {
             stopMovement(bot)
             await bot.attack?.(current)
@@ -166,7 +173,7 @@ module.exports = {
           collected: 0
         })
       } else {
-        complete('failed', '附近 16 格内未发现可安全狩猎的动物。', {
+        complete('failed', `附近 ${maxDistance} 格内未发现可安全狩猎的动物。`, {
           code: 'animal_unseen',
           hunted: 0,
           collected: 0

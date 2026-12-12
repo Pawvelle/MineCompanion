@@ -311,3 +311,31 @@ def test_registry_resolve_and_task_manager_classification():
         )
         == "chat"
     )
+
+
+async def test_food_category_feedback_and_new_phrasings_in_lightweight_mode():
+    game = _ScanStubBridge()
+    scheduler = TaskScheduler(game)
+    model = MockModel(
+        [
+            Decision(tool="explore_area", arguments={"category": "food"}, reply=""),
+            Decision(tool="collect_block", arguments={"block": "sweet_berry_bush"}, reply=""),
+            Decision(tool="follow", arguments={"player": "Steve"}, reply=""),
+            Decision(tool=None, arguments={}, reply="山顶的晚霞很美。"),
+        ]
+    )
+    agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "给咱俩弄点路上能垫肚子的吧", 0)
+        assert game.snapshot.inventory == [{"name": "sweet_berries", "count": 1}]
+        await agent.handle("Steve", "贴着我的脚步走", scheduler.generation)
+        action = game.snapshot.action
+        assert action and action.name == "follow"
+        await agent.handle("Steve", "山顶的晚霞好看吗？", scheduler.generation)
+        assert game.snapshot.action.id == action.id
+        await agent.pause_task()
+        await agent.pause_task()
+        assert await agent.resume_paused(scheduler.generation)
+        assert agent.task_manager.peek_paused() is None
+    finally:
+        await scheduler.close()

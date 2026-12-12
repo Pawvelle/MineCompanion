@@ -97,3 +97,13 @@ test('hunt_food validates passive-only allowlist, hunts safely, and registers on
   assert.equal(done[0], 'succeeded')
   assert.equal(done[2].collected, 2)
 })
+
+test('26.1 harvest counts produce, not seeds, and ore search stays on surface', () => {
+  const data = require('../../bridge/node_modules/minecraft-data')('26.1')
+  const { getExpectedDrops } = require('../../bridge/actions/helpers')
+  for (const [block, item] of [['sweet_berry_bush', 'sweet_berries'], ['wheat', 'wheat'], ['beetroots', 'beetroot']]) {
+    assert.deepEqual([...getExpectedDrops({ registry: data }, data.blocksByName[block])], [item])
+  }
+  assert.equal(explore.validate({ category: 'ore', strategy: 'stairs' }), false)
+  assert.equal(hunt.validate({ count: 9 }), false)
+})

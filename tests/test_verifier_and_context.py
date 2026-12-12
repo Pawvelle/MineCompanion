@@ -190,3 +190,20 @@ def test_context_builder_stays_within_budget_and_prioritizes_goal_items():
     assert total_chars <= 5200
     assert "上次缺少木镐" in msgs[1]["content"]
     assert "stone_pickaxe" in msgs[1]["content"]
+
+
+def test_food_verification_requires_the_requested_produce_or_meat():
+    verifier = ExecutionVerifier(load_game_data("26.1"))
+    success = SkillResult(status="succeeded", data={"collected": 2})
+    for tool, args, wrong, right in [
+        ("collect_block", {"block": "wheat"}, "wheat_seeds", "wheat"),
+        ("hunt_food", {"target": "cow"}, "chicken", "beef"),
+    ]:
+        assert (
+            verifier.verify(tool, args, _state(), _state(inv=[(wrong, 2)]), success).status
+            == "failed"
+        )
+        assert (
+            verifier.verify(tool, args, _state(), _state(inv=[(right, 2)]), success).status
+            == "succeeded"
+        )

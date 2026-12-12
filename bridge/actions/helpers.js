@@ -87,6 +87,12 @@ function countInventoryMatching(bot, namesSet) {
 function getExpectedDrops(bot, blockDef) {
   const names = new Set()
   if (!blockDef) return names
+  // 26.1 block metadata omits berries and lists only seeds for some crops.
+  const produce = new Map([
+    ['sweet_berry_bush', 'sweet_berries'], ['wheat', 'wheat'],
+    ['beetroots', 'beetroot'], ['carrots', 'carrot'], ['potatoes', 'potato']
+  ])
+  if (produce.has(blockDef.name)) return new Set([produce.get(blockDef.name)])
   if (blockDef.name) names.add(blockDef.name)
   const items = bot.registry?.items || {}
   for (const drop of blockDef.drops || []) {

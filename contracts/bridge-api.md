@@ -64,3 +64,10 @@ Python 启动 Bridge 后从 stdout 的 `BRIDGE_READY <port>` 读到临时端口�
 `navigate_to` 的 `radius` 是受信任的近点导航参数，仅在 `walk_only: true` 时可用，取 0–3 的整数，按实际脚底方块到目标方块的三维欧氏距离验证。省略时仍要求到达指定格。新的 `movement` 取值 `water_recovery` 表示先完成了入水恢复，再验证导航到达。
 
 `GET /state` 增加可选的 `inventory_slots`（玩家窗口中实际已占用的槽位，含 `slot`）与 `player_positions`（当前有实体的玩家名到坐标的映射）。既有 `inventory` 和 `players` 保持原格式。
+
+## v3 环境与食物
+
+实体可选布尔字段 `edible_source` 默认为 false，仅提示食物来源。
+`hunt_food` 限 cow、pig、sheep、chicken、rabbit，可省略 target，count 为 1–8，
+max_distance 为 4–24，按实际库存增量核验。探索可选 category 为 food、wood、ore、any，
+返回 discovered 数组（kind、name、position）。矿石类别禁止 stairs。
