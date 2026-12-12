@@ -1,0 +1,134 @@
+"""Persistent non-secret launcher profile management and Settings builder."""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Literal
+
+from companion.config import Settings, load_settings
+from companion.persona import STYLE_INSTRUCTIONS, PersonaConfig
+from companion.providers import PROVIDER_PRESETS, CognitiveMode, normalize_provider
+
+
+def home_config_dir() -> Path:
+    override = os.environ.get("MINECOMPANION_HOME")
+    if override:
+        return Path(override).expanduser().resolve()
+    return (Path.home() / ".minecompanion").resolve()
+
+
+def profile_path() -> Path:
+    return home_config_dir() / "launcher-config.json"
+
+
+@dataclass
+class LauncherProfile:
+    provider: str = "local"
+    model: str = "minecompanion-local"
+    base_url: str = "http://127.0.0.1:8080/v1"
+    cognitive_mode: CognitiveMode = "lightweight"
+    gguf_path: str = "models/Qwen3.5-4B-Q4_K_M.gguf"
+    llama_server_path: str = ""
+    mc_host: str = "127.0.0.1"
+    mc_port: int = 25565
+    mc_version: str = "26.1"
+    auth: Literal["microsoft", "offline"] = "offline"
+    owner_username: str = ""
+    bot_username: str = "MineCompanion"
+    persona_preset: str = "companion"
+    persona_style: str = ""
+    auto_follow: bool = True
+    native_chat: bool = False
+    max_steps: int = 28
+    eat_threshold: float = 12.0
+    client_port: int = 0
+
+
+def load_profile(path: Path | None = None) -> LauncherProfile:
+    target = path or profile_path()
+    if not target.is_file():
+        return LauncherProfile()
+    try:
+        raw = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return LauncherProfile()
+    if not isinstance(raw, dict):
+        return LauncherProfile()
+    defaults = asdict(LauncherProfile())
+    filtered = {k: raw[k] for k in defaults if k in raw}
+    if "provider" in filtered:
+        try:
+            filtered["provider"] = normalize_provider(str(filtered["provider"]))
+        except ValueError:
+            filtered["provider"] = "local"
+    return LauncherProfile(**{**defaults, **filtered})
+
+
+def save_profile(profile: LauncherProfile, path: Path | None = None) -> Path:
+    target = path or profile_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(target.parent, 0o700)
+    except OSError:
+        pass
+    data = asdict(profile)
+    # Guard defensively so no secret key field can ever slip into launcher-config.json.
+    for forbidden in ("api_key", "token", "secret", "password"):
+        data.pop(forbidden, None)
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, target)
+    return target
+
+
+def build_settings(
+    profile: LauncherProfile,
+    *,
+    api_key_value: str | None = None,
+    edition: str = "full",
+) -> Settings:
+    kind = normalize_provider(profile.provider)
+    preset = PROVIDER_PRESETS[kind]
+    model_cfg: dict = {
+        "model_path": profile.gguf_path or "models/Qwen3.5-4B-Q4_K_M.gguf",
+        "base_url": profile.base_url or preset.default_base_url or None,
+        "model": profile.model or preset.default_model or None,
+        "api_key_env": preset.api_key_env,
+    }
+    if profile.llama_server_path:
+        model_cfg["llama_server"] = profile.llama_server_path
+    if api_key_value:
+        model_cfg["api_key"] = api_key_value
+
+    preset_name = (
+        profile.persona_preset if profile.persona_preset in STYLE_INSTRUCTIONS else "companion"
+    )
+    persona = PersonaConfig(
+        name=profile.bot_username or "MineCompanion",
+        style=preset_name,
+        owner_title=profile.persona_style or "",
+    )
+    overrides = {
+        "provider": kind,
+        "game": {
+            "host": profile.mc_host or "127.0.0.1",
+            "port": profile.mc_port,
+            "version": profile.mc_version or "26.1",
+            "auth": profile.auth,
+            "owner_username": profile.owner_username,
+            "bot_username": profile.bot_username or "MineCompanion",
+        },
+        "model": model_cfg,
+        "agent": {
+            "max_steps": max(1, min(30, int(profile.max_steps))),
+            "native_chat": bool(profile.native_chat),
+            "auto_follow": bool(profile.auto_follow),
+            "cognitive_mode": profile.cognitive_mode,
+            "eat_threshold": max(1.0, min(19.0, float(profile.eat_threshold))),
+            "persona": persona.model_dump(),
+        },
+    }
+    return load_settings(edition, None, overrides)
