@@ -148,8 +148,11 @@ async def test_mid_task_stop_disconnect_and_new_task_override():
     world = SimulatedWorld(inventory={}, resources=["oak_log", "stone"])
     registry = build_simulated_registry(world)
 
-    # Slow collect_block so we can inject !stop, disconnect, and override deterministically.
+    # Inject each interruption only after the corresponding mock decision was consumed.
+    collecting = asyncio.Event()
+
     async def slow_collect(context: SkillContext, params: CollectParams) -> SkillResult:
+        collecting.set()
         await asyncio.sleep(0.03)
         if context.generation != context.scheduler.generation:
             return SkillResult(status="cancelled", message="已取消")
@@ -165,7 +168,7 @@ async def test_mid_task_stop_disconnect_and_new_task_override():
     model = MockModel([_d("collect_block", block="oak_log", count=3)])
     agent = Agent(world, model, registry, sched, Memory(None), "Steve")
     t1 = asyncio.create_task(agent.handle("Steve", "帮我做一把石镐", 0))
-    await asyncio.sleep(0.01)
+    await asyncio.wait_for(collecting.wait(), timeout=5)
     await agent.handle("Steve", "!stop", 0)
     await t1
     assert agent.last_plan is not None and agent.last_plan.termination == "cancelled"
@@ -183,8 +186,9 @@ async def test_mid_task_stop_disconnect_and_new_task_override():
         Memory(None),
         "Steve",
     )
+    collecting.clear()
     t2 = asyncio.create_task(agent2.handle("Steve", "帮我做一把石镐", 0))
-    await asyncio.sleep(0.01)
+    await asyncio.wait_for(collecting.wait(), timeout=5)
     world2.snapshot.connected = False
     await agent2._invalidate()
     await t2
@@ -216,8 +220,9 @@ async def test_mid_task_stop_disconnect_and_new_task_override():
         Memory(None),
         "Steve",
     )
+    collecting.clear()
     old_task = asyncio.create_task(agent3.handle("Steve", "帮我做一把石镐", 0))
-    await asyncio.sleep(0.01)
+    await asyncio.wait_for(collecting.wait(), timeout=5)
     await agent3.handle("Steve", "查一下状态", 0)
     await old_task
     assert any("X 0.0" in r for r in world3.replies)
