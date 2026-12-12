@@ -54,21 +54,21 @@ def sheet(model: str) -> QImage:
 
 
 def hair(face: str, outer: bool) -> list[str]:
-    # Break the highlight at the part. Repeat the light band one step down
-    # at the back, keeping both edges aligned with the crown.
+    # The crown wraps over the front edge. Run a shallow, off-centre part
+    # towards the gap in the fringe so the two sweeps read even from above.
     if face == "top":
         rows = [
             "DCCDDCCD",
-            "CCBDDBCC",
-            "CBBDCBBC",
-            "BABDDBAB",
-            "BBBCDDBB",
-            "CBBCDDBC",
-            "CCCCDCCC",
+            "CCCDCCBC",
+            "CBBDCCBC",
+            "CBBDDBBC",
+            "CCBCDDBB",
+            "CCCBDDCB",
+            "CBBCDCCB",
             "DBBCDCBC",
         ]
         if outer:
-            rows[2:6] = ["CBB.CBBC", "BAB.DBAB", "BBBC..BB", "CBBC.DBC"]
+            rows[2:6] = ["CBB.CCBC", "CBB.DBBC", "CCBC..BB", "CCCB.DCB"]
         return rows
     if face == "bottom":
         if outer:
@@ -91,16 +91,16 @@ def hair(face: str, outer: bool) -> list[str]:
     if face == "back":
         rows = [
             "DCCDDCCD",
-            "CCCCCCCC",
-            "CBBCCBBC",
-            "BAACCBAB",
-            "BCDBBDCB",
-            "CCDCCCDC",
+            "CCCDCCBC",
+            "CBCBCBBC",
+            "BABBCBAC",
+            "BBCCBBCB",
+            "CBCCBCDC",
             "CCDDCCED",
             "DDEEDDDE",
         ]
         if outer:
-            rows[4:] = ["BC.BBD.B", "CC.CCC.C", "CC..CC..", "....D..."]
+            rows[4:] = ["BB.CBB.B", "CB.CBC.C", "CC..CC..", "....D..."]
         return rows
     # Work from the temple towards the nape, then mirror the complete lock and clip.
     rows = [
