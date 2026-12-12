@@ -127,6 +127,23 @@ def test_pink_crown_continues_into_fringe(model):
             assert all(color.red() > color.blue() > color.green() for color in visible)
 
 
+@pytest.mark.parametrize("model", ["classic", "slim"])
+def test_single_shadow_row_below_skirt(model):
+    image = Skin(model).image()
+    shadow = {"#d3bfd1", "#c7b4c8"}
+    for name in ("left_leg", "right_leg"):
+        leg = parts(model)[name]
+        for outer in (False, True):
+            faces = leg.faces(outer)
+            for side in ("front", "back", "left", "right"):
+                tile = image.copy(*faces[side])
+                for x in range(tile.width()):
+                    column = [tile.pixelColor(x, y).name() for y in range(tile.height())]
+                    assert [y for y, color in enumerate(column) if color in shadow] == [2]
+                    if side in ("front", "back"):
+                        assert (column[2] == "#c7b4c8") == (column[1] == "#f0a8bf")
+
+
 @pytest.mark.parametrize("back", [False, True])
 def test_preview_hair_part_does_not_show_background(back):
     image = preview(Skin(), back=back, size=740)

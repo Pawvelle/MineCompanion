@@ -26,6 +26,8 @@ INK = {
     "W": "#FFFCF8",
     "w": "#EFE6EE",
     "v": "#DCCBD8",
+    "h": "#D3BFD1",
+    "u": "#C7B4C8",
     "0": "#524153",
     "1": "#7F5768",
     "2": "#B96A85",
@@ -52,21 +54,21 @@ def sheet(model: str) -> QImage:
 
 
 def hair(face: str, outer: bool) -> list[str]:
-    # The crown wraps over the front edge. Run a shallow, off-centre part
-    # towards the gap in the fringe so the two sweeps read even from above.
+    # Break the highlight at the part. Repeat the light band one step down
+    # at the back, keeping both edges aligned with the crown.
     if face == "top":
         rows = [
             "DCCDDCCD",
-            "CCCDCCBC",
-            "CBBDCCBC",
-            "CBBDDBBC",
-            "CCBCDDBB",
-            "CCCBDDCB",
-            "CBBCDCCB",
+            "CCBDDBCC",
+            "CBBDCBBC",
+            "BABDDBAB",
+            "BBBCDDBB",
+            "CBBCDDBC",
+            "CCCCDCCC",
             "DBBCDCBC",
         ]
         if outer:
-            rows[2:6] = ["CBB.CCBC", "CBB.DBBC", "CCBC..BB", "CCCB.DCB"]
+            rows[2:6] = ["CBB.CBBC", "BAB.DBAB", "BBBC..BB", "CBBC.DBC"]
         return rows
     if face == "bottom":
         if outer:
@@ -89,16 +91,16 @@ def hair(face: str, outer: bool) -> list[str]:
     if face == "back":
         rows = [
             "DCCDDCCD",
-            "CCCDCCBC",
-            "CBCBCBBC",
-            "BABBCBAC",
-            "BBCCBBCB",
-            "CBCCBCDC",
+            "CCCCCCCC",
+            "CBBCCBBC",
+            "BAACCBAB",
+            "BCDBBDCB",
+            "CCDCCCDC",
             "CCDDCCED",
             "DDEEDDDE",
         ]
         if outer:
-            rows[4:] = ["BB.CBB.B", "CB.CBC.C", "CC..CC..", "....D..."]
+            rows[4:] = ["BC.BBD.B", "CC.CCC.C", "CC..CC..", "....D..."]
         return rows
     # Work from the temple towards the nape, then mirror the complete lock and clip.
     rows = [
@@ -200,18 +202,16 @@ def paint(name: str, face: str, w: int, h: int, outer: bool) -> list[str]:
         if face == name.split("_")[0] and outer:
             rows[7:10] = ["WWWW", "W44W", "4334"]
         return rows
-    # A single pleat continues across the jacket/trouser seam on each leg.
-    pleat = "5455"
-    if outer:
-        rows = [c * w for c in "445w...w..1."]
-        if face in ("front", "back"):
-            rows[:4] = [pleat, pleat, "wwww", "..WW"]
-        if face == "front":
-            rows[7:11] = ["WWWW", "....", "....", "1111"]
-    else:
-        rows = [c * w for c in "445wvwWw1w10"]
-        if face in ("front", "back"):
-            rows[:2] = [pleat, pleat]
+    # The shadow sits directly below the two pink rows on both layers.
+    rows = [c * w for c in ("44hw...w..1." if outer else "44hwvwWw1w10")]
+    if face in ("front", "back"):
+        # One darker pixel under each fold, mirrored with the pleat.
+        rows[:3] = ["5455", "5455", "huhh"]
+        if outer:
+            rows[3] = "..WW"
+            if face == "front":
+                rows[7:11] = ["WWWW", "....", "....", "1111"]
+        else:
             rows[3:8] = ["wwwv", "vvvv", "wwwv", "WWwv", "wwwv"]
     if (name == "left_leg" and face == "front") or (name == "right_leg" and face == "back"):
         return [row[::-1] for row in rows]
