@@ -54,8 +54,8 @@ public final class CompanionApiClient implements AutoCloseable {
     private volatile boolean autoReconnect = true;
     private volatile int reconnectAttempt = 0;
     private ScheduledFuture<?> reconnectFuture;
-    private final AtomicBoolean syncInFlight = new AtomicBoolean(false);
-    private long connectionGeneration = 0L;
+    private volatile AtomicBoolean syncInFlight = new AtomicBoolean(false);
+    private volatile long connectionGeneration = 0L;
 
     public CompanionApiClient(
             CompanionStore store,
@@ -103,6 +103,10 @@ public final class CompanionApiClient implements AutoCloseable {
         return UUID.randomUUID().toString().replace("-", "");
     }
 
+    public boolean canAutoDiscover() {
+        return !closed.get() && !manualDisconnect && autoReconnect;
+    }
+
     public void setAutoReconnect(boolean autoReconnect) {
         this.autoReconnect = autoReconnect;
     }
@@ -121,6 +125,7 @@ public final class CompanionApiClient implements AutoCloseable {
         boolean sameCredential = credential.equals(this.activeCredential);
         this.activeCredential = credential;
         if (!sameCredential) {
+            syncInFlight = new AtomicBoolean(false);
             uiExecutor.execute(store::resetForNewConnection);
         }
         openWebSocket(null, -1L);
@@ -203,27 +208,32 @@ public final class CompanionApiClient implements AutoCloseable {
         scheduler.execute(() -> openWebSocket(cursorSession, afterSeq));
     }
 
-    private synchronized void scheduleReconnectBackoff(boolean tryReloadCredential) {
+    private synchronized void scheduleReconnectBackoff() {
         if (closed.get() || manualDisconnect || !autoReconnect) {
             return;
         }
         cancelReconnectTimer();
         reconnectAttempt++;
         long delayMs = Math.min(10000L, 1000L * (1L << Math.min(reconnectAttempt - 1, 3)));
+        long expected = connectionGeneration;
         reconnectFuture = scheduler.schedule(() -> {
             if (closed.get() || manualDisconnect) {
                 return;
             }
-            if (tryReloadCredential && credentialReloader != null) {
-                CredentialFile reloaded = credentialReloader.get();
-                if (reloaded != null && !reloaded.equals(activeCredential)) {
-                    connect(reloaded);
-                    return;
-                }
-            }
+            CredentialFile reloaded = credentialReloader == null ? null : credentialReloader.get();
             String currentSession = store.session();
             long seq = store.lastAppliedWsSeq();
-            openWebSocket(currentSession.isEmpty() ? null : currentSession, seq);
+            synchronized (CompanionApiClient.this) {
+                if (!canAutoDiscover() || expected != connectionGeneration) return;
+                if (reloaded != null && !reloaded.equals(activeCredential)) {
+                    connect(reloaded);
+                } else if (reloaded == null && activeCredential.sourcePath() != null
+                        && credentialReloader != null) {
+                    scheduleReconnectBackoff();
+                } else {
+                    openWebSocket(currentSession.isEmpty() ? null : currentSession, seq);
+                }
+            }
         }, delayMs, TimeUnit.MILLISECONDS);
     }
 
@@ -242,8 +252,6 @@ public final class CompanionApiClient implements AutoCloseable {
             activeSocket = null;
         }
         String raw = err == null ? "" : String.valueOf(err.getMessage());
-        boolean likelyAuthOrRestart = raw.contains("401") || raw.contains("403")
-                || raw.toLowerCase().contains("connection refused");
         String banner = raw.contains("401")
                 ? ErrorLocalizer.localizeApiError(401, "unauthorized")
                 : ErrorLocalizer.localizeTransportFailure(SecretRedactor.redact(raw, cred.token()));
@@ -251,7 +259,15 @@ public final class CompanionApiClient implements AutoCloseable {
                 autoReconnect ? WsStatus.RECONNECTING : WsStatus.ERROR,
                 banner
         ));
-        scheduleReconnectBackoff(likelyAuthOrRestart);
+        scheduleReconnectBackoff();
+    }
+
+    private void applyIfCurrent(CredentialFile cred, Runnable update) {
+        uiExecutor.execute(() -> {
+            if (!closed.get() && !manualDisconnect && cred.equals(activeCredential)) {
+                update.run();
+            }
+        });
     }
 
     public CompletableFuture<AgentSnapshot> fetchSnapshot() {
@@ -264,18 +280,19 @@ public final class CompanionApiClient implements AutoCloseable {
                 .thenApply(resp -> {
                     ensureOkJson(resp, cred);
                     AgentSnapshot snap = ClientJsonParser.parseSnapshot(ClientJsonParser.parseObject(resp.body()));
-                    uiExecutor.execute(() -> store.applyHttpSnapshot(snap));
+                    applyIfCurrent(cred, () -> store.applyHttpSnapshot(snap));
                     return snap;
                 });
     }
 
     public CompletableFuture<Void> fetchHistoryAndConfig() {
-        if (!syncInFlight.compareAndSet(false, true)) {
+        AtomicBoolean syncing = syncInFlight;
+        if (!syncing.compareAndSet(false, true)) {
             return CompletableFuture.completedFuture(null);
         }
         CredentialFile cred = activeCredential;
         if (cred == null) {
-            syncInFlight.set(false);
+            syncing.set(false);
             return CompletableFuture.completedFuture(null);
         }
         CompletableFuture<Void> historyFuture = httpClient
@@ -283,17 +300,17 @@ public final class CompanionApiClient implements AutoCloseable {
                 .thenAccept(resp -> {
                     ensureOkJson(resp, cred);
                     ChatHistoryPage page = ClientJsonParser.parseChatHistory(ClientJsonParser.parseObject(resp.body()));
-                    uiExecutor.execute(() -> store.mergeChatHistory(page));
+                    applyIfCurrent(cred, () -> store.mergeChatHistory(page));
                 });
         CompletableFuture<Void> configFuture = httpClient
                 .sendAsync(authorizedGet(cred, "/v1/config"), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
                 .thenAccept(resp -> {
                     ensureOkJson(resp, cred);
                     ConfigEnvelope env = ClientJsonParser.parseConfigEnvelope(ClientJsonParser.parseObject(resp.body()));
-                    uiExecutor.execute(() -> store.applyConfig(env.session(), env.config()));
+                    applyIfCurrent(cred, () -> store.applyConfig(env.session(), env.config()));
                 });
         return CompletableFuture.allOf(historyFuture, configFuture)
-                .whenComplete((ignored, err) -> syncInFlight.set(false));
+                .whenComplete((ignored, err) -> syncing.set(false));
     }
 
     public CompletableFuture<CommandOutcome> sendChat(String text) {
@@ -422,7 +439,7 @@ public final class CompanionApiClient implements AutoCloseable {
         return submitCommandWithSafeRetry(commandId, rawJson, REQUEST_TIMEOUT, 1)
                 .thenApply(outcome -> {
                     if (outcome.isOk() && outcome.config() != null) {
-                        String currentSession = store.session();
+                        String currentSession = payload.get("session").getAsString();
                         uiExecutor.execute(() -> store.applyConfig(currentSession, outcome.config()));
                     } else if (!outcome.isOk()) {
                         uiExecutor.execute(() -> store.showTransientNotice(outcome.localizedMessage(), 5000L));
@@ -437,7 +454,7 @@ public final class CompanionApiClient implements AutoCloseable {
         if (currentSession.isBlank() && cred != null) {
             currentSession = cred.session();
         }
-        if (cred == null || currentSession.isBlank()) {
+        if (closed.get() || manualDisconnect || cred == null || currentSession.isBlank()) {
             return null;
         }
         JsonObject obj = new JsonObject();
@@ -476,7 +493,8 @@ public final class CompanionApiClient implements AutoCloseable {
                 })
                 .thenCompose(result -> {
                     if (result.error != null) {
-                        if (remainingRetries > 0 && isRetryableTimeout(result.error)) {
+                        if (remainingRetries > 0 && cred.equals(activeCredential) && !closed.get()
+                                && !manualDisconnect && isRetryableTimeout(result.error)) {
                             return submitCommandWithSafeRetry(commandId, rawJson, timeout, remainingRetries - 1);
                         }
                         String msg = ErrorLocalizer.localizeTransportFailure(
@@ -578,6 +596,7 @@ public final class CompanionApiClient implements AutoCloseable {
     public void close() {
         if (closed.compareAndSet(false, true)) {
             disconnect(true);
+            httpClient.shutdownNow();
             scheduler.shutdownNow();
         }
     }
@@ -638,7 +657,6 @@ public final class CompanionApiClient implements AutoCloseable {
 
         @Override
         public CompletionStage<?> onClose(WebSocket webSocket, int statusCode, String reason) {
-            boolean reloadCred = statusCode == 1001 || statusCode == 1008;
             synchronized (CompanionApiClient.this) {
                 if (generation != connectionGeneration || closed.get() || manualDisconnect) {
                     return null;
@@ -654,7 +672,7 @@ public final class CompanionApiClient implements AutoCloseable {
                     autoReconnect ? WsStatus.RECONNECTING : WsStatus.DISCONNECTED,
                     autoReconnect ? banner : null
             ));
-            scheduleReconnectBackoff(reloadCred);
+            scheduleReconnectBackoff();
             return null;
         }
 

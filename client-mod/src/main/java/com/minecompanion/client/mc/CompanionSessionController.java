@@ -88,7 +88,7 @@ public final class CompanionSessionController {
     public void onClientTick() {
         long now = System.currentTimeMillis();
         WsStatus status = store.wsStatus();
-        if (status == WsStatus.DISCONNECTED && preferences.autoReconnect()
+        if (status == WsStatus.DISCONNECTED && apiClient.canAutoDiscover()
                 && now - lastDiscoverAttemptMs >= AUTO_DISCOVER_INTERVAL_MS) {
             lastDiscoverAttemptMs = now;
             CredentialFile cred = resolvePreferredCredential();

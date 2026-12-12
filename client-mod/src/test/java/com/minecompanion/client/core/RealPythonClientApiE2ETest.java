@@ -24,13 +24,11 @@ import org.junit.jupiter.api.Test;
  */
 class RealPythonClientApiE2ETest {
 
-    private static final Path PYTHON_BIN = Files.isExecutable(Path.of("/opt/anaconda3/bin/python"))
-            ? Path.of("/opt/anaconda3/bin/python")
-            : Path.of("/opt/anaconda3/envs/minecompanion/bin/python");
+    private static final String PYTHON_BIN =
+            System.getenv().getOrDefault("MINECOMPANION_PYTHON", "python");
 
     @Test
     void connectsAndExecutesRealProtocolAgainstPythonClientApi() throws Exception {
-        assumeTrue(Files.isExecutable(PYTHON_BIN), "Python binary not installed");
         Path repoRoot = Path.of("..").toAbsolutePath().normalize();
         assumeTrue(Files.isRegularFile(repoRoot.resolve("companion/client_api.py")), "Missing companion/client_api.py");
 
@@ -74,13 +72,20 @@ class RealPythonClientApiE2ETest {
                 asyncio.run(run_server())
                 """;
 
-        ProcessBuilder pb = new ProcessBuilder(PYTHON_BIN.toString(), "-c", pyScript);
+        ProcessBuilder pb = new ProcessBuilder(PYTHON_BIN, "-c", pyScript);
         pb.directory(repoRoot.toFile());
-        pb.redirectErrorStream(false);
+        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
         Process proc = pb.start();
         try (var stdin = new OutputStreamWriter(proc.getOutputStream(), StandardCharsets.UTF_8);
              var stdout = new BufferedReader(new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
 
+            waitUntil(() -> {
+                try {
+                    return stdout.ready() || !proc.isAlive();
+                } catch (java.io.IOException exc) {
+                    throw new java.io.UncheckedIOException(exc);
+                }
+            }, 10000L);
             String credPathLine = stdout.readLine();
             assertNotNull(credPathLine, "Python ClientAPI failed to emit credential path");
             Path credPath = Path.of(credPathLine.trim());
@@ -130,6 +135,7 @@ class RealPythonClientApiE2ETest {
                 // 4. Reconnect with cursor and verify incremental replay continues cleanly
                 long seqBefore = store.lastAppliedWsSeq();
                 client.disconnect(true);
+                assertFalse(client.canAutoDiscover());
                 client.connect(cred);
                 waitUntil(() -> store.wsStatus() == WsStatus.CONNECTED, 5000L);
                 CommandOutcome chat2 = client.sendChat("今天适合盖房子吗？").get(5, TimeUnit.SECONDS);
@@ -139,9 +145,13 @@ class RealPythonClientApiE2ETest {
             } finally {
                 stdin.write("\n");
                 stdin.flush();
-                proc.waitFor(5, TimeUnit.SECONDS);
-                if (proc.isAlive()) {
+            }
+        } finally {
+            if (!proc.waitFor(5, TimeUnit.SECONDS)) {
+                proc.destroy();
+                if (!proc.waitFor(2, TimeUnit.SECONDS)) {
                     proc.destroyForcibly();
+                    assertTrue(proc.waitFor(2, TimeUnit.SECONDS));
                 }
             }
         }

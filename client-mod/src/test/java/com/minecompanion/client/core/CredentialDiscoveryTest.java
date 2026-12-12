@@ -15,6 +15,16 @@ import org.junit.jupiter.api.io.TempDir;
 class CredentialDiscoveryTest {
 
     @Test
+    void ignoresExitedBackend(@TempDir Path tempDir) throws Exception {
+        Path stale = tempDir.resolve("client-v1-56123.json");
+        Files.writeString(stale, """
+                {"host":"127.0.0.1","port":56123,"token":"example","session":"stale","pid":2147483647}
+                """);
+        org.junit.jupiter.api.Assertions.assertThrows(java.io.IOException.class,
+                () -> CredentialFile.load(stale));
+    }
+
+    @Test
     void prefersActiveClientAutoDiscoveryAndRedactsToken(@TempDir Path tempDir) throws Exception {
         Path homeDir = tempDir.resolve("mc_home");
         Files.createDirectories(homeDir);

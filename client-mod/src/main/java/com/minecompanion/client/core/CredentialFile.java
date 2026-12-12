@@ -68,6 +68,12 @@ public final class CredentialFile {
         String content = Files.readString(path, StandardCharsets.UTF_8);
         try {
             JsonObject obj = JsonParser.parseString(content).getAsJsonObject();
+            if (obj.has("pid") && !obj.get("pid").isJsonNull()) {
+                long pid = obj.get("pid").getAsLong();
+                if (pid <= 0 || ProcessHandle.of(pid).filter(ProcessHandle::isAlive).isEmpty()) {
+                    throw new IOException("凭证属于已退出的后端");
+                }
+            }
             String host = obj.has("host") && !obj.get("host").isJsonNull() ? obj.get("host").getAsString() : "";
             int port = obj.has("port") && !obj.get("port").isJsonNull() ? obj.get("port").getAsInt() : -1;
             String token = obj.has("token") && !obj.get("token").isJsonNull() ? obj.get("token").getAsString() : "";
@@ -83,10 +89,10 @@ public final class CredentialFile {
                     session,
                     botUsername
             );
-        } catch (JsonSyntaxException | IllegalStateException | ClassCastException exc) {
+        } catch (JsonSyntaxException | IllegalStateException | ClassCastException | UnsupportedOperationException exc) {
             throw new IOException("凭证文件格式无效: " + path.getFileName(), exc);
         } catch (IllegalArgumentException exc) {
-            throw new IOException(exc.getMessage(), exc);
+            throw new IOException("凭证字段无效", exc);
         }
     }
 
