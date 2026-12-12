@@ -42,6 +42,17 @@ HOLDOUT = (
 )
 
 
+# Fresh transfer set after implementing local catalog retrieval.
+TRANSFER = (
+    ("transport", "给我这里的农场准备两扇橡木栅栏门，留在你包里", {"oak_fence_gate": 2}),
+    ("decor", "营地门口要两块橡木告示牌和四支火把，麻烦备一下", {"oak_sign": 2, "torch": 4}),
+    ("materials", "Please make six stone slabs", {"stone_slab": 6}),
+    ("utility", "帮忙造一个烟熏炉", {"smoker": 1}),
+    ("relative", "做四根木棍|现在需要总共十二根，麻烦补齐", {"stick": 12}),
+    ("theory", "假如只有木材，你会怎么规划第一晚？", {}),
+)
+
+
 async def evaluate(model, name: str, prompt: str, wanted: dict[str, int]) -> dict:
     world = SimulatedWorld(
         inventory={"coal": 6},
@@ -95,14 +106,17 @@ async def evaluate(model, name: str, prompt: str, wanted: dict[str, int]) -> dic
 
 async def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--holdout", action="store_true")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--holdout", action="store_true")
+    group.add_argument("--transfer", action="store_true")
     args = parser.parse_args()
     cfg = load_settings("full", None, {"provider": "local"})
     if cfg.provider != "local":
         raise ValueError("Local model required")
     cfg.model.temperature = 0.0
     async with asyncio.timeout(600), model_provider(cfg) as model:
-        for case in HOLDOUT if args.holdout else CASES:
+        cases = TRANSFER if args.transfer else HOLDOUT if args.holdout else CASES
+        for case in cases:
             print(json.dumps(await evaluate(model, *case), ensure_ascii=False), flush=True)
 
 
