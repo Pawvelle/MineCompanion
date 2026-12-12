@@ -233,3 +233,39 @@ async def test_idle_sensing_and_private_sighting_do_not_restart_or_broadcast():
         assert not world.replies and not agent.model.prompts and not plan.steps
     finally:
         await agent.scheduler.close()
+
+
+async def test_unbound_expensive_inference_needs_confirmation_before_first_effect():
+    world = SimulatedWorld()
+    agent = scripted(world, {"items": {"barrel": 32}})
+    try:
+        await agent.handle("Steve", "替我筹备一批吧", 0)
+        assert not world.inv and not agent.last_plan.steps
+        assert agent.last_plan.termination == "blocked" and "？" in world.replies[-1]
+    finally:
+        await agent.scheduler.close()
+
+
+async def test_repeated_read_only_proposal_cannot_complete_imperative():
+    world = SimulatedWorld()
+    agent = scripted(world)
+    agent.model.decisions.extend(
+        [Decision(tool="recipe", arguments={"item": "bowl"}, reply="")] * 2
+    )
+    try:
+        await agent.handle("Steve", "制作一个碗", 0)
+        assert not world.inv and not agent.last_plan.steps
+        assert agent.last_plan.termination == "blocked"
+        assert '"name":"recipe"' not in agent.model.prompts[0][0]["content"]
+    finally:
+        await agent.scheduler.close()
+
+
+async def test_read_only_advice_checks_disjoint_ingredients_against_all_variants():
+    from companion.objectives import RecipeQuery
+
+    world = SimulatedWorld()
+    state = await world.state()
+    query = RecipeQuery(item="stick")
+    assert "不能" in query.answer(world.data, state, "假如只用圆石做木棍呢")
+    assert "不能" not in query.answer(world.data, state, "假如只用橡木木板做木棍呢")

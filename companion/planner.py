@@ -171,6 +171,28 @@ def parse_goal_intent(data: GameData, text: str, player: str) -> tuple[str | Non
     return target_item, count, deliver_to
 
 
+def _imperative(text: str, *, routing: bool) -> bool:
+    """Narrow tool choices more readily than inferring authorization to act."""
+    stem = re.sub(
+        r"^(?:(?:please|help me)\s+|(?:请帮我|请|帮我|然后|你自己)?(?:从零开始)?)",
+        "",
+        _normalize_tools(text.strip().lower()),
+        count=1,
+    )
+    if routing:
+        return any(
+            stem.startswith(verb + " " if verb.isascii() else verb)
+            for verb in (*CRAFT_VERBS, *SMELT_VERBS)
+            if verb != "find" and not verb.startswith("找")
+        )
+    return bool(
+        re.match(
+            r"^(?:挖|采集|收集|找点|找些|做|制作|合成|烧炼|熔炼|(?:mine|collect|make|craft|smelt)\s+)",
+            stem,
+        )
+    )
+
+
 def _is_item_workflow_tool(tool_name: str | None) -> bool:
     if not tool_name:
         return False
@@ -447,7 +469,12 @@ class TaskRunner:
             if "obtain" in tools and not open_ended:
                 offered = [t for t in tools if t not in {"craft_item", "smelt_item"}]
                 if plan.target_item and not plan.navigation_target and not plan.return_to_player:
-                    offered = [t for t in offered if t in {"obtain", "recipe", "locate"}]
+                    # Keep only goal types consistent with the speaker's request.
+                    # A read-only lookup can never discharge an acquisition.
+                    if plan.batch or self._explicit_item_request(plan, routing=True):
+                        offered = ["obtain"]
+                    else:
+                        offered = [t for t in offered if t in {"obtain", "recipe", "locate"}]
             else:
                 goal_hint = self._build_item_goal_hint(plan, state)
             extra_note = ""
@@ -476,7 +503,7 @@ class TaskRunner:
 
             candidates = (
                 self.data.resolve_item_alias(_normalize_tools(plan.goal))
-                if "recipe" in offered
+                if "recipe" in offered or "obtain" in offered
                 else ()
             )
 
@@ -486,6 +513,11 @@ class TaskRunner:
                 if focus and plan.owner and "obtain" in offered and not candidates
                 else {}
             )
+            if "obtain" in offered and not (candidates or references or open_ended):
+                extra_note += (
+                    "未找到明确物品名或上次成品。可按本轮具体用途推断，"
+                    "没有明确对象或用途时用 tool=null 询问玩家，不要根据背包或环境猜测。"
+                )
             messages = self.context_builder.build_messages(
                 player=plan.player,
                 owner=plan.owner,
@@ -556,6 +588,8 @@ class TaskRunner:
                     return plan
                 try:
                     if decision.tool == "locate":
+                        if "locate" not in offered:
+                            raise ValueError("observation is not acquisition")
                         survey = SurveyObjective.model_validate(decision.arguments)
                         survey.names(self.data)
                         plan.survey = survey
@@ -575,6 +609,8 @@ class TaskRunner:
                                 "若只在咨询，则回答问题，不执行。"
                             )
                             continue
+                        if "recipe" not in offered:
+                            raise ValueError("lookup is not acquisition")
                         plan.final_reply = answer
                         plan.termination = "completed"
                         return plan
@@ -613,6 +649,10 @@ class TaskRunner:
                     return plan
                 if plan.survey is not None:
                     return await self.policy.survey(plan, context, plan.survey)
+                if not self._grounded_budget(
+                    plan, state, targets, candidates, references, open_ended
+                ):
+                    return self._clarify(plan)
                 if not transfer:
                     plan.deliver_to = None
                 plan.target_item, plan.target_count = targets[0]
@@ -805,6 +845,10 @@ class TaskRunner:
                 continue
 
             if not plan.steps and item_decision and self._can_run_deterministic(plan, set(tools)):
+                if not self._grounded_budget(
+                    plan, state, plan.outstanding(), candidates, references, open_ended
+                ):
+                    return self._clarify(plan)
                 done = await self.policy.pursue(plan, context, set(tools))
                 if done is not None:
                     return done
@@ -954,8 +998,50 @@ class TaskRunner:
         plan.final_reply = plan.last_failure or "已达到决策步数上限。"
         return plan
 
+    def _grounded_budget(
+        self,
+        plan: TaskPlan,
+        state: State,
+        targets: tuple[tuple[str, int], ...],
+        candidates: tuple[str, ...] | list[str],
+        references: dict[str, str],
+        open_ended: bool,
+    ) -> bool:
+        """Budget implicit substitutions by both operations and raw units.
+
+        A single collection can modify many blocks. No estimate can authorize
+        handing items to someone else. Explicitly named items use normal limits.
+        """
+        if open_ended or all(
+            name in candidates
+            or name in references.values()
+            or (candidates and name == plan.target_item)
+            for name, _ in targets
+        ):
+            return True
+        if plan.deliver_to or not plan.owner:
+            return False
+        estimate = plan_item_batch(
+            self.data,
+            targets,
+            self.data.normalize_inventory(state.inventory),
+            [r.name for r in state.resources],
+        )
+        effort = sum(estimate.missing_raw.values()) + len(estimate.steps)
+        return effort <= plan.max_steps - len(plan.steps)
+
     @staticmethod
-    def _explicit_item_request(plan: TaskPlan) -> bool:
+    def _clarify(plan: TaskPlan) -> TaskPlan:
+        plan.termination = "blocked"
+        plan.final_reply = (
+            "Which item do you mean, and how many?"
+            if plan.goal.isascii()
+            else "你想要哪种物品，大概需要多少？"
+        )
+        return plan
+
+    @staticmethod
+    def _explicit_item_request(plan: TaskPlan, *, routing: bool = False) -> bool:
         # A model can decline based on a previous failure. Recheck clear owner requests
         # against live inventory instead of trusting stale dialogue.
         return bool(
@@ -964,10 +1050,6 @@ class TaskRunner:
             and without_coordinate_references(plan.goal) == plan.goal
             and not is_hypothetical(plan.goal)
             and not re.search(r"[?？]|不要|不用|先别|取消|怎么|是否|能不能|\bif\b", plan.goal, re.I)
-            and re.match(
-                r"^(?:(?:请|帮我|请帮我|然后|你自己)?(?:从零开始)?(?:挖|采集|收集|找点|找些|做|制作|合成|烧炼|熔炼)"
-                r"|(?:(?:please|help me)\s+)?(?:mine|collect|find|make|craft|smelt)\s+)",
-                _normalize_tools(plan.goal.strip()),
-                re.I,
-            )
+            and not any(q in plan.goal for q in QUERY_ONLY_MARKERS)
+            and _imperative(plan.goal, routing=routing)
         )

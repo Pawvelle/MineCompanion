@@ -8,6 +8,7 @@ from typing import Annotated
 from pydantic import Field
 
 from .dialogue import english_for, item_label
+from .grounding import is_hypothetical
 from .item_goal import select_recipe
 from .knowledge import RESOURCE_CATEGORIES
 from .mcdata import GameData
@@ -74,15 +75,26 @@ class RecipeQuery(StrictModel):
             f"{item_label(k, data, english=en)} × {n}" for k, n in ingredients.items()
         )
         product = item_label(item, data, english=en)
+        prefix = ""
+        if is_hypothetical(text):
+            mentioned = set(data.resolve_item_alias(text)) - {item}
+            valid = {k for choice in choices for k in choice.ingredients}
+            valid.update(data.smelting_inputs_for(item))
+            if mentioned and valid.isdisjoint(mentioned):
+                prefix = (
+                    "Those materials alone cannot make it directly. "
+                    if en
+                    else "只用提到的材料不能直接做出来。"
+                )
         if en:
             station = "a crafting table" if table else "the inventory grid"
             if not choices:
                 station = "a furnace with fuel"
-            return f"One option for {product} × {output} is {inputs}, using {station}."
+            return prefix + f"One option for {product} × {output} is {inputs}, using {station}."
         if not choices:
-            return f"把{inputs}放进熔炉，加燃料烧制，可以得到{product} × {output}。"
+            return prefix + f"把{inputs}放进熔炉，加燃料烧制，可以得到{product} × {output}。"
         station = "工作台" if table else "背包合成栏"
-        return f"可以用{inputs}，在{station}里做出{product} × {output}。"
+        return prefix + f"可以用{inputs}，在{station}里做出{product} × {output}。"
 
 
 class SurveyObjective(StrictModel):
