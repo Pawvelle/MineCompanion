@@ -274,3 +274,29 @@ def test_dialogue_removes_canned_direction_request_and_translates_foods():
     food_msg = readable("我在灌木丛里找到了 sweet_berries 和 beef！", data, english=False)
     assert "甜浆果" in food_msg
     assert "生牛肉" in food_msg
+
+
+@pytest.mark.parametrize(
+    "provider,base,path",
+    [
+        ("anthropic", "https://example.org/v1/", "/v1/messages"),
+        ("gemini", "https://example.org/v1beta/", "/v1beta/models/demo:generateContent"),
+        ("openai_compatible", "http://127.0.0.1:8081/v1", "/v1/chat/completions"),
+    ],
+)
+async def test_native_prefix_and_explicit_secret_priority(monkeypatch, provider, base, path):
+    monkeypatch.setenv("MINECOMPANION_API_KEY", "wrong")
+    cfg = load_settings(
+        "lite",
+        None,
+        {"provider": provider, "model": {"base_url": base, "model": "demo", "api_key": "selected"}},
+    )
+
+    def handler(request):
+        assert request.url.path == path
+        assert "wrong" not in str(request.headers.raw)
+        assert "selected" in str(request.headers.raw)
+        return httpx.Response(401)
+
+    result = await check_model_connection(cfg, transport=httpx.MockTransport(handler))
+    assert not result.ok and "401" in result.message and "selected" not in result.message

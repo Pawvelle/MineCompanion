@@ -65,7 +65,7 @@ PROVIDER_PRESETS: dict[ProviderKind, ProviderPreset] = {
         kind="anthropic",
         label="Anthropic Claude",
         default_base_url="https://api.anthropic.com",
-        default_model="claude-3-7-sonnet-latest",
+        default_model="claude-sonnet-4-6",
         api_key_env="ANTHROPIC_API_KEY",
         requires_api_key=True,
         default_cognitive_mode="advanced",
@@ -74,7 +74,7 @@ PROVIDER_PRESETS: dict[ProviderKind, ProviderPreset] = {
         kind="gemini",
         label="Google Gemini",
         default_base_url="https://generativelanguage.googleapis.com",
-        default_model="gemini-2.5-flash",
+        default_model="gemini-3.5-flash-lite",
         api_key_env="GEMINI_API_KEY",
         requires_api_key=True,
         default_cognitive_mode="advanced",
@@ -83,7 +83,7 @@ PROVIDER_PRESETS: dict[ProviderKind, ProviderPreset] = {
         kind="deepseek",
         label="DeepSeek",
         default_base_url="https://api.deepseek.com/v1",
-        default_model="deepseek-chat",
+        default_model="deepseek-v4-flash",
         api_key_env="DEEPSEEK_API_KEY",
         requires_api_key=True,
         default_cognitive_mode="advanced",
@@ -119,12 +119,14 @@ def normalize_provider(provider: str) -> ProviderKind:
 def resolve_provider_api_key(provider: str, settings: ModelSettings) -> str:
     kind = normalize_provider(provider)
     preset = PROVIDER_PRESETS[kind]
-    return (
-        os.environ.get(settings.api_key_env)
-        or (settings.api_key.get_secret_value() if settings.api_key else "")
-        or os.environ.get(preset.api_key_env)
-        or ""
-    )
+    if settings.api_key:
+        return settings.api_key.get_secret_value()
+    if kind == "local":
+        return ""
+    env = settings.api_key_env
+    if env == "MINECOMPANION_API_KEY":
+        env = preset.api_key_env
+    return os.environ.get(env, "")
 
 
 def _decision_schema(tools: Sequence[str]) -> dict[str, Any]:
@@ -143,15 +145,23 @@ def _strip_json_fences(content: str) -> str:
     return text
 
 
-def _validated_http_url(raw_url: str, *, allow_empty_message: str) -> httpx.URL:
+def validate_base_url(raw_url: str, *, allow_empty_message: str) -> httpx.URL:
     if not raw_url:
         raise ValueError(allow_empty_message)
     try:
         url = httpx.URL(raw_url)
     except httpx.InvalidURL:
         raise ValueError("model.base_url 不是有效的 API 地址") from None
-    if url.scheme not in {"https", "http"} or not url.host or url.userinfo:
+    if (
+        url.scheme not in {"https", "http"}
+        or not url.host
+        or url.userinfo
+        or url.query
+        or url.fragment
+    ):
         raise ValueError("model.base_url 必须是 HTTP(S) API 地址")
+    if url.scheme == "http" and url.host not in {"127.0.0.1", "localhost", "::1"}:
+        raise ValueError("远程 API 地址需要 HTTPS")
     return url
 
 
@@ -257,7 +267,11 @@ class AnthropicAdapter:
                     self.total_prompt_tokens += prompt_tok
                     self.total_completion_tokens += comp_tok
                 for block in body.get("content", []):
-                    if isinstance(block, dict) and block.get("type") == "tool_use":
+                    if (
+                        isinstance(block, dict)
+                        and block.get("type") == "tool_use"
+                        and block.get("name") == "emit_decision"
+                    ):
                         return Decision.model_validate(block.get("input", {}))
                 text_parts = [
                     str(block.get("text", ""))
@@ -370,7 +384,11 @@ class GeminiAdapter:
                     self.total_prompt_tokens += prompt_tok
                     self.total_completion_tokens += comp_tok
                 parts = body["candidates"][0]["content"]["parts"]
-                text = "\n".join(str(p.get("text", "")) for p in parts if isinstance(p, dict))
+                text = "\n".join(
+                    str(p.get("text", ""))
+                    for p in parts
+                    if isinstance(p, dict) and not p.get("thought")
+                )
                 return Decision.model_validate_json(_strip_json_fences(text))
             except (
                 KeyError,
@@ -412,10 +430,21 @@ async def async_online_model(
         if api_key_override is not None
         else resolve_provider_api_key(kind, settings)
     )
-    if not (raw_base_url and model_name and (key or not preset.requires_api_key)):
+    if not (raw_base_url and model_name):
         raise ValueError("在线模式需要 model.base_url、model.model 和 API Key")
-    url = _validated_http_url(raw_base_url, allow_empty_message="在线模式需要有效的 model.base_url")
-    base_url = str(url).rstrip("/") + "/"
+    url = validate_base_url(raw_base_url, allow_empty_message="在线模式需要有效的 model.base_url")
+    if (
+        not key
+        and preset.requires_api_key
+        and not (kind == "openai_compatible" and url.host in {"127.0.0.1", "localhost", "::1"})
+    ):
+        raise ValueError("在线模式需要 API Key")
+    base_url = str(url).rstrip("/")
+    if kind == "anthropic":
+        base_url = base_url.removesuffix("/v1")
+    elif kind == "gemini":
+        base_url = base_url.removesuffix("/v1beta")
+    base_url += "/"
     inf = settings.model_dump(include={"temperature", "max_tokens", "timeout"})
 
     if kind == "anthropic":
@@ -457,87 +486,44 @@ async def check_model_connection(
     model_name = config.model.model or preset.default_model
     started = time.monotonic()
 
+    messages = [
+        {"role": "system", "content": "输出有效 JSON 决策：tool=null, arguments={}, reply='ok'"},
+        {"role": "user", "content": "连接测试"},
+    ]
     if kind == "local":
         from .config import ROOT
-        from .processes import runtime_path
+        from .processes import local_provider
 
-        model_file = (ROOT / config.model.model_path).resolve()
-        if not model_file.is_file():
-            return ConnectionCheckResult(
-                ok=False,
-                provider=kind,
-                model=model_file.name,
-                latency_ms=int((time.monotonic() - started) * 1000),
-                supports_json_schema=True,
-                message=f"本地模型文件不存在：{model_file}",
-            )
+        path = (ROOT / config.model.model_path).resolve()
         try:
-            server = runtime_path(config.model)
-        except ValueError as exc:
-            return ConnectionCheckResult(
-                ok=False,
-                provider=kind,
-                model=model_file.name,
-                latency_ms=int((time.monotonic() - started) * 1000),
-                supports_json_schema=True,
-                message=str(exc),
-            )
-        base_url = config.model.base_url
-        if base_url:
-            try:
-                async with httpx.AsyncClient(timeout=timeout, trust_env=False) as http:
-                    resp = await http.get(base_url.rstrip("/") + "/health")
-                    if resp.is_success:
-                        return ConnectionCheckResult(
-                            ok=True,
-                            provider=kind,
-                            model=model_file.name,
-                            latency_ms=int((time.monotonic() - started) * 1000),
-                            supports_json_schema=True,
-                            message=f"本地模型与服务已就绪：{model_file.name}",
-                        )
-            except httpx.RequestError:
-                pass
+            if not path.is_file():
+                raise ValueError("本地模型文件不存在")
+            async with asyncio.timeout(timeout), local_provider(config.model) as client:
+                await client.decide(messages)
+            ok, message = True, f"已加载 {path.name} 并完成本地推理。"
+        except (ValueError, ModelError, OSError, TimeoutError) as exc:
+            ok, message = False, str(exc) or "本地模型连接测试超时。"
         return ConnectionCheckResult(
-            ok=True,
-            provider=kind,
-            model=model_file.name,
-            latency_ms=int((time.monotonic() - started) * 1000),
-            supports_json_schema=True,
-            message=f"本地模型文件与 llama-server 就绪（{server.name}，启动时自动加载）。",
+            ok, kind, path.name, int((time.monotonic() - started) * 1000), ok, message
         )
 
     probe_config = config.model_copy(
-        update={
-            "model": config.model.model_copy(
-                update={"max_tokens": min(64, config.model.max_tokens), "timeout": timeout}
-            )
-        }
+        update={"model": config.model.model_copy(update={"timeout": timeout})}
     )
     try:
         async with async_online_model(
             probe_config, api_key_override=api_key_override, transport=transport
         ) as client:
-            decision = await client.decide(
-                [
-                    {
-                        "role": "system",
-                        "content": "输出有效 JSON 决策：tool=null, arguments={}, reply='ok'",
-                    },
-                    {"role": "user", "content": "连接测试"},
-                ],
-                tools=(),
-            )
+            await client.decide(messages, tools=())
             elapsed = int((time.monotonic() - started) * 1000)
-            schema_ok = bool(getattr(client, "schema_mode", True))
-            preview = decision.reply[:30] or "ok"
+            schema_ok = kind != "gemini" and bool(getattr(client, "schema_mode", False))
             return ConnectionCheckResult(
                 ok=True,
                 provider=kind,
                 model=model_name,
                 latency_ms=elapsed,
                 supports_json_schema=schema_ok,
-                message=f"连接成功（{model_name}，耗时 {elapsed}ms，回复：{preview}）。",
+                message=f"连接成功（{model_name}，耗时 {elapsed}ms）。",
             )
     except (ValueError, ModelError) as exc:
         elapsed = int((time.monotonic() - started) * 1000)

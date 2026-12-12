@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import secrets
+import signal
 import sys
 from contextlib import AsyncExitStack, contextmanager
 from pathlib import Path
@@ -132,7 +133,14 @@ def client_credentials(port: int, token: str, session: str):
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as ready:
             json.dump(
-                {"host": "127.0.0.1", "port": port, "token": token, "session": session}, ready
+                {
+                    "host": "127.0.0.1",
+                    "port": port,
+                    "token": token,
+                    "session": session,
+                    "pid": os.getpid(),
+                },
+                ready,
             )
         yield path
     finally:
@@ -195,7 +203,11 @@ def main() -> int:
         if args.mode == "mock":
             asyncio.run(mock_demo())
         else:
-            asyncio.run(play(settings(args), args))
+            previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
+            try:
+                asyncio.run(play(settings(args), args))
+            finally:
+                signal.signal(signal.SIGTERM, previous)
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError, GameError, ModelError, TimeoutError) as exc:

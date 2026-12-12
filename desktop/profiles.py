@@ -6,11 +6,17 @@ import json
 import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Literal
 
 from companion.config import Settings, load_settings
 from companion.persona import STYLE_INSTRUCTIONS, PersonaConfig
-from companion.providers import PROVIDER_PRESETS, CognitiveMode, normalize_provider
+from companion.providers import (
+    PROVIDER_PRESETS,
+    CognitiveMode,
+    normalize_provider,
+    validate_base_url,
+)
 
 
 def home_config_dir() -> Path:
@@ -68,6 +74,8 @@ def load_profile(path: Path | None = None) -> LauncherProfile:
 
 
 def save_profile(profile: LauncherProfile, path: Path | None = None) -> Path:
+    if profile.base_url:
+        validate_base_url(profile.base_url, allow_empty_message="请填写模型地址")
     target = path or profile_path()
     target.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -78,9 +86,13 @@ def save_profile(profile: LauncherProfile, path: Path | None = None) -> Path:
     # Guard defensively so no secret key field can ever slip into launcher-config.json.
     for forbidden in ("api_key", "token", "secret", "password"):
         data.pop(forbidden, None)
-    tmp = target.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, target)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=target.parent, delete=False) as handle:
+        tmp = Path(handle.name)
+        json.dump(data, handle, ensure_ascii=False, indent=2)
+    try:
+        os.replace(tmp, target)
+    finally:
+        tmp.unlink(missing_ok=True)
     return target
 
 

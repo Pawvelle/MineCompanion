@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -50,15 +51,15 @@ def write_active_client(
         "model": model,
         "updated_at": round(time.time(), 3),
     }
-    tmp = target.with_name(f".active-client-{os.getpid()}.tmp")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd, filename = tempfile.mkstemp(dir=target.parent, prefix=".active-client-")
+    tmp = Path(filename)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(payload, handle, ensure_ascii=False, indent=2)
+        os.replace(tmp, target)
     except BaseException:
         tmp.unlink(missing_ok=True)
         raise
-    os.replace(tmp, target)
     try:
         os.chmod(target, 0o600)
     except OSError:

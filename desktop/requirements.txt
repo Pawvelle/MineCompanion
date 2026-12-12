@@ -1,3 +1,6 @@
 # QtCore, QtGui and QtWidgets for the optional PySide6 client.
 PySide6-Essentials==6.11.1
 shiboken6==6.11.1
+
+# Native credential storage on macOS.
+keyring==25.7.0; sys_platform == "darwin"

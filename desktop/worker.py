@@ -21,6 +21,12 @@ class ControllerWorker:
         try:
             self.loop.run_forever()
         finally:
+            pending = asyncio.all_tasks(self.loop)
+            for task in pending:
+                task.cancel()
+            if pending:
+                self.loop.run_until_complete(asyncio.wait(pending, timeout=10))
+            self.loop.run_until_complete(self.loop.shutdown_asyncgens())
             self.loop.close()
 
     def submit(self, fn: Callable, *args: Any) -> Future:

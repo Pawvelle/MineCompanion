@@ -10,11 +10,12 @@ from typing import Literal
 
 from .agent import Agent
 from .client import GameClient, GameError, HTTPGameClient
-from .config import ROOT, Settings, api_key
+from .config import ROOT, Settings
 from .events import EventJournal
 from .memory import Memory
 from .models import ModelClient, ModelError
 from .processes import bridge, model_provider
+from .providers import resolve_provider_api_key
 from .scheduler import TaskScheduler
 from .schemas import SkillResult, State
 from .skills.catalog import create_registry
@@ -124,7 +125,7 @@ class ApplicationController:
             raise ValueError("请配置端口和授权玩家。")
         if config.game.bot_username.casefold() == config.game.owner_username.casefold():
             raise ValueError("机器人与授权玩家必须使用独立身份。")
-        self._secret = api_key(config.model)
+        self._secret = resolve_provider_api_key(config.provider, config.model)
         self._client_max_steps = config.agent.max_steps
         self._client_eat_threshold = config.agent.eat_threshold
         self.native_chat = config.agent.native_chat

@@ -37,7 +37,7 @@ def store_api_key(provider: str, value: str) -> bool:
             _MEMORY_FALLBACK[account] = cleaned
         else:
             _MEMORY_FALLBACK.pop(account, None)
-        return True
+        return os.environ.get("MINECOMPANION_NO_KEYRING") == "1"
     try:
         if cleaned:
             backend.set_password(SERVICE_NAME, account, cleaned)
@@ -48,16 +48,15 @@ def store_api_key(provider: str, value: str) -> bool:
         _MEMORY_FALLBACK.pop(account, None)
         return True
     except Exception:
-        if cleaned:
-            _MEMORY_FALLBACK[account] = cleaned
-        else:
-            _MEMORY_FALLBACK.pop(account, None)
+        _MEMORY_FALLBACK[account] = cleaned
         return False
 
 
 def load_api_key(provider: str) -> str:
     """Load a stored API key for the selected provider without exposing it to logs."""
     account = _account_name(provider)
+    if account in _MEMORY_FALLBACK:
+        return _MEMORY_FALLBACK[account]
     backend = _keyring_backend()
     if backend is not None:
         try:

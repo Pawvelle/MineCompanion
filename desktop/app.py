@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import secrets
 import sys
-from contextlib import AsyncExitStack, nullcontext
+from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QLockFile, QTimer
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -30,13 +31,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from companion.client_api import serve_client
+from companion.client_discovery import active_client_pointer
 from companion.config import ROOT, Settings, load_settings
 from companion.controller import ApplicationController
+from companion.events import EventJournal
 from companion.mock_controller import MockController
 from companion.persona import STYLE_INSTRUCTIONS
 from companion.providers import PROVIDER_PRESETS, ConnectionCheckResult, check_model_connection
 
-from .profiles import LauncherProfile, build_settings, load_profile, save_profile
+from .profiles import LauncherProfile, build_settings, home_config_dir, load_profile, save_profile
 from .secrets import load_api_key, store_api_key
 from .worker import ControllerWorker
 
@@ -56,7 +60,9 @@ class Window(QMainWindow):
         self.closed = False
         self._dirty_while_running = False
         self._loading_form = False
-        self._client_exit_stack: AsyncExitStack | None = None
+        self._session_lock = asyncio.Lock()
+        self._watcher: asyncio.Task | None = None
+        self._probe: asyncio.Task | None = None
         self._client_endpoint_text = "游戏内客户端接口：未启动"
         self.profile = load_profile()
 
@@ -309,7 +315,9 @@ class Window(QMainWindow):
             c_idx = self.cognitive_combo.findData(profile.cognitive_mode)
             if c_idx >= 0:
                 self.cognitive_combo.setCurrentIndex(c_idx)
-            self.api_key_edit.setText(load_api_key(profile.provider))
+            self.api_key_edit.setText(
+                "" if profile.provider == "local" else load_api_key(profile.provider)
+            )
             self.gguf_edit.setText(profile.gguf_path)
             self.llama_server_edit.setText(profile.llama_server_path)
             self.mc_host_edit.setText(profile.mc_host)
@@ -344,7 +352,7 @@ class Window(QMainWindow):
                 c_idx = self.cognitive_combo.findData(preset.default_cognitive_mode)
                 if c_idx >= 0:
                     self.cognitive_combo.setCurrentIndex(c_idx)
-                self.api_key_edit.setText(load_api_key(kind))
+                self.api_key_edit.setText("" if kind == "local" else load_api_key(kind))
             finally:
                 self._loading_form = False
             self._mark_dirty()
@@ -354,6 +362,8 @@ class Window(QMainWindow):
         kind = self.provider_combo.currentData() or "local"
         is_local = kind == "local"
         self.api_key_edit.setEnabled(not is_local)
+        self.model_edit.setEnabled(not is_local)
+        self.base_url_edit.setEnabled(not is_local)
         self.gguf_edit.setEnabled(is_local)
         self.llama_server_edit.setEnabled(is_local)
 
@@ -378,11 +388,18 @@ class Window(QMainWindow):
             eat_threshold=float(self.eat_threshold_spin.value()),
         )
 
-    def _save_current_profile(self) -> LauncherProfile:
+    def _save_current_profile(self) -> LauncherProfile | None:
         profile = self._collect_profile()
-        save_profile(profile)
-        if profile.provider != "local":
-            store_api_key(profile.provider, self.api_key_edit.text())
+        try:
+            save_profile(profile)
+        except (OSError, ValueError) as exc:
+            self.test_result_label.setText(f"配置无法保存：{exc}")
+            self.tabs.setCurrentIndex(0)
+            return None
+        if profile.provider != "local" and not store_api_key(
+            profile.provider, self.api_key_edit.text()
+        ):
+            self.statusBar().showMessage("钥匙串不可用，密钥更改仅在本次运行中生效。")
         self.profile = profile
         return profile
 
@@ -411,7 +428,9 @@ class Window(QMainWindow):
 
     def _on_test_model_clicked(self) -> None:
         profile = self._save_current_profile()
-        key = self.api_key_edit.text().strip() or load_api_key(profile.provider)
+        if profile is None:
+            return
+        key = self.api_key_edit.text().strip()
         try:
             cfg = build_settings(profile, api_key_value=key or None)
         except ValueError as exc:
@@ -419,20 +438,34 @@ class Window(QMainWindow):
             return
         self.test_model_button.setEnabled(False)
         self.test_result_label.setText("正在测试模型连接...")
-        self.model_check_future = self.worker.submit(
-            lambda: check_model_connection(cfg, api_key_override=key or None)
-        )
+        self.model_check_future = self.worker.submit(self._check_model, cfg, key)
+
+    async def _check_model(self, cfg: Settings, key: str) -> ConnectionCheckResult:
+        if self._probe or self._watcher or self.closing is not None or self._session_lock.locked():
+            raise ValueError("请先停止当前会话。")
+        self._probe = asyncio.current_task()
+        try:
+            return await check_model_connection(
+                cfg, api_key_override=key or None, timeout=90 if cfg.provider == "local" else 15
+            )
+        finally:
+            self._probe = None
 
     def _on_connect_clicked(self) -> None:
-        if self.config is not None or self.simulated:
+        if self.simulated:
             self.call(self.worker.controller.start, self.config)
             return
+        if self.config is not None:
+            self.call(self._start_managed_session, self.config)
+            return
         profile = self._save_current_profile()
+        if profile is None:
+            return
         if not profile.owner_username:
             self.output.appendPlainText("请先在「游戏与伙伴」中填写主玩家名。")
             self.tabs.setCurrentIndex(1)
             return
-        key = self.api_key_edit.text().strip() or load_api_key(profile.provider)
+        key = self.api_key_edit.text().strip()
         try:
             cfg = build_settings(profile, api_key_value=key or None)
         except ValueError as exc:
@@ -444,7 +477,7 @@ class Window(QMainWindow):
         self.call(self._start_managed_session, cfg)
 
     def _on_disconnect_clicked(self) -> None:
-        if self.config is not None or self.simulated:
+        if self.simulated:
             self.call(self.worker.controller.stop_agent)
             return
         self._dirty_while_running = False
@@ -454,10 +487,12 @@ class Window(QMainWindow):
 
     def _on_restart_clicked(self) -> None:
         profile = self._save_current_profile()
+        if profile is None:
+            return
         if not profile.owner_username:
             self.output.appendPlainText("主玩家名不能为空。")
             return
-        key = self.api_key_edit.text().strip() or load_api_key(profile.provider)
+        key = self.api_key_edit.text().strip()
         try:
             cfg = build_settings(profile, api_key_value=key or None)
         except ValueError as exc:
@@ -469,57 +504,62 @@ class Window(QMainWindow):
         self.call(self._restart_managed_session, cfg)
 
     async def _start_managed_session(self, cfg: Settings) -> None:
-        controller = self.worker.controller
-        exits = AsyncExitStack()
-        await exits.__aenter__()
-        try:
-            try:
-                from companion.client_api import serve_client
-            except ImportError:
-                serve_client = None
-            if serve_client is not None:
+        async with self._session_lock:
+            controller = self.worker.controller
+            if (
+                self.closing is not None
+                or self._probe
+                or (self._watcher and not self._watcher.done())
+            ):
+                raise ValueError("会话正在运行或模型测试尚未结束。")
+            if controller.runner and not controller.runner.done():
+                raise ValueError("Agent 已在启动或运行。")
+            controller.events = EventJournal(controller._redact)
+            async with AsyncExitStack() as exits:
                 token = secrets.token_urlsafe(32)
                 port = await exits.enter_async_context(
                     serve_client(controller, token, self.profile.client_port)
                 )
-                cred_ctx = self._client_credentials_context(port, token, controller, cfg)
-                exits.enter_context(cred_ctx)
-                self._client_endpoint_text = (
-                    f"游戏内客户端接口已启动：127.0.0.1:{port}（自动发现已就绪，请打开游戏按 G）"
+                exits.enter_context(
+                    active_client_pointer(
+                        port=port,
+                        token=token,
+                        session=controller.events.session,
+                        bot_username=cfg.game.bot_username,
+                        owner_username=cfg.game.owner_username,
+                        provider=cfg.provider,
+                        model=cfg.model.model or "",
+                    )
                 )
-            self._client_exit_stack = exits
-            await controller.start(cfg)
-        except Exception:
-            await exits.aclose()
-            self._client_exit_stack = None
-            raise
+                await controller.start(cfg)
+                self._client_endpoint_text = (
+                    f"游戏内客户端接口已启动：127.0.0.1:{port}（按 G 打开）"
+                )
+                self._watcher = asyncio.create_task(self._watch_session(exits.pop_all()))
 
-    @staticmethod
-    def _client_credentials_context(
-        port: int, token: str, controller: ApplicationController, cfg: Settings
-    ):
+    async def _watch_session(self, exits: AsyncExitStack) -> None:
         try:
-            from companion.client_discovery import active_client_pointer
-        except ImportError:
-            return nullcontext(None)
-        return active_client_pointer(
-            port=port,
-            token=token,
-            session=controller.events.session,
-            bot_username=cfg.game.bot_username,
-            owner_username=cfg.game.owner_username,
-            provider=cfg.provider,
-            model=cfg.model.model or "",
-        )
+            await self.worker.controller.wait()
+        finally:
+            try:
+                await exits.aclose()
+            finally:
+                self._client_endpoint_text = "游戏内客户端接口：未启动"
+                self._watcher = None
 
     async def _stop_managed_session(self) -> None:
-        try:
+        async with self._session_lock:
+            watcher = self._watcher
             await self.worker.controller.stop_agent()
-        finally:
-            if self._client_exit_stack is not None:
-                await self._client_exit_stack.aclose()
-                self._client_exit_stack = None
-            self._client_endpoint_text = "游戏内客户端接口：未启动"
+            if watcher:
+                await asyncio.gather(watcher, return_exceptions=True)
+
+    async def _shutdown(self) -> None:
+        if self._probe:
+            probe = self._probe
+            probe.cancel()
+            await asyncio.gather(probe, return_exceptions=True)
+        await self._stop_managed_session()
 
     async def _restart_managed_session(self, cfg: Settings) -> None:
         await self._stop_managed_session()
@@ -570,11 +610,19 @@ class Window(QMainWindow):
             "error": "运行失败",
         }
         self.status.setText(status.error or names[status.lifecycle])
-        self.connect_button.setEnabled(status.lifecycle in {"idle", "error"})
+        idle = (
+            status.lifecycle in {"idle", "error"}
+            and not self.command
+            and not self.model_check_future
+        )
+        self.connect_button.setEnabled(idle)
+        self.test_model_button.setEnabled(idle and not self.simulated and self.config is None)
         self.disconnect_button.setEnabled(status.lifecycle in {"running", "starting"})
         self.cancel_button.setEnabled(status.lifecycle == "running")
         self.restart_button.setEnabled(
-            self._dirty_while_running and status.lifecycle in {"running", "starting"}
+            self.config is None
+            and self._dirty_while_running
+            and status.lifecycle in {"running", "starting"}
         )
         self.client_info_label.setText(self._client_endpoint_text)
         model = {
@@ -607,12 +655,8 @@ class Window(QMainWindow):
             return
         event.ignore()
         if self.closing is None:
-            stop_fn = (
-                self.worker.controller.stop_agent
-                if (self.config is not None or self.simulated)
-                else self._stop_managed_session
-            )
-            self.closing = self.worker.submit(stop_fn)
+            self.setEnabled(False)
+            self.closing = self.worker.submit(self._shutdown)
 
 
 def main() -> int:
@@ -625,6 +669,14 @@ def main() -> int:
     load_dotenv(ROOT / ".env")
     config = load_settings(args.edition, args.config, {}) if args.config else None
     app = QApplication(sys.argv[:1])
+    if not args.mock:
+        home = home_config_dir()
+        home.mkdir(mode=0o700, parents=True, exist_ok=True)
+        lock = QLockFile(str(home / "launcher.lock"))
+        lock.setStaleLockTime(0)
+        if not lock.tryLock(0):
+            print("启动器已运行或无法锁定配置目录。", file=sys.stderr)
+            return 1
     controller = MockController() if args.mock else ApplicationController()
     window = Window(controller, config)
     window.show()

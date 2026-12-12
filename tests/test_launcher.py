@@ -88,7 +88,7 @@ def test_launcher_ui_provider_switching_probe_and_dirty_restart_prompt(monkeypat
             ds_idx = window.provider_combo.findData("deepseek")
             assert ds_idx >= 0
             window.provider_combo.setCurrentIndex(ds_idx)
-            assert window.model_edit.text() == "deepseek-chat"
+            assert window.model_edit.text() == "deepseek-v4-flash"
             assert window.base_url_edit.text() == "https://api.deepseek.com/v1"
             assert window.cognitive_combo.currentData() == "advanced"
 
@@ -110,3 +110,62 @@ def test_launcher_ui_provider_switching_probe_and_dirty_restart_prompt(monkeypat
         controller.update(lifecycle="idle")
         window.close()
         await_ui(lambda: window.closed and not window.worker.thread.is_alive())
+
+
+def test_reject_url_credentials_before_persisting(tmp_path):
+    target = tmp_path / "profile.json"
+    with pytest.raises(ValueError):
+        save_profile(LauncherProfile(base_url="https://example.org/v1?key=private"), target)
+    assert not target.exists()
+
+
+def test_launcher_releases_failed_session_and_rotates_credentials(tmp_path, monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    qt = pytest.importorskip("PySide6.QtWidgets")
+    from companion.client_discovery import active_client_path
+    from companion.controller import ApplicationController
+    from desktop.app import Window
+
+    monkeypatch.setenv("MINECOMPANION_HOME", str(tmp_path))
+    monkeypatch.setenv("MINECOMPANION_NO_KEYRING", "1")
+    app = qt.QApplication.instance() or qt.QApplication([])
+    controller = ApplicationController()
+    gate = asyncio.Event()
+
+    @asynccontextmanager
+    async def failing_session(*args):
+        await asyncio.wait_for(gate.wait(), 3)
+        raise ValueError("simulated disconnect")
+        yield
+
+    monkeypatch.setattr(controller, "_session", failing_session)
+    window = Window(controller)
+    cfg = build_settings(LauncherProfile(owner_username="Player"))
+
+    async def exercise():
+        await window._start_managed_session(cfg)
+        session = controller.events.session
+        assert active_client_path().is_file()
+        with pytest.raises(ValueError):
+            await window._start_managed_session(cfg)
+        assert active_client_path().is_file()
+        gate.set()
+        await asyncio.wait_for(window._watcher, 3)
+        assert not active_client_path().exists()
+        gate.clear()
+        await window._start_managed_session(cfg)
+        assert controller.events.session != session
+        await window._stop_managed_session()
+        assert not active_client_path().exists()
+
+    try:
+        window.worker.submit(exercise).result(timeout=8)
+    finally:
+        window.close()
+        deadline = monotonic() + 4
+        while window.worker.thread.is_alive() and monotonic() < deadline:
+            app.processEvents()
+            window.worker.thread.join(0.02)
+        assert not window.worker.thread.is_alive()
