@@ -78,6 +78,30 @@ def test_official_sheet_layers_and_uv(model, width):
     assert preview(Skin(model)) != preview(Skin(model), back=True)
 
 
+@pytest.mark.parametrize("model", ["classic", "slim"])
+def test_official_hair_part_and_pleats(model):
+    image = Skin(model).image()
+    uv = parts(model)
+
+    def tile(name, face, outer):
+        return image.copy(*uv[name].faces(outer)[face])
+
+    # The raised fringe opens on the same side as the part, above the eyes.
+    fringe = tile("head", "front", True)
+    assert [fringe.pixelColor(x, 2).alpha() for x in (3, 4, 5)] == [255, 0, 255]
+    face = tile("head", "front", False)
+    assert face.pixelColor(4, 2) == face.pixelColor(3, 3)
+    crown = tile("head", "top", True)
+    assert crown.pixelColor(4, 5).alpha() == 0
+    assert len({crown.pixel(x, 7) for x in range(8)}) >= 3
+    # The pleats continue across the torso/leg UV boundary in both layers.
+    for outer in (False, True):
+        hem = tile("body", "front", outer)
+        for start, leg in ((0, "right_leg"), (4, "left_leg")):
+            skirt = tile(leg, "front", outer)
+            assert hem.copy(start, 11, 4, 1) == skirt.copy(0, 0, 4, 1)
+
+
 def test_import_validation_and_independent_saved_copy(monkeypatch, tmp_path):
     monkeypatch.setenv("MINECOMPANION_HOME", str(tmp_path))
     original = (ASSETS / "companion_slim.png").read_bytes()
