@@ -22,8 +22,12 @@ async def follow(context: SkillContext, parameters: FollowParameters) -> SkillRe
         context.generation,
         continuous=True,
     )
-    if result.status == "running" and not result.message:
-        result.message = f"已开始跟随 {parameters.player}。"
+    if result.status == "running" and (not result.message or result.message == "该动作正在进行。"):
+        result.message = (
+            f"跟随 {parameters.player} 正在进行。"
+            if result.message
+            else f"已开始跟随 {parameters.player}。"
+        )
     return result
 
 

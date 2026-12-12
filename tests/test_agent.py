@@ -231,3 +231,72 @@ async def test_lost_start_response_cancels_action(monkeypatch):
         assert scheduler.active is None and game.snapshot.action is None
     finally:
         await scheduler.close()
+
+
+async def test_scheduler_auto_switches_conflicting_skill_without_asking_to_stop():
+    from companion.skills.catalog import create_registry
+
+    game = MockBridge()
+    model = MockModel(
+        [
+            decision("follow", player="Steve"),
+            decision("navigate_to", x=5, y=64, z=5),
+            decision(reply="我已到达目标点。"),
+        ]
+    )
+    scheduler = TaskScheduler(game)
+    agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "跟着我", 0)
+        follow_id = game.snapshot.action.id
+        await agent.handle("Steve", "去看看前面那块地方", 0)
+        assert (await game.action(follow_id)).status == "cancelled"
+        assert "请先停止" not in game.replies[-1]
+        assert any(
+            a.name == "navigate_to" and a.status == "succeeded" for a in game.actions.values()
+        )
+    finally:
+        await scheduler.close()
+
+
+async def test_auto_follow_starts_respects_stop_and_resumes_after_task():
+    from companion.skills.catalog import create_registry
+
+    game = MockBridge()
+    model = MockModel(
+        [
+            decision("navigate_to", x=4, y=64, z=4),
+            decision(reply="到了。"),
+        ]
+    )
+    scheduler = TaskScheduler(game)
+    agent = Agent(
+        game,
+        model,
+        create_registry(),
+        scheduler,
+        Memory(None),
+        "Steve",
+        auto_follow=True,
+    )
+    try:
+        # First auto-follow tick starts following without any user command
+        await agent._auto_follow_tick()
+        assert scheduler.active is not None
+        assert scheduler.active[1] == "follow"
+        assert agent._background_follow is True
+
+        # Explicit pause/stop keeps the companion from immediately re-following
+        await agent.pause_task()
+        assert agent._stay_put is True
+        await agent._auto_follow_tick()
+        assert scheduler.active is None
+
+        # A new task clears _stay_put and schedules auto-follow cooldown after completion
+        await agent.handle("Steve", "去 4 64 4", scheduler.generation)
+        assert agent._stay_put is False
+        agent._auto_follow_cooldown_until = 0.0
+        await agent._auto_follow_tick()
+        assert scheduler.active is not None and scheduler.active[1] == "follow"
+    finally:
+        await scheduler.close()

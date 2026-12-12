@@ -109,6 +109,7 @@ class Agent:
         survival: SurvivalMonitor | None = None,
         events: EventJournal | None = None,
         native_chat: bool = True,
+        auto_follow: bool = False,
         on_error: Callable[[str], None] | None = None,
     ):
         self.game = game
@@ -123,6 +124,10 @@ class Agent:
         self.on_error = on_error
         self.events = events
         self.native_chat = native_chat
+        self.auto_follow = auto_follow
+        self._stay_put = False
+        self._background_follow = False
+        self._auto_follow_cooldown_until = 0.0
         self.inbox: asyncio.Queue[InputCommand] = asyncio.Queue(maxsize=32)
         self._turn: ContextVar[InputTurn | None] = ContextVar("input_turn", default=None)
         self.data = game_data or load_game_data("26.1")
@@ -402,6 +407,10 @@ class Agent:
     async def _follow_ended(self, action: Action, generation: int) -> None:
         if action.name != "follow" or not self.scheduler.is_current(generation):
             return
+        if self._background_follow:
+            self._background_follow = False
+            self._auto_follow_cooldown_until = time.monotonic() + 4.0
+            return
         pending = self.paused_task
         guiding = pending is not None and pending.guide_action_id == action.id
         plan = pending.plan if guiding else self.last_plan
@@ -503,6 +512,8 @@ class Agent:
             and self.scheduler.is_current(generation)
             and self.scheduler.active
         ):
+            self._stay_put = False
+            self._background_follow = False
             pending.guide_action_id = self.scheduler.active[0]
             pending.plan.guided_by = self.owner
             await self.report(
@@ -517,6 +528,8 @@ class Agent:
         return True
 
     async def pause_task(self) -> SkillResult:
+        self._stay_put = True
+        self._background_follow = False
         if self.help_needed and self.paused_task:
             self.paused_task = replace(self.paused_task, waiting_since=None, guide_action_id=None)
         else:
@@ -591,6 +604,8 @@ class Agent:
             if guidance:
                 pending.plan.space.searches.clear()
                 pending.plan.space.last_discovery = None
+        self._stay_put = False
+        self._background_follow = False
         self.paused_task = None
         source = self._turn.get()
         if pending.client_only and source is None:
@@ -806,6 +821,20 @@ class Agent:
                 )
             if finished.owner and finished.plan_id == self._latest_owner_plan_id:
                 self.last_plan = finished
+            if finished.owner:
+                ran_stop = finished.stop_reason == "player_stop" or any(
+                    step.tool == "stop" and step.status == "succeeded" for step in finished.steps
+                )
+                ran_work = any(step.tool not in {"stop", "get_state"} for step in finished.steps)
+                if ran_stop:
+                    self._stay_put = True
+                    self._background_follow = False
+                elif ran_work:
+                    self._stay_put = False
+                    if finished.termination == "continuous_started":
+                        self._background_follow = False
+                    elif finished.termination != "waiting_for_player":
+                        self._auto_follow_cooldown_until = time.monotonic() + 2.0
 
         mem_ctx = (
             self.memory.snapshot_for(plan.player, plan.goal)
@@ -860,6 +889,9 @@ class Agent:
         plan.event_started = True
 
     def _task_step(self, plan: TaskPlan, tool: str, phase: str) -> None:
+        if plan.owner and tool not in {"stop", "get_state"}:
+            self._stay_put = False
+            self._background_follow = False
         if self.events is None or not plan.owner:
             return
         self._start_task_event(plan)
@@ -924,6 +956,7 @@ class Agent:
         consecutive_errors = 0
         loop = asyncio.get_running_loop()
         last_survival_at = 0.0
+        last_auto_follow_at = 0.0
         awaiting_respawn = False
         try:
             while True:
@@ -990,6 +1023,14 @@ class Agent:
                         recovery = asyncio.create_task(self._background_tick(), name="help_tick")
                         tasks.add(recovery)
                         recovery.add_done_callback(lambda done: self._chat_done(tasks, done))
+                if self.auto_follow and not awaiting_respawn and now - last_auto_follow_at >= 1.5:
+                    last_auto_follow_at = now
+                    if not any(t.get_name() == "auto_follow_tick" and not t.done() for t in tasks):
+                        ftask = asyncio.create_task(
+                            self._auto_follow_tick(), name="auto_follow_tick"
+                        )
+                        tasks.add(ftask)
+                        ftask.add_done_callback(lambda done: self._chat_done(tasks, done))
                 await asyncio.sleep(0.2)
         finally:
             for task in tasks:
@@ -1009,9 +1050,54 @@ class Agent:
     def _is_stop(self, event: Event) -> bool:
         return event.data["player"] == self.owner and bool(STOP.match(event.data["text"].strip()))
 
+    async def _auto_follow_tick(self) -> None:
+        if (
+            not self.auto_follow
+            or self._stay_put
+            or self.active_plan is not None
+            or self.paused_task is not None
+            or self.scheduler.active is not None
+            or (self.survival and self.survival.eating)
+            or not self.inbox.empty()
+            or time.monotonic() < self._auto_follow_cooldown_until
+            or "follow" not in self.registry.skills
+        ):
+            return
+        generation = self.scheduler.generation
+        try:
+            state = await self.game.state()
+        except GameError:
+            return
+        if (
+            not state.connected
+            or self.owner not in state.players
+            or self._stay_put
+            or self.active_plan is not None
+            or self.paused_task is not None
+            or self.scheduler.active is not None
+            or (self.survival and self.survival.eating)
+            or not self.inbox.empty()
+            or not self.scheduler.is_current(generation)
+        ):
+            return
+        result = await self.scheduler.start(
+            "follow",
+            {"player": self.owner},
+            1800,
+            generation,
+            continuous=True,
+        )
+        if result.status == "running":
+            self._background_follow = True
+        else:
+            self._auto_follow_cooldown_until = time.monotonic() + 4.0
+
     async def _invalidate(self, *, death: bool = False) -> None:
+        self._background_follow = False
         if death:
             self.paused_task = None
+            self._stay_put = False
+            self._auto_follow_cooldown_until = time.monotonic() + 2.0
         elif self.help_needed and self.paused_task:
             self.paused_task.guide_action_id = None
         else:

@@ -315,6 +315,7 @@ class ApplicationController:
                     persona=config.agent.persona,
                     events=self.events,
                     native_chat=self.native_chat,
+                    auto_follow=config.agent.auto_follow,
                     on_error=lambda message: self.record("error", message),
                     survival=SurvivalMonitor(
                         SurvivalConfig(eat_threshold=config.agent.eat_threshold)

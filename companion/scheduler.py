@@ -135,12 +135,13 @@ class TaskScheduler:
                 return cleanup
         if self.active:
             _, current, params = self.active
-            message = (
-                "该动作正在进行。"
-                if (current, params) == (name, arguments)
-                else "另一个动作仍在进行，请先停止。"
-            )
-            return SkillResult(status="running", message=message)
+            if (current, params) == (name, arguments):
+                return SkillResult(status="running", message="该动作正在进行。")
+            cleanup = await self._cancel_action(self.active[0])
+            if self._closed or not self.is_current(generation):
+                return self._stale()
+            if not cleanup.data["cancel_confirmed"]:
+                return cleanup
 
         # Reserve the ID before yielding. A stop can cancel an in-flight submit by ID,
         # and the Bridge remembers a cancel that arrives before its submit.
