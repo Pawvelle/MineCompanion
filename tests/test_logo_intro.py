@@ -157,7 +157,7 @@ def test_double_blink_stops_on_hide_and_user_opt_out(monkeypatch):
         home.close()
 
 
-@pytest.mark.parametrize("discovery_ms", [0, 200, 1500])
+@pytest.mark.parametrize("discovery_ms", [0, 200, 1500, 1750])
 def test_opening_keeps_logo_readable_without_replaying_slow_discovery(monkeypatch, discovery_ms):
     monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication, QWidget
@@ -174,7 +174,7 @@ def test_opening_keeps_logo_readable_without_replaying_slow_discovery(monkeypatc
         opening.enter.setCurrentTime(discovery_ms)
         opening.ready()
         duration = opening.leave.duration()
-        assert HOLD_MS >= 500 and 1200 <= ENTER_MS + HOLD_MS + FADE_MS <= 1700
+        assert HOLD_MS >= 650 and 2650 <= ENTER_MS + HOLD_MS + FADE_MS <= 2950
         assert duration == max(0, ENTER_MS + HOLD_MS - discovery_ms) + FADE_MS
         opening.leave.setCurrentTime(50)
         opening.ready()
@@ -219,7 +219,7 @@ def test_opening_draws_the_outline_then_wakes_the_eyes(light):
             mark.draw(painter, QRectF(0, 0, 360, 360), ms)
         return surface
 
-    early, middle, awake, closed, steady = map(frame, [205, 500, 812, 930, ENTER_MS + HOLD_MS])
+    early, middle, awake, closed, steady = map(frame, [350, 955, 1340, 1570, ENTER_MS + HOLD_MS])
     assert early.pixelColor(180, 36).alpha() == 255
     assert early.pixelColor(180, 310).alpha() == 0
     assert middle.pixelColor(180, 310).alpha() == 255
@@ -230,3 +230,47 @@ def test_opening_draws_the_outline_then_wakes_the_eyes(light):
         assert closed.pixelColor(x, y).alpha() > 150
         assert steady.pixelColor(x, y - 5).alpha() == 255
     assert awake.copy(200, 165, 50, 60) == closed.copy(200, 165, 50, 60)
+
+
+def test_launch_glides_to_exactly_one_home_mark_and_can_skip(monkeypatch):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QLabel, QWidget
+
+    from desktop.intro import ARRIVE_MS, FADE_MS, REVEAL_MS, StartupOverlay
+
+    app = QApplication.instance() or QApplication([])
+    home = QWidget()
+    home.resize(500, 520)
+    home.setStyleSheet("background: #333333")
+    target = QLabel(home)
+    target.setGeometry(198, 30, 104, 104)
+    target.setStyleSheet("background: #ff0000")
+    opening = StartupOverlay(home, target)
+    opening.begin(False, "#191919", True)
+    try:
+        home.show()
+        app.processEvents()
+        opening.enter.setCurrentTime(opening.enter.duration())
+        opening.ready()
+        centres = []
+        for t in (0, 50, 240, 350, 460, REVEAL_MS + 90, ARRIVE_MS, FADE_MS - 5):
+            opening.leave.setCurrentTime(t)
+            image = home.grab().toImage()
+            scale = image.devicePixelRatio()
+            ink = [
+                y
+                for y in range(image.height())
+                if image.pixelColor(int(250 * scale), y).green() > 160
+            ]
+            centres.append((min(ink) + max(ink)) / 2 / scale)
+            assert image.pixelColor(int(199 * scale), int(31 * scale)).name() == "#191919"
+        assert centres == sorted(centres, reverse=True)
+        assert centres[0] - centres[1] < 2
+        assert centres[-1] == pytest.approx(80, abs=2)
+        assert centres[-1] == centres[-2]
+        QTest.mouseClick(opening, Qt.MouseButton.LeftButton)
+        assert opening.done and not opening.isVisible()
+    finally:
+        home.close()

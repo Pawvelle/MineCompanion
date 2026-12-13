@@ -22,9 +22,13 @@ from PySide6.QtWidgets import QLabel, QWidget
 from .brand import mark_svg, render_icon
 
 BLINK_MS = 188
-ENTER_MS = 620
-HOLD_MS = 550
-FADE_MS = 470
+ENTER_MS = 1260
+HOLD_MS = 700
+FADE_MS = 840
+TRACE_MS = 940
+WINK_MS = 1500
+ARRIVE_MS = 695
+REVEAL_MS = 472
 OPENING_SIZE = 158
 HOME_SIZE = 104
 
@@ -72,48 +76,50 @@ class Greeting:
             Qt.PenCapStyle.RoundCap,
             Qt.PenJoinStyle.RoundJoin,
         )
-        self.paths = [(_trace((90, 18), (x, 51), (x, 122), (90, 155)), 0, 446) for x in (25, 155)]
+        self.paths = [(_trace((90, 18), (x, 51), (x, 122), (90, 155)), 0, 898) for x in (25, 155)]
         for x in (25, 155):
-            self.paths.append((_trace((x, 51), (90, 84)), 168, 362))
-        self.paths.append((_trace((90, 84), (90, 155)), 322, 488))
-        self.still = render_icon(OPENING_SIZE * 2, tile=False, light=light)
+            self.paths.append((_trace((x, 51), (90, 84)), 319, 689))
+        self.paths.append((_trace((90, 84), (90, 155)), 611, TRACE_MS))
+        # A single vector source throughout the opening, including the glide.
+        self.art = QSvgRenderer(self.svg)
 
     def draw(self, painter: QPainter, box: QRectF, ms: int) -> None:
-        if ms >= 860 + BLINK_MS:
-            painter.drawImage(box, self.still)
-            return
         painter.save()
         try:
             painter.translate(box.topLeft())
             painter.scale(box.width() / 180, box.height() / 180)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            if ms < 488:
+            if ms < TRACE_MS:
                 painter.setPen(self.pen)
-                painter.setOpacity(painter.opacity() * _ease(ms, 0, 106))
+                painter.setOpacity(painter.opacity() * _ease(ms, 0, 230))
                 for path, start, end in self.paths:
                     if ms > start:
                         painter.drawPath(path.trimmed(0, _ease(ms, start, end)))
                 return
             # Use the original SVG geometry for the resting pose and every
             # facial expression. Each eye has its own centre of transformation.
+            bounds = QRectF(0, 0, 180, 180)
+            if ms >= WINK_MS + BLINK_MS or ENTER_MS <= ms <= WINK_MS:
+                self.art.render(painter, bounds)
+                return
             data = self.svg
             for name, start, end in (
-                ("top", 488, 620),
-                ("cap", 488, 620),
-                ("fringe", 488, 620),
-                ("clip", 544, 697),
-                ("eyes", 575, 680),
-                ("blush", 650, 793),
+                ("top", TRACE_MS, 1190),
+                ("cap", TRACE_MS, 1190),
+                ("fringe", TRACE_MS, 1190),
+                ("clip", 968, 1215),
+                ("eyes", 995, 1165),
+                ("blush", 1060, ENTER_MS),
             ):
                 if ms < end:
                     tag = f'id="{name}"'.encode()
                     data = data.replace(
                         tag, tag + f' opacity="{_ease(ms, start, end):.4f}"'.encode()
                     )
-            opening = 0.16 + 0.84 * _ease(ms, 578, 742)
-            height = opening * eye_scale(ms - 860)
+            opening = 0.16 + 0.84 * _ease(ms, 995, 1230)
+            height = opening * eye_scale(ms - WINK_MS)
             data = data.replace(b"scale(1 1)", f"scale(1 {height:.5f})".encode())
-            QSvgRenderer(data).render(painter, QRectF(0, 0, 180, 180))
+            QSvgRenderer(data).render(painter, bounds)
         finally:
             painter.restore()
 
@@ -140,7 +146,7 @@ class StartupOverlay(QWidget):
         self.remaining = 0
 
     def update_frame(self, _value) -> None:
-        if self.leave.currentTime() >= self.remaining + 290:
+        if self.leave.currentTime() >= self.remaining + ARRIVE_MS:
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.update()
 
@@ -161,8 +167,15 @@ class StartupOverlay(QWidget):
         self.background = QColor(color)
         self.greeting = Greeting(light)
         self.raise_()
-        self.enter.start()
         self.deadline.start(1800)
+        # Start the timeline only when the window can actually present a frame.
+        if self.isVisible():
+            self.enter.start()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        if not self.done and hasattr(self, "greeting"):
+            self.enter.start()
 
     def ready(self) -> None:
         if self.done or not self.deadline.isActive():
@@ -191,7 +204,9 @@ class StartupOverlay(QWidget):
         dock = self.target is not None and self.target.isVisible()
         if dock and elapsed > 0:
             end = self.target.mapTo(self.parentWidget(), QPoint(0, 0))
-            t = _ease(elapsed, 0, 342)
+            # Continuous velocity and acceleration at both ends of the glide.
+            u = min(elapsed / ARRIVE_MS, 1.0)
+            t = u**3 * (10 + u * (-15 + 6 * u))
             box = QRectF(
                 box.x() + t * (end.x() - box.x()),
                 box.y() + t * (end.y() - box.y()),
@@ -199,10 +214,17 @@ class StartupOverlay(QWidget):
                 side + t * (self.target.height() - side),
             )
         with QPainter(self) as painter:
-            opacity = 1 - _ease(elapsed, 265 if dock else 155, FADE_MS)
+            opacity = 1 - _ease(elapsed, REVEAL_MS if dock else 212, FADE_MS)
             painter.setOpacity(opacity)
             painter.fillRect(self.rect(), self.background)
-            painter.setOpacity(opacity if dock else 1 - _ease(elapsed, 0, 235))
+            if dock:
+                # Keep the home logo covered until the outlines match exactly.
+                # The rest of the interface can fade in around the moving mark.
+                painter.setOpacity(1.0)
+                origin = self.target.mapTo(self.parentWidget(), QPoint())
+                painter.fillRect(self.target.rect().translated(origin), self.background)
+            else:
+                painter.setOpacity(1 - _ease(elapsed, 0, 434))
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             self.greeting.draw(painter, box, self.enter.currentTime())
 
