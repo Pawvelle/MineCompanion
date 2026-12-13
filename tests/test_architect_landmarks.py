@@ -30,7 +30,12 @@ def test_reference_geometry(ref, height):
     assert all(link.startswith("https://") for link in ref.sources)
     report = review(ref, blocks)
     assert report["passed"], report
-    assert report["metrics"]["symmetry"] >= 0.985
+    if ref.family == "sails":
+        assert report["metrics"]["symmetry"] is None
+        assert report["metrics"]["roof_groups"] == 3
+        assert min(report["metrics"]["silhouette_peaks"]) >= 3
+    else:
+        assert report["metrics"]["symmetry"] >= 0.985
     assert json.loads(json.dumps(asdict(ref)))["description"] == ref.description
 
 
@@ -204,3 +209,43 @@ def test_mock_corrupt_media_rejected(monkeypatch, headers):
         research.fetch_photo(replace(ref, photo="file:///private"))
     with pytest.raises(ValueError):
         research._read("https://upload.wikimedia.org/wikipedia/commons/thumb/a", "image/jpeg", 2)
+
+
+@pytest.mark.parametrize(
+    ("name", "material", "criterion"),
+    [
+        ("大本钟", "sea_lantern", "四面表盘"),
+        ("Taj Mahal", "gold_block", "鎏金尖顶"),
+        ("巴黎圣母院", "lapis_block", "西玫瑰窗"),
+        ("悉尼歌剧院", "glass", "玻璃幕墙"),
+    ],
+)
+def test_landmark_features_fail_when_removed(name, material, criterion):
+    ref = identify(name)
+    blocks = reconstruct(ref, 64)
+    recolored = {
+        p: ("stone" if b in (material, "lapis_block", "glass") else b) for p, b in blocks.items()
+    }
+    assert not review(ref, recolored)["checks"][criterion]
+
+
+def test_arena_opening_and_shell_separation():
+    ref = identify("Colosseum")
+    bp = Blueprint(ref.name, "parametric", reconstruct(ref, 36))
+    width, height, depth = bp.size
+    enclosed = dict(bp.blocks)
+    enclosed[(width // 2, height - 1, depth // 2)] = "stone"
+    assert not review(ref, enclosed)["checks"]["露天场心"]
+    ref = identify("Sydney Opera House")
+    assert review(ref, reconstruct(ref, 49))["metrics"]["roof_groups"] == 3
+
+
+def test_catalogue_is_complete_and_pins_are_scoped():
+    for record in CATALOGUE:
+        assert len(research._PINS[record.name][1]) == 64
+        assert record.photo.startswith("https://commons.wikimedia.org/wiki/File:")
+        assert "creativecommons.org/" in record.credit
+        for alias in (record.name, *record.aliases):
+            assert identify(alias) == record
+    with pytest.raises(ValueError):
+        reconstruct(replace(identify("Big Ben"), levels=()), 96)

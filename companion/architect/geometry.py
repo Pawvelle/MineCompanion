@@ -113,6 +113,10 @@ def mass(width: int, height: int, depth: int, family: str) -> Blocks:
                     field.add([(x, y, z)], "quartz_block")
         field.add(box((0, height - 1, 0), (width - 1, height - 1, depth - 1)), "quartz_block")
     elif family in ("dome", "cylinder"):
+
+        def radius(layer: int) -> float:
+            return sqrt(max(0, 1 - (layer / height) ** 2))
+
         for y in range(height):
             if family == "cylinder":
                 field.add(
@@ -120,10 +124,6 @@ def mass(width: int, height: int, depth: int, family: str) -> Blocks:
                     "quartz_block" if y % 5 == 0 else "white_concrete",
                 )
             else:
-
-                def radius(layer: int) -> float:
-                    return sqrt(max(0, 1 - (layer / height) ** 2))
-
                 outer, inner = radius(y), radius(y + 1)
                 for z in range(depth):
                     cx = (width - 1) / 2
@@ -419,4 +419,379 @@ def campanile(width: int, height: int, tilt: float) -> Blocks:
                     # Horizontal bridge across a one-voxel centre shift.
                     prior = round((y - 1) * tan(radians(tilt)))
                     field.add(box((x + prior, y, z), (x + shift, y, z)), "quartz_block")
+    return field.blocks
+
+
+def clock_tower(width: int, height: int, dial: int) -> Blocks:
+    """Four illuminated faces, recessed lancets, a stepped spire and glazed lantern."""
+    if width < 6 or height < 48 or not 0 < dial < height:
+        raise ValueError("钟塔比例过小，请用至少 48 格高度。")
+    field = Field()
+    centre = (width - 1) / 2
+    radius = width * 7 / 24
+    shaft_top = round(height * 0.72)
+    belt = max(3, round(height * 0.073))
+    for y in range(shaft_top + 1):
+        sill = y % belt == 0 or y in (shaft_top, round(height * 0.65))
+        for x in range(width):
+            edge = min(x, width - 1 - x)
+            block = "smooth_sandstone"
+            if sill or edge < max(1, round(width / 10)):
+                block = "cut_sandstone"
+            elif edge % max(2, width // 5) and 0.20 < (y % belt) / belt < 0.90:
+                block = "gray_concrete" if y > dial else "brown_concrete"
+            dx, dy = x - centre, y - dial
+            distance = math.hypot(dx, dy)
+            if distance <= radius:
+                block = "sea_lantern"
+                if dy == 0 and 0 <= dx < radius * 0.75 or abs(dx) <= 0.5 and 0 <= dy < radius:
+                    block = "lapis_block"
+            elif distance <= radius + max(1, width / 12):
+                block = "gold_block"
+            elif abs(dy) <= radius + 1:
+                block = "smooth_sandstone"
+            # Rotate the hand direction with each face instead of reflecting its digits.
+            field.add(
+                [
+                    (x, y, 0),
+                    (width - 1, y, x),
+                    (width - 1 - x, y, width - 1),
+                    (0, y, width - 1 - x),
+                ],
+                block,
+            )
+    field.add(box((0, shaft_top, 0), (width - 1, shaft_top, width - 1)), "cut_sandstone")
+    for y in range(shaft_top + 1, height):
+        t = (y - shaft_top) / (height - 1 - shaft_top)
+        # Pyramidal roof below a narrow lantern and metal pinnacle.
+        if t < 0.46:
+            factor, material = 1 - 1.44 * t, "gray_concrete"
+        elif t < 0.65:
+            factor, material = 0.34, "glass"
+        else:
+            factor, material = 0.34 * (1 - t) / 0.35, "black_concrete" if t < 0.9 else "gold_block"
+        a = min(int(centre), round(width * (1 - factor) / 2))
+        last = width - 1 - a
+        field.add(box((a, y, a), (last, y, last)), material)
+        if t < 0.67:
+            field.add(_mirror([(a, y, a)], width), "gold_block")
+    return field.blocks
+
+
+def _bulb(field: Field, width: int, start: int, stop: int, radius: float, inset: int = 0) -> None:
+    """Revolve an onion profile, with a bridge from one course to the next."""
+    size = width - 2 * inset
+    last = radius * 0.82
+    for y in range(start, stop):
+        t = (y - start) / (stop - start)
+        r = radius * (
+            0.82 + 0.18 * sin(pi * t / 0.66) if t < 0.33 else 1 - ((t - 0.33) / 0.67) ** 1.9
+        )
+        r = max(1.0, r)
+        ring_radius = max(last, r)
+        field.add(
+            (
+                (x + inset, j, z + inset)
+                for x, j, z in ring(size, size, y, abs(last - r) + 1.6, size / 2 - ring_radius)
+            ),
+            "smooth_quartz",
+        )
+        last = r
+    left = max(0, round((width - 1) / 2 - last))
+    field.add(ring(width, width, stop - 1, None, left), "smooth_quartz")
+
+
+def mausoleum(width: int, height: int, levels: tuple[int, ...]) -> Blocks:
+    """Raised marble plinth, four-sided portals, central onion dome, kiosks and minarets."""
+    if height < 32 or len(levels) != 4:
+        raise ValueError("陵墓至少需要 32 格高度。")
+    platform, roof, drum, tip = levels
+    if not 1 <= platform < roof < drum < tip < height:
+        raise ValueError("陵墓标高不符合结构。")
+    field = Field()
+    scale = width / 95.65
+    centre = (width - 1) / 2
+    wall = round((95.65 - 57.3) * scale / 2)
+    for y in range(platform - 1):
+        field.add(_sides(width, width, y, 0, 0), "quartz_block")
+    field.add(box((0, platform - 1, 0), (width - 1, platform - 1, width - 1)), "smooth_quartz")
+    # A shallow pointed arch cuts each projecting pishtaq. Turn the corners
+    # with a 45-degree chamfer and repeat the side niches on two registers.
+    step = max(1, round(1.7 * scale))
+    chamfer = round(8 * scale)
+    portal = 10.2 * scale
+    for y in range(platform, roof + 1):
+        t = (y - platform) / (roof - platform)
+        for x in range(wall, int(centre) + 1):
+            offset = centre - x
+            z = wall + max(0, chamfer - (x - wall))
+            if offset <= portal:
+                z = wall - step
+                if (offset / (0.74 * portal)) ** 1.55 + (max(0, t - 0.54) / 0.33) ** 1.55 < 1:
+                    continue
+                material = "light_gray_concrete" if offset > portal - 0.85 else "smooth_quartz"
+            elif (t * 2) % 1 < 0.70 and abs(offset - 15 * scale) < 2.35 * scale:
+                material = "gray_concrete"
+            else:
+                material = "quartz_block"
+            field.add(_facades([(x, y, z)], width), material)
+            if z > wall:
+                field.add(_facades([(x, y, z + 1)], width), "quartz_block")
+        # The portal projects from the body and closes back onto it at each jamb.
+        x = math.ceil(centre - portal)
+        field.add(_facades(box((x, y, wall - step), (x, y, wall)), width), "quartz_block")
+    for x in range(wall, int(centre) + 1):
+        z = wall + max(0, chamfer - (x - wall))
+        field.add(_mirror(box((x, roof, z), (x, roof, int(centre))), width), "smooth_quartz")
+
+    for y in range(roof + 1, drum):
+        field.add(ring(width, width, y, 1.7, width / 2 - 11.4 * scale), "quartz_block")
+    _bulb(field, width, drum, tip, 13.75 * scale, wall)
+    field.add(
+        box((int(centre), tip, int(centre)), (width // 2, height - 1, width // 2)), "gold_block"
+    )
+
+    def turret(offset: int, radius: int, base: int, top: int, kiosk: bool) -> None:
+        size = radius * 2 + 1
+        for y in range(base, top + 1):
+            t = (y - base) / (top - base)
+            inset = 0
+            if t > 0.9:
+                inset = round(radius * (t - 0.9) * 10)
+            elif not kiosk and (y - base) % max(2, round((top - base) * 0.29)) != 0:
+                inset = min(radius, max(1, round(radius * 0.24)))
+            color = "gold_block" if y == top else "quartz_block"
+            field.add(
+                _mirror(
+                    (
+                        (x + offset - radius, j, z + offset - radius)
+                        for x, j, z in ring(size, size, y, None, inset)
+                    ),
+                    width,
+                ),
+                color,
+            )
+
+    turret(
+        round(4.1 * scale),
+        max(1, round(3.5 * scale)),
+        platform,
+        platform + round(41 * scale) - 1,
+        False,
+    )
+    turret(
+        round(centre - 15.8 * scale),
+        max(1, round(4.5 * scale)),
+        roof,
+        roof + round(14 * scale),
+        True,
+    )
+    return field.blocks
+
+
+def arena(width: int, height: int, depth: int) -> Blocks:
+    """Elliptic amphitheatre with three arcades, windowed attic and raked cavea."""
+    if height < 24:
+        raise ValueError("拱廊至少需要 24 格高度。")
+    field = Field()
+    a, b = width / 2, depth / 2
+    bays = min(80, 4 * int(pi * (a + b) / 18))
+    # The same aperture must be cut through both rows of the curved wall.
+    for x, _, z in ring(width, depth, 0, 1.52):
+        angle = math.atan2(abs(z + 0.5 - b) / b, abs(x + 0.5 - a) / a)
+        phase = angle * bays / (2 * pi)
+        offset = abs(phase - round(phase))
+        for story in range(4):
+            lo, hi = round(height * story / 4), round(height * (story + 1) / 4)
+            for y in range(lo, hi):
+                t = (y - lo) / (hi - lo)
+                if story < 3:
+                    void = (offset / 0.31) ** 2 + (max(0, t - 0.52) / 0.28) ** 2 < 1
+                else:
+                    void = 0.26 < t < 0.65 and offset < 0.18 and round(phase) % 2 == 0
+                if not void or y in (lo, hi - 1):
+                    color = "cut_sandstone" if y in (lo, hi - 1) else "smooth_sandstone"
+                    field.add([(x, y, z)], color)
+    # Rise from the flat arena to the second arcade. The drop at each preceding
+    # scanline is filled to ensure the raked surface is face-connected.
+    profile: dict[tuple[int, int], int] = {}
+    for x, _, z in ring(width, depth, 0):
+        dx, dz = abs(x + 0.5 - a), abs(z + 0.5 - b)
+        dist = math.hypot(dx / a, dz / b)
+        inner = math.hypot(dx / (a * 76 / 189), dz / (b * 46 / 156))
+        low = dist / inner if inner else 1.0
+        t = 0.0 if inner <= 1 else min(1, (dist - low) / (0.95 - low))
+        y = round(height * 0.50 * t)
+        profile[x, z] = y
+        field.add([(x, y, z)], "sandstone" if t == 0 else "quartz_block")
+    for (x, z), y in profile.items():
+        if y:
+            # Fill only one inward supporting step per row.
+            dx = 1 if x < a else -1
+            dz = 1 if z < b else -1
+            prev = min(profile.get((x + dx, z), y), profile.get((x, z + dz), y))
+            if prev < y:
+                field.add(box((x, prev, z), (x, y - 1, z)), "quartz_block")
+    return field.blocks
+
+
+def cathedral(width: int, height: int, depth: int, levels: tuple[int, ...]) -> Blocks:
+    """Axial Gothic church with stone buttresses, crossing, rose and twin west towers."""
+    if height < 40 or len(levels) != 4:
+        raise ValueError("双塔教堂至少需要 40 格高度。")
+    vault, ridge, facade, tower = levels
+    if not 1 < vault < ridge <= facade < tower < height:
+        raise ValueError("教堂标高无效。")
+    field = Field()
+    centre = (width - 1) / 2
+    scale = height / 96
+    crossing = round(depth * 0.55)
+    half = max(2, round(7 * scale))
+    left = int(centre) - half
+    front = round(2.25 * scale)
+    tower_end = round(16 * scale)
+    rose = round(height * 0.29)
+
+    def bilateral(cells: Iterable[Cell], material: str) -> None:
+        for x, y, z in cells:
+            field.add([(x, y, z), (width - 1 - x, y, z)], material)
+
+    # The west facade carries three recessed portals beneath an arcade and a rose.
+    for x in range(front, int(centre) + 1):
+        offset = centre - x
+        for y in range(facade):
+            portal = min(offset, abs(offset - 14.2 * scale))
+            arch = (portal / (4.2 * scale)) ** 1.4 + (max(0, y / scale - 7) / 6) ** 1.4
+            if arch < 1:
+                continue
+            radius = math.hypot(offset, y - rose)
+            stone = "cut_sandstone" if arch < 1.62 else "smooth_sandstone"
+            if arch < 1.62:
+                bilateral([(x, y, 1)], "brown_concrete")
+            if radius <= 4.85 * scale:
+                stone = "lapis_block" if round(offset + y) % 3 else "glass"
+            elif radius <= 6 * scale or y in (round(facade * 0.4), facade - 1):
+                stone = "cut_sandstone"
+            elif y > facade * 0.78 and x % max(2, round(3 * scale)):
+                stone = "gray_concrete"
+            bilateral([(x, y, 0)], stone)
+    tower_width = round(width * 0.27)
+    stop = front + tower_width - 1
+    for y in range(tower):
+        for x in range(front, stop + 1):
+            if y >= facade:
+                slot = 0.17 < (x - front) / tower_width < 0.83 and x != (front + stop) // 2
+                color = "gray_concrete" if slot and y < tower - 2 else "smooth_sandstone"
+                bilateral([(x, y, 0)], color)
+            bilateral([(x, y, tower_end)], "smooth_sandstone")
+        for x in (front, stop):
+            bilateral(box((x, y, 1), (x, y, tower_end)), "cut_sandstone")
+    bilateral(box((front, tower - 1, 0), (stop, tower - 1, tower_end)), "cut_sandstone")
+    # Continuous nave side walls with rhythmically spaced lancets.
+    bay = max(3, round(7.4 * scale))
+    eave = round(15 * scale)
+    for z in range(1, depth):
+        for y in range(vault):
+            color = "smooth_sandstone"
+            if eave < y < vault - 2 and (z % bay) in (1, 2):
+                color = "glass"
+            bilateral([(left, y, z)], color)
+        if z > tower_end and z < depth - half and abs(z - crossing) > half:
+            aisle = round(6 * scale)
+            bilateral(box((aisle, 0, z), (aisle, eave, z)), "smooth_sandstone")
+            bilateral(box((aisle, eave, z), (left, eave, z)), "cut_sandstone")
+            if z % bay == 0:
+                bilateral(box((1, 0, z), (1, eave + 1, z)), "cut_sandstone")
+                bilateral(beam((1, eave + 1, z), (left, vault - 2, z)), "smooth_sandstone")
+        for y in range(vault, ridge + 1):
+            top = left + round(half * (y - vault) / (ridge - vault))
+            bilateral(box((max(left, top - 1), y, z), (top, y, z)), "gray_concrete")
+    field.add(box((left, 0, depth - 1), (width - 1 - left, vault, depth - 1)), "smooth_sandstone")
+    # Transept with a transverse gable. Its ridge anchors the lead-covered spire.
+    for z in (crossing - half, crossing + half):
+        field.add(box((0, 0, z), (width - 1, vault, z)), "smooth_sandstone")
+    for z in range(crossing - half, crossing + half + 1):
+        bilateral(box((0, 0, z), (0, vault, z)), "cut_sandstone")
+    for y in range(vault, ridge + 1):
+        offset = half - round(half * (y - vault) / (ridge - vault))
+        for sign in (-1, 1):
+            for i in (offset, max(0, offset - 1)):
+                z = crossing + sign * i
+                field.add(box((0, y, z), (width - 1, y, z)), "gray_concrete")
+    for y in range(ridge, height):
+        t = (y - ridge) / (height - ridge - 1)
+        r = round(half * (1 - t) ** 1.6)
+        field.add(
+            box((int(centre) - r, y, crossing - r), (width // 2 + r, y, crossing + r)),
+            "gold_block" if y == height - 1 else "gray_concrete",
+        )
+    return field.blocks
+
+
+def sails(width: int, height: int, depth: int) -> Blocks:
+    """Two staggered halls and a low pavilion above a stepped harbour podium."""
+    if height < 32:
+        raise ValueError("帆壳屋面至少需要 32 格高度。")
+    field = Field()
+    podium = round(height * 0.17)
+    # Use a chamfered terrace and grand stair to define the datum at harbour level.
+    for z in range(depth):
+        inset = max(0, round(width * 0.105) - min(z, depth - 1 - z))
+        top = min(podium, (z + 1) // 2)
+        field.add(box((inset, top, z), (width - 1 - inset, top, z)), "cut_sandstone")
+        if top > 0:
+            field.add(box((inset, top - 1, z), (width - 1 - inset, top - 1, z)), "smooth_sandstone")
+        for x in (inset, width - 1 - inset):
+            field.add(box((x, 0, z), (x, top, z)), "sandstone")
+    field.add(box((inset, 0, depth - 1), (width - 1 - inset, podium, depth - 1)), "sandstone")
+
+    def shell(centre: int, half: int, start: int, peak: int, end: int, rise: int) -> None:
+        # The ridge follows a long circular arc from one bearing and a much
+        # steeper return. The underside is vaulted transversely at every station.
+        previous: dict[int, int] = {}
+        for z in range(start, end + 1):
+            t = (z - start) / (peak - start) if z <= peak else (end - z) / (end - peak)
+            profile = sqrt(max(0, 1 - (1 - t) ** 2)) if z <= peak else t**1.45
+            heights = {}
+            for x in range(centre - half, centre + half + 1):
+                u = (x - centre) / half
+                cross = sqrt(max(0, 1 - u * u))
+                y = podium + 1 + round(rise * profile * cross)
+                heights[x] = y
+                earlier = previous.get(x, y)
+                inner = heights.get(x - 1, y)
+                # Connect both descending and ascending neighbours at the higher
+                # edge. This leaves the interior of each shell open.
+                bottom = min(y, earlier, inner)
+                field.add(box((x, bottom, z), (x, y, z)), "smooth_quartz")
+                if earlier > y:
+                    field.add(box((x, y, z - 1), (x, earlier, z - 1)), "smooth_quartz")
+                if inner > y:
+                    field.add(box((x - 1, y, z), (x - 1, inner, z)), "smooth_quartz")
+                if z == peak + 1:
+                    field.add(
+                        box((x, podium + 1, z), (x, max(podium + 1, bottom - 1), z)),
+                        "gray_concrete" if (x - centre) % 4 == 0 else "glass",
+                    )
+            previous = heights
+
+    for centre, half, offset, factor in ((0.29, 0.19, 0, 1), (0.72, 0.17, 0.05, 0.81)):
+        for i, proportion in enumerate((0.52, 0.79, 1, 0.69)):
+            z0 = round(depth * (0.15 + 0.167 * i + offset))
+            shell(
+                round(width * centre),
+                round(width * half),
+                z0,
+                z0 + round(depth * 0.146),
+                z0 + round(depth * 0.239),
+                round((height - podium - 2) * proportion * factor),
+            )
+    shell(
+        round(width * 0.58),
+        round(width * 0.095),
+        round(depth * 0.055),
+        round(depth * 0.104),
+        min(round(depth * 0.14), round(depth * 0.15) - 2),
+        round(height * 0.18),
+    )
     return field.blocks

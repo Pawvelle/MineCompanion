@@ -95,6 +95,8 @@ CATALOGUE = (
             "Kenyon College 馆藏引 Fakhry · 中可信度 · 方形边长 215.5 米。",
         ),
         ("沿用同类石灰岩外壳配色，未还原内部。",),
+        _photo("Pyramid_of_Khafre_(Cheprhen),_Giza,_GG,_EGY_(47902721891).jpg"),
+        "Warren LeMay · CC0 1.0 · https://creativecommons.org/publicdomain/zero/1.0/",
     ),
     Reference(
         "天坛祈年殿",
@@ -142,6 +144,124 @@ CATALOGUE = (
         _photo("Leaning_Tower_of_Pisa_vert.jpg"),
         "FunkUgly · CC0 1.0 · https://creativecommons.org/publicdomain/zero/1.0/",
         tilt_deg=4,
+    ),
+    Reference(
+        "伊丽莎白塔",
+        96,
+        12,
+        12,
+        (
+            "https://www.parliament.uk/about/living-heritage/building/palace/big-ben/facts-figures/",
+            "https://www.parliament.uk/globalassets/documents/commons-information-office/Big-Ben.pdf",
+        ),
+        "伦敦议会大厦。大本钟指塔内的大钟，本方案复原塔体外观和四面钟盘。",
+        "clock",
+        ("大本钟", "big ben", "elizabeth tower"),
+        (
+            "英国议会 · 高可信度 · 约高 96 米，方形边长 12 米。",
+            "英国议会 · 高可信度 · 四面钟盘直径 7 米，中心离地 55 米。",
+        ),
+        ("指针为固定示意。按石塔、钟室和金属屋顶分段近似，建议至少 96 格高。",),
+        _photo("Elizabeth_Tower_(Big_Ben)_with_The_Shard,_Westminster_-_October_2023.jpg"),
+        "Mellongowonderer · CC0 1.0 · https://creativecommons.org/publicdomain/zero/1.0/",
+        (55,),
+    ),
+    Reference(
+        "泰姬陵",
+        73.1,
+        95.65,
+        95.65,
+        (
+            "https://ignca.gov.in/Asi_data/82052.pdf#page=95",
+            "https://www.tajmahal.gov.in/the-taj-exteriors.aspx",
+        ),
+        "印度阿格拉。复原大理石主陵、方台与四座角塔，不含河岸、清真寺和花园。",
+        "mausoleum",
+        ("taj mahal", "tāj mahal"),
+        (
+            "印度考古资料 · 高可信度 · 方台边长 95.65 米、高约 6 米，主陵宽 57.3 米。",
+            "印度考古资料 · 四角塔各高 41 米、底径约 5.8 米，主穹顶高 23 米，顶饰高 9.8 米。",
+            "泰姬陵官网 · 主穹顶周围有四座小亭，四角塔略向外倾斜。",
+        ),
+        (
+            "合高按基台 6 米、主陵 57.3 米和顶饰 9.8 米估算。角塔按竖直建模，省略嵌花。",
+            "官网和考古资料对鼓座高度口径有差异，按考古资料采用 12 米。",
+        ),
+        _photo("Taj_mahal_Agra.jpg"),
+        "Suresh rangi · CC0 1.0 · https://creativecommons.org/publicdomain/zero/1.0/",
+        (6, 28.3, 40.3, 63.3),
+    ),
+    Reference(
+        "古罗马斗兽场",
+        48.5,
+        189,
+        156,
+        (
+            "https://www.turismoroma.it/en/node/1155",
+            "https://marble.nd.edu/item/142b49cb-48a3-4f1e-8de9-38d69e52ce13",
+        ),
+        "意大利罗马。按四层完整外墙的历史形制复原，参考图为残存遗迹。",
+        "arena",
+        ("罗马斗兽场", "斗兽场", "罗马竞技场", "colosseum", "colosseo", "flavian amphitheatre"),
+        (
+            "罗马旅游局 · 长 189 米、宽 156 米、高逾 48 米，下三层各有 80 拱，顶层有窗。",
+            "圣母大学建筑馆藏 · 记录高度 48.5 米，长 188 米，宽 156 米。",
+        ),
+        (
+            "长轴差异取旅游局值。场心尺寸有 76×46 米与 86×54 米两说，取前者。",
+            "等角近似开间。小比例时合并拱廊开间。看台为示意，未还原地下空间和雕像。",
+        ),
+        _photo("Colosseum,_Rome.jpg"),
+        "Julian Lupyan · CC0 1.0 · https://creativecommons.org/publicdomain/zero/1.0/",
+    ),
+    Reference(
+        "巴黎圣母院",
+        96,
+        48,
+        127,
+        (
+            "https://www.notredamedeparis.fr/en/understand/architecture/plans/",
+            "https://www.notredamedeparis.fr/en/understand/architecture/the-spire/",
+        ),
+        "巴黎哥特式教堂。按 2019 年火灾前的历史外观复原中央尖顶、西立面双塔及飞扶壁。",
+        "cathedral",
+        ("notre-dame de paris", "notre dame de paris", "notre dame cathedral"),
+        (
+            "教堂官网 · 高可信度 · 长 127 米、宽 48 米、塔高 69 米，西立面 43.5 米宽、45 米高。",
+            "教堂官网 · 西玫瑰窗直径 9.7 米，横厅 48×14 米。尖顶总高 96 米。",
+        ),
+        ("屋脊、扶壁、窗格与后殿为简化体量，未逐项复原雕像和室内。",),
+        _photo("West_facade_of_Notre-Dame_de_Paris,_1_August_2014.jpg"),
+        "Glmdvd · CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/",
+        (33, 43, 45, 69),
+    ),
+    Reference(
+        "悉尼歌剧院",
+        67,
+        120,
+        183,
+        (
+            "https://www.sydneyoperahouse.com/our-story/the-spherical-solution",
+            "https://www.sydneyoperahouse.com/sites/default/files/collaborodam_assets/"
+            "tourism-sales-manual-december-2020.pdf#page=4",
+            "https://majorprojects.planningportal.nsw.gov.au/prweb/PRRestService/mp/01/getContent"
+            "?AttachRef=MP07_0142%2120190821T023142.022+GMT#page=6",
+            "https://whc.unesco.org/en/list/166",
+        ),
+        "澳大利亚悉尼，1973 年启用。以海平面为底，近似重建三组帆状屋顶和基座。",
+        "sails",
+        ("sydney opera house",),
+        (
+            "官网 · 高可信度 · 屋顶采用球面几何，最高点海拔 67 米。",
+            "新南威尔士州规划报告 · 长 183 米、最宽 120 米。",
+            "联合国教科文组织 · 两座主厅和餐厅各有一组相互交叠的壳顶。",
+        ),
+        (
+            "两向圆弧近似帆壳，非原设计共球切片。壳顶形状及相对位置、基座高度按印象估计。",
+            "水平地形替代海平面，未复原海港与室内。",
+        ),
+        _photo("The_Sydney_Opera_House._Australia.jpg"),
+        "Bernard Spragg. NZ · CC0 1.0 · https://creativecommons.org/publicdomain/zero/1.0/",
     ),
 )
 
@@ -199,16 +319,32 @@ def reconstruct(ref: Reference, height: int) -> geometry.Blocks:
     if min(width, depth) < 3:
         raise ValueError("比例过小，宽度和深度各需至少三格。")
     check_size((width, height, depth))
+    if (
+        len(ref.levels) > 4
+        or any(type(y) not in (float, int) or not 0 < y < ref.height_m for y in ref.levels)
+        or type(ref.tilt_deg) not in (float, int)
+        or not 0 <= ref.tilt_deg <= 10
+    ):
+        raise ValueError("档案的标高或倾角无效。")
+    levels = tuple(round(y * height / ref.height_m) for y in ref.levels)
+    if ref.family == "cathedral":
+        return geometry.cathedral(width, height, depth, levels)
+    if ref.family == "sails":
+        return geometry.sails(width, height, depth)
+    if ref.family == "clock":
+        if len(levels) != 1:
+            raise ValueError("钟塔需要表盘中心高度。")
+        return geometry.clock_tower(width, height, levels[0])
+    if ref.family == "mausoleum":
+        return geometry.mausoleum(width, height, levels)
+    if ref.family == "arena":
+        return geometry.arena(width, height, depth)
     if ref.family == "pyramid":
         return geometry.pyramid(width, height, depth)
     if ref.family == "lattice":
-        return geometry.lattice(
-            width, height, tuple(round(y * height / ref.height_m) for y in ref.levels)
-        )
+        return geometry.lattice(width, height, levels)
     if ref.family == "hall":
-        return geometry.hall(
-            width, height, tuple(round(y * height / ref.height_m) for y in ref.levels)
-        )
+        return geometry.hall(width, height, levels)
     if ref.family == "campanile":
         return geometry.campanile(width, height, ref.tilt_deg)
     return geometry.mass(width, height, depth, ref.family)

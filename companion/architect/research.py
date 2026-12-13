@@ -17,6 +17,12 @@ _MEDIA = "https://upload.wikimedia.org/wikipedia/commons/thumb/"
 _AGENT = "MineCompanionArchitect/0.1 (https://github.com/Pawvelle/MineCompanion)"
 # Pins cover the specific 500 px JPEGs. Upstream replacement requires a manual review.
 _PINS = {
+    "巴黎圣母院": ("c/c6/", "dfa0299d397bbe08c375bd2fdf3fac02d30d3f90edba5f4f5ce880f32ccbf6aa"),
+    "悉尼歌剧院": ("a/a6/", "20a9b32ed68940c0e5751c3b48054a85018425e97f738b7d3dc59f20b215888d"),
+    "卡夫拉金字塔": ("f/f6/", "f2f9f58642529074e40b9076eb0e9a9ad5aae61e9cab75af412a3a1ad4fa974c"),
+    "伊丽莎白塔": ("6/63/", "3a58443ac5a839581edd33a4bb12541d64e6283bb4bc48ad8ed2a6953c2adfdc"),
+    "古罗马斗兽场": ("b/b8/", "ad34aa1d9f938de0157ca2c3abdead7e1b8285f179f2fb1bbb3239949157863c"),
+    "泰姬陵": ("e/eb/", "da20f1e98d6904014f0ce554b675b66973d91bbf49129ec3155e4e4a07b0ab50"),
     "埃菲尔铁塔": ("6/6a/", "3b258d90c0e17e684660582a7f1d9c53ac3ef69edc7206c3cddcb1a1f9b8e075"),
     "胡夫金字塔": ("f/fa/", "5ca3c32de872bdcd46f284a14ff3714ba99bd55b4c836a48a0f9c87d2d3f92c1"),
     "天坛祈年殿": ("c/c7/", "66e1382332d923e878d58320c62c8db59e91c980d2e3149999a6e0ac7a212cf4"),

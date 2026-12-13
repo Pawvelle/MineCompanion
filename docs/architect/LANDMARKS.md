@@ -63,3 +63,38 @@
 
 运行 `python -m pytest -q tests/test_architect_landmarks.py`。测试涵盖固定尺寸、同族泛化、
 未知尺寸、断开的楼层和改色、倾斜、下载限制和资料冲突。验收仅限离线几何和资料接口。
+
+## 扩展案例的验收口径
+
+仍按 48、64、96 格高及上述通用约束独立验收。对钟塔和陵墓的评估以地上地面为标高零点。
+
+* 伊丽莎白塔须有四面发光表盘，中心高 55 米、直径 7 米，量化偏差各不超过 1.5 格。
+  顶部必须显著收分，检查尖顶。
+* 泰姬陵要求四角均有独立的尖塔，轴心对称，塔身按基台以上 41 米换算，误差不超过
+  1.5 格。穹顶必须先扩后收，金色尖顶居中，四面拱门朝向正确。
+* 斗兽场要求三层独立拱廊和带窗顶层。按倾角无关的椭圆长短轴投影验收，
+  外轮廓与理想椭圆的面积 IoU 至少 0.97。中央开放，无人造屋顶遮挡。
+* 巴黎圣母院以 2019 年火灾前的外观为目标。仅对左右两侧测镜像重合度。西立面双塔高
+  69 米，玫瑰窗直径 9.7 米，允许 1.5 格误差。检查三处敞开的西立面入口及中轴尖顶。
+* 悉尼歌剧院为非对称体量。两组主厅和一组较小的餐厅壳顶在基座上方应分成三个
+  连通群。两个主厅的纵向天际线各至少出现三处峰顶，且必须有玻璃幕墙。这里不以
+  镜像作为验收条件。最高点按海平面计，不能当作地面以上的建筑净高。
+
+### 扩展案例的依据
+
+| 对象 | 资料口径与实现 |
+| --- | --- |
+| 英国议会的[现行说明](https://www.parliament.uk/about/living-heritage/building/palace/big-ben/facts-figures/)与[历史资料](https://www.parliament.uk/globalassets/documents/commons-information-office/Big-Ben.pdf) | “大本钟”指塔内的大钟。以整座伊丽莎白塔为目标，复原 12 米方形塔体、四面钟盘和约 96 米高的尖顶。指针为静态示意。 |
+| [印度考古资料](https://ignca.gov.in/Asi_data/82052.pdf#page=95)和[泰姬陵官网](https://www.tajmahal.gov.in/the-taj-exteriors.aspx) | 以边长 95.65 米的方台为范围。平台 6 米，主陵 57.3 米，金色顶饰 9.8 米，合计约 73.1 米。鼓座采用考古资料 12 米高度。将拱门、切角、葱形穹顶、四座小亭及角塔分别建模。未精确模拟角塔向外的微小倾斜。 |
+| [罗马旅游局](https://www.turismoroma.it/en/node/1155)和[圣母大学馆藏](https://marble.nd.edu/item/142b49cb-48a3-4f1e-8de9-38d69e52ce13) | 两者分别记录 189 与 188 米长轴，取前者。短轴 156 米，高度按后者的 48.5 米。三层拱门按椭圆参数等分，顶层交替开窗。场心采用前者的 76×46 米。按历史完整形制，未还原现有缺口。 |
+| 巴黎圣母院的[平面尺寸](https://www.notredamedeparis.fr/en/understand/architecture/plans/)和[尖顶说明](https://www.notredamedeparis.fr/en/understand/architecture/the-spire/) | 采用 127×48 米平面及 96 米历史尖顶。以中殿、横厅、双塔、飞扶壁和三道尖拱构成轮廓，省略逐尊雕像。 |
+| [悉尼歌剧院工程资料](https://www.sydneyoperahouse.com/our-story/the-spherical-solution)、[海拔](https://www.sydneyoperahouse.com/sites/default/files/collaborodam_assets/tourism-sales-manual-december-2020.pdf#page=4)、[州政府报告](https://majorprojects.planningportal.nsw.gov.au/prweb/PRRestService/mp/01/getContent?AttachRef=MP07_0142%2120190821T023142.022+GMT#page=6)及[世界遗产说明](https://whc.unesco.org/en/list/166) | 采用 183×120 米平面，计入基座后按最高海拔 67 米缩放。双向弧线近似三组帆壳；原结构的精确共球构造及海岸地形未复原。 |
+
+以下新增参考图均通过只读网络与 SHA-256 校验。仅展示原作缩略图。前五张使用 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)。
+
+* [卡夫拉金字塔](https://commons.wikimedia.org/wiki/File:Pyramid_of_Khafre_%28Cheprhen%29%2C_Giza%2C_GG%2C_EGY_%2847902721891%29.jpg)，Warren LeMay。
+* [伊丽莎白塔](https://commons.wikimedia.org/wiki/File:Elizabeth_Tower_%28Big_Ben%29_with_The_Shard%2C_Westminster_-_October_2023.jpg)，Mellongowonderer。
+* [泰姬陵](https://commons.wikimedia.org/wiki/File:Taj_mahal_Agra.jpg)，Suresh rangi。
+* [斗兽场遗迹](https://commons.wikimedia.org/wiki/File:Colosseum%2C_Rome.jpg)，Julian Lupyan。
+* [悉尼歌剧院](https://commons.wikimedia.org/wiki/File:The_Sydney_Opera_House._Australia.jpg)，Bernard Spragg. NZ。
+* [巴黎圣母院西立面](https://commons.wikimedia.org/wiki/File:West_facade_of_Notre-Dame_de_Paris%2C_1_August_2014.jpg)，Glmdvd，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。

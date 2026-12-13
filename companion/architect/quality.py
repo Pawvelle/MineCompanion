@@ -2,35 +2,16 @@
 
 import math
 from collections import defaultdict
-from collections.abc import Mapping, Set
+from collections.abc import Mapping
 from typing import Any
 
 from ..world import Cell
 from .blueprint import MAX_CELLS, check_size
+from .inspection import components
 from .landmarks import Reference
 
 type Layer = set[tuple[int, int]]
 type Levels = dict[int, Layer]
-
-
-def _connected(points: Set[Cell]) -> bool:
-    """Six-neighbour support is stricter than edge or corner contact."""
-    remaining = set(points)
-    stack = [remaining.pop()]
-    while stack:
-        x, y, z = stack.pop()
-        for position in (
-            (x - 1, y, z),
-            (x + 1, y, z),
-            (x, y - 1, z),
-            (x, y + 1, z),
-            (x, y, z - 1),
-            (x, y, z + 1),
-        ):
-            if position in remaining:
-                remaining.remove(position)
-                stack.append(position)
-    return not remaining
 
 
 def _iou(expected: set, actual: set) -> float:
@@ -142,6 +123,154 @@ def _campanile(
     return {"八层分隔": len(decks) == 8, "塔轴倾斜": shift > 0 and abs(shift - expected) <= 1.5}
 
 
+def _clock(
+    blocks: Mapping[Cell, str],
+    layers: Levels,
+    width: int,
+    height: int,
+    ref: Reference,
+    values: dict,
+) -> dict[str, bool]:
+    dials = [set() for _ in range(4)]
+    for (x, y, z), block in blocks.items():
+        if block not in ("lapis_block", "sea_lantern"):
+            continue
+        for i, side in enumerate((x == 0, x == width - 1, z == 0, z == width - 1)):
+            if side:
+                dials[i].add((y, z if i < 2 else x))
+    levels = []
+    diameters = []
+    for dial in dials:
+        if dial:
+            ys = {y for y, _ in dial}
+            levels.append((max(ys) + min(ys)) / 2)
+            diameters.append(len({v for _, v in dial}))
+    values.update(dial_elevations=levels, dial_widths=diameters)
+    return {
+        "四面表盘": len(levels) == 4
+        and all(abs(y - ref.levels[0] * height / ref.height_m) <= 1.5 for y in levels)
+        and all(abs(d - 7 * height / ref.height_m) <= 1.5 for d in diameters),
+        "尖顶": len(layers[height - 1]) <= 4
+        and blocks.get((width // 2, height - 1, width // 2)) == "gold_block",
+    }
+
+
+def _mausoleum(
+    blocks: Mapping[Cell, str],
+    layers: Levels,
+    width: int,
+    height: int,
+    ref: Reference,
+    values: dict,
+) -> dict[str, bool]:
+    scale = height / ref.height_m
+    base, roof, drum, finial = (round(y * scale) for y in ref.levels)
+    zones = [set() for _ in range(4)]
+    for x, y, z in blocks:
+        if (
+            y >= base
+            and min(x, width - 1 - x) < width * 0.12
+            and min(z, width - 1 - z) < width * 0.12
+        ):
+            zones[2 * int(x >= width // 2) + int(z >= width // 2)].add(y)
+    tips = [max(tier) + 1 - base if tier else 0 for tier in zones]
+    centre = width // 2
+    interior = layers[(base + roof) // 2]
+    through = not any(x == centre or z == centre for x, z in interior)
+    spans = [len({x for x, z in layers[y] if z == centre}) for y in range(drum, finial)]
+    widths = [
+        max(points) - min(points) + 1 if points else 0
+        for points in ({x for x, z in layers[y] if z == centre} for y in range(drum, finial))
+    ]
+    values.update(minaret_heights=tips, bulb_max_width=max(widths, default=0))
+    return {
+        "四角塔": all(abs(h - 41 * scale) <= 1.5 for h in tips)
+        and all(len(tier) == tip for tier, tip in zip(zones, tips, strict=True)),
+        "四面拱门": through and len(interior) > 0,
+        "葱形穹顶": len(widths) > 2 and max(widths) > max(widths[0], widths[-1]) and min(spans) > 0,
+        "鎏金尖顶": blocks.get((centre, height - 1, centre)) == "gold_block",
+    }
+
+
+def _arena(layers: Levels, width: int, height: int, depth: int, values: dict) -> dict[str, bool]:
+    target = {
+        (x, z)
+        for x in range(width)
+        for z in range(depth)
+        if ((2 * x + 1 - width) / width) ** 2 + ((2 * z + 1 - depth) / depth) ** 2 <= 1
+    }
+    footprint = {p for layer in layers.values() for p in layer}
+    score = _iou(target, footprint)
+    wall = layers[height - 1]
+    openings = []
+    for story in range(4):
+        level = round((story + 0.41) * height / 4)
+        openings.append(1 - len(wall & layers[level]) / max(1, len(wall)))
+    values.update(footprint_iou=round(score, 5), aperture_ratios=[round(x, 3) for x in openings])
+    return {
+        "椭圆轮廓": score >= 0.97,
+        "三层拱廊": all(0.35 < ratio < 0.8 for ratio in openings[:3]),
+        "顶层窗洞": 0.02 < openings[3] < 0.35,
+        "露天场心": not any(
+            (width // 2, depth // 2) in level for y, level in layers.items() if y > 0
+        ),
+    }
+
+
+def _cathedral(
+    blocks: Mapping[Cell, str],
+    layers: Levels,
+    width: int,
+    height: int,
+    ref: Reference,
+    values: dict,
+) -> dict[str, bool]:
+    scale = height / ref.height_m
+    entrance = {x for x, z in layers[1] if z == 0}
+    west = {p: b for p, b in blocks.items() if p[2] == 0}
+    rose = {x for (x, _, _), b in west.items() if b in ("lapis_block", "glass")}
+    towers = [
+        max((y + 1 for x, y, _ in west if (x < width // 2) == left), default=0)
+        for left in (True, False)
+    ]
+    gaps = sum((x + 1 not in entrance) for x in entrance) - 1
+    values.update(tower_heights=towers, rose_width=len(rose), portals=gaps)
+    return {
+        "西面双塔": all(abs(measured - 69 * scale) <= 1.5 for measured in towers)
+        and (width // 2, 0) not in layers[max(towers) - 1],
+        "中轴尖顶": any(x == width // 2 and z > 0 for x, z in layers[height - 1]),
+        "西玫瑰窗": abs(len(rose) - 9.7 * scale) <= 1.5,
+        "三座入口": gaps == 3,
+    }
+
+
+def _sails(
+    blocks: Mapping[Cell, str], width: int, height: int, depth: int, values: dict
+) -> dict[str, bool]:
+    podium = round(height * 0.17)
+    roof = {p for p, b in blocks.items() if p[1] > podium and b not in ("air", "structure_void")}
+    profiles = [[0] * depth, [0] * depth]
+    for x, y, z in roof:
+        side = int(x >= width // 2)
+        profiles[side][z] = max(y, profiles[side][z])
+    peaks = []
+    for line in profiles:
+        # Ignore flat quantisation runs when counting distinct local peaks.
+        contour = [h for i, h in enumerate(line) if i == 0 or h != line[i - 1]]
+        peaks.append(
+            sum(
+                a < b > c and b > height * 0.4 for a, b, c in zip(contour, contour[1:], contour[2:])
+            )
+        )
+    groups = components(roof)[0]
+    values.update(roof_groups=groups, silhouette_peaks=peaks)
+    return {
+        "三组壳顶": groups == 3,
+        "主厅帆形轮廓": min(peaks) >= 3,
+        "玻璃幕墙": sum(b == "glass" for b in blocks.values()) >= height,
+    }
+
+
 def review(ref: Reference, blocks: Mapping[Cell, str]) -> dict[str, Any]:
     """Evaluate canonical local orientation. A passed check is not visual or world acceptance."""
     if not blocks or len(blocks) > MAX_CELLS:
@@ -158,24 +287,35 @@ def review(ref: Reference, blocks: Mapping[Cell, str]) -> dict[str, Any]:
     scale = height / ref.height_m
     expected = (ref.width_m * scale, ref.depth_m * scale)
     errors = [abs(dx - target) for dx, target in zip((measured, depth), expected, strict=True)]
-    symmetry = sum((x, y, depth - 1 - z) in cells for x, y, z in cells) / len(cells)
-    if ref.family != "campanile":
-        symmetry = min(
-            symmetry, sum((width - 1 - x, y, z) in cells for x, y, z in cells) / len(cells)
-        )
+    axes = []
+    if ref.family not in ("cathedral", "sails"):
+        axes.append(sum((x, y, depth - 1 - z) in cells for x, y, z in cells) / len(cells))
+    if ref.family not in ("campanile", "sails"):
+        axes.append(sum((width - 1 - x, y, z) in cells for x, y, z in cells) / len(cells))
     values = dict(
         size=(width, height, depth),
         count=len(cells),
-        symmetry=round(symmetry, 5),
+        symmetry=round(min(axes), 5) if axes else None,
         dimension_error_blocks=[round(e, 4) for e in errors],
     )
     checks = {
         "尺寸比例": all(e <= max(1.5, 0.03 * t) for e, t in zip(errors, expected, strict=True)),
         "每层非空": len(layers) == height,
-        "面连通": _connected(cells),
-        "镜像对称": symmetry >= 0.985,
+        "面连通": components(set(cells))[0] == 1,
     }
-    if ref.family == "pyramid":
+    if axes:
+        checks["镜像对称"] = min(axes) >= 0.985
+    if ref.family == "cathedral":
+        checks.update(_cathedral(blocks, layers, width, height, ref, values))
+    elif ref.family == "sails":
+        checks.update(_sails(blocks, width, height, depth, values))
+    elif ref.family == "clock":
+        checks.update(_clock(blocks, layers, width, height, ref, values))
+    elif ref.family == "mausoleum":
+        checks.update(_mausoleum(blocks, layers, width, height, ref, values))
+    elif ref.family == "arena":
+        checks.update(_arena(layers, width, height, depth, values))
+    elif ref.family == "pyramid":
         checks.update(_pyramid(layers, width, height, depth, values))
     elif ref.family == "lattice":
         checks.update(_lattice(layers, width, height, ref, values))
