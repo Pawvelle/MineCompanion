@@ -39,7 +39,7 @@ def checksums(path: Path) -> None:
 
 
 def verify_signature(app: Path) -> None:
-    run("codesign", "--verify", "--deep", "--strict", "--verbose=2", app)
+    run("codesign", "--verify", "--deep", "--strict", "--verbose=1", app)
 
 
 def sign_mac(app: Path, identity: str) -> None:
@@ -127,9 +127,17 @@ def test_mac_install(dmg: Path, model: Path | None = None) -> None:
             report.unlink(missing_ok=True)
             executable = installed / "Contents/MacOS/MineCompanion"
             probe = [str(model.resolve(strict=True))] if index and model else []
-            subprocess.run(
-                [executable, "--smoke-test", *probe], check=True, env=env, cwd=home, timeout=240
-            )
+            if probe:
+                env["LLAMA_ARG_LOG_VERBOSITY"] = "4"
+            try:
+                subprocess.run(
+                    [executable, "--smoke-test", *probe], check=True, env=env, cwd=home, timeout=240
+                )
+            except subprocess.CalledProcessError:
+                failure = home / "用户 数据/smoke-error.txt"
+                if failure.exists():
+                    print(failure.read_text("utf-8"), flush=True)
+                raise
             data = json.loads(report.read_bytes())
             if (
                 data["arch"] != "arm64"
@@ -145,7 +153,7 @@ def test_mac_install(dmg: Path, model: Path | None = None) -> None:
                     [
                         line
                         for line in log.splitlines()
-                        if "offloaded" in line or "Metal0 model buffer" in line
+                        if "offloaded" in line or "using device" in line or "GPU name:" in line
                     ][:3],
                 )
             print("Moved" if index else "Fresh", data, flush=True)

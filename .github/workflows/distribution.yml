@@ -99,7 +99,7 @@ jobs:
           tests/test_windows_setup.py tests/test_distribution_paths.py tests/test_launcher.py
           tests/test_bridge.py tests/test_desktop_login.py tests/test_model_panel.py
           tests/test_model_store.py tests/test_mod_install.py tests/test_migration.py
-          tests/test_notices.py
+          tests/test_notices.py tests/test_release.py
       - name: Complete source regression on macOS
         if: runner.os == 'macOS'
         run: |

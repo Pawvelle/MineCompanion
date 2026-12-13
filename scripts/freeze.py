@@ -166,8 +166,12 @@ def audit(app: Path) -> None:
             or ".gguf" in name
         ):
             raise ValueError(f"Private or unexpected resource: {path}")
-        if path.is_file() and path.stat().st_size >= 512 * 1024**2:
-            raise ValueError(f"Oversized payload: {path}")
+        if path.is_file():
+            if path.stat().st_size >= 512 * 1024**2:
+                raise ValueError(f"Oversized payload: {path}")
+            with path.open("rb") as stream:
+                if stream.read(4) == b"GGUF":
+                    raise ValueError(f"Model payload: {path}")
 
 
 def sha256(path: Path) -> str:

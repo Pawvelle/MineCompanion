@@ -142,7 +142,14 @@ def _launch(folder: Path, home: Path, version: str, arch: str) -> None:
     )
     report = home / "cache/smoke.json"
     report.unlink(missing_ok=True)
-    subprocess.run([client, "--smoke-test"], env=env, cwd=home, check=True, timeout=180)
+    failure = home / "smoke-error.txt"
+    failure.unlink(missing_ok=True)
+    try:
+        subprocess.run([client, "--smoke-test"], env=env, cwd=home, check=True, timeout=180)
+    except subprocess.CalledProcessError:
+        if failure.exists():
+            print(failure.read_text("utf-8"), flush=True)
+        raise
     info = json.loads(report.read_bytes())
     if not (
         info.get("version") == version

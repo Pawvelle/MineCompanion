@@ -51,7 +51,7 @@ def test_memory_reopens_scoped_and_skips_existing(layout):
         b'{"version":4,"notes":{}}',
         b'{"version":3,"notes":{},"api_key":"mock"}',
         b'{"version":3,"notes":false}',
-        b"[]" + b" " * migration.MAX_BYTES,
+        pytest.param(b"[]" + b" " * migration.MAX_BYTES, id="oversized-memory"),
     ],
 )
 def test_invalid_source_never_publishes_partial_data(layout, payload):
