@@ -193,3 +193,19 @@ def test_mock_fabric_approval_recheck_progress_and_rollback(launcher, monkeypatc
     assert checks == [True] * 4 and not work.undo.isEnabled()
     assert "reverted" in work.project.activity and set(server.blocks.values()) == {"air"}
     assert "自然变化" in work.info.toPlainText()
+
+
+@pytest.mark.parametrize("stage", ["architect", "architect-world"])
+def test_installed_stage_evidence(tmp_path, monkeypatch, stage):
+    pytest.importorskip("PySide6.QtWidgets")
+    from desktop import acceptance
+
+    home = tmp_path / "MC-验收-临时"
+    home.mkdir()
+    monkeypatch.setenv("MINECOMPANION_HOME", str(home))
+    monkeypatch.setenv("MINECOMPANION_NO_KEYRING", "1")
+    monkeypatch.setattr(acceptance, "_architect", lambda *a, world: {"world_survey": world})
+    assert acceptance.installed_ui(None, stage) == {
+        "stage": stage,
+        "world_survey": stage == "architect-world",
+    }

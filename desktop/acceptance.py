@@ -100,7 +100,7 @@ def installed_ui(window: Window, stage: str) -> dict:
     _require(os.getenv("MINECOMPANION_NO_KEYRING") == "1", "test keyring required")
     _require(home.name.startswith("MC-验收-"), "disposable test home required")
     if stage in ("architect", "architect-world"):
-        return _architect(window, home, world=stage == "architect-world")
+        return {"stage": stage, **_architect(window, home, world=stage == "architect-world")}
     window.navigation.button(2).click()
     panel = window.local_models
     store = panel.store
@@ -238,6 +238,7 @@ def _architect(window: Window, home: Path, *, world: bool) -> dict:
         blocks=len(project.blueprint.blocks),
         preview=project.blueprint.version,
         world_survey=False,
+        review_shown=False,
     )
     if world:
         panel.scan.click()
@@ -261,6 +262,7 @@ def _architect(window: Window, home: Path, *, world: bool) -> dict:
             review.show()
             _require(not review.approve.isEnabled(), "world consent must be explicit")
             capture("review", review)
+            result["review_shown"] = True
             close_dialog(review)
         _require(not project.activity and not panel.controls, "world operation started")
     # No login, logout, turn/start, tool request or account identifiers in the report.
@@ -274,6 +276,9 @@ def _architect(window: Window, home: Path, *, world: bool) -> dict:
         models=dialog.model.count(),
         login_action=dialog.actions[1].isVisible(),
     )
+    _require(result["login_action"] != result["logged_in"], "incorrect login action")
+    if result["logged_in"]:
+        _require(result["models"] > 0, "no selectable models")
     capture("codex", dialog)
     close_dialog(dialog)
     return result

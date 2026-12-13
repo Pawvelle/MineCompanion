@@ -1,4 +1,8 @@
-"""Exercise a real installed client in a disposable home without account or LAN access."""
+"""Check an installed client in a disposable app directory.
+
+The default probe stays offline. Explicit Architect stages also query official Codex
+status and may read a local test world. Neither stage starts inference or construction.
+"""
 
 import asyncio
 import json
