@@ -38,6 +38,7 @@ class Camera:
     floor: bool = False
     terrain: bool = False
     changes: bool = False
+    relief: bool = False
 
 
 @lru_cache(maxsize=4096)
@@ -55,6 +56,65 @@ def _paint(block: str, axis: int, night: bool):
     return fill, QPen(fill.darker(106), 0.64)
 
 
+@lru_cache(maxsize=4096)
+def _relief_paint(block: str, shade: int, night: bool) -> tuple[QColor, QPen]:
+    name = block.split("[")[0]
+    rgb = name[1:] if name.startswith("#") else TERRAIN.get(name, PALETTE.get(name, "8b8991"))
+    color = QColor("#" + rgb)
+    if name in ("sea_lantern", "glowstone", "shroomlight") or name.startswith("#"):
+        return color, QPen(color, 0.64)
+    # Warm key light, cool sky fill. No texture or changes to the actual block palette.
+    amount = shade / 100
+    cool = max(0, 1 - amount)
+    scale = (amount - cool * 0.10, amount, amount + cool * 0.23)
+    if night:
+        scale = (amount * 0.39, amount * 0.50, amount * 0.68)
+    fill = QColor(*(max(0, min(255, round(v * k))) for v, k in zip(color.getRgb(), scale)))
+    return fill, QPen(fill, 0.72)
+
+
+def _lit_faces(cells: dict, signs: tuple) -> list:
+    """Project onto a diagonal light grid and shade exposed edges inside recesses."""
+    # Light from upper left in a head-on view. Reverse the rig for the rear elevation.
+    light_z = signs[2] or -1
+    peaks = {}
+    for x, y, z in cells:
+        key = x + y, z - light_z * y
+        if y > peaks.get(key, -math.inf):
+            peaks[key] = y
+
+    faces = []
+    for axis, sign in enumerate(signs):
+        if not sign:
+            continue
+        i, j, k = (sign, 0, 0) if axis == 0 else (0, sign, 0) if axis == 1 else (0, 0, sign)
+        directly_lit = sign == (-1, 1, light_z)[axis]
+        lit = (84, 111, 98)[axis]
+        dim = (66, 75 if sign > 0 else 51, 69)[axis]
+        for (x, y, z), material in cells.items():
+            a, b, c = x + i, y + j, z + k
+            if (a, b, c) in cells:
+                continue
+            # Along a face-centre ray each step straddles two diagonal columns.
+            shadow = (
+                not directly_lit
+                or peaks[x + y, z - light_z * y] > y
+                or peaks.get((a + b, c - light_z * b), b) > b
+            )
+            # Count blocks outside the face that hide the sky along its four edges.
+            ao = 0
+            if i == 0:
+                ao += ((a - 1, b, c) in cells) + ((a + 1, b, c) in cells)
+            if j == 0:
+                ao += ((a, b - 1, c) in cells) + ((a, b + 1, c) in cells)
+            if k == 0:
+                ao += ((a, b, c - 1) in cells) + ((a, b, c + 1) in cells)
+            shade = (dim if shadow else lit) - min(28, ao * 10)
+            # Unit faces sorted by voxel centre keep near edges in front of far wall panels.
+            faces.append((x + 0.5, y + 0.5, z + 0.5, axis, 1, 1, (material, shade)))
+    return faces
+
+
 class Scene:
     """Collapse adjacent exposed faces in a plane, retaining material and depth boundaries."""
 
@@ -66,7 +126,7 @@ class Scene:
         self.faces = []
 
     def surface(self, cam: Camera, signs: tuple):
-        key = (cam.layer, cam.cut, cam.floor, cam.terrain, cam.changes, signs)
+        key = (cam.layer, cam.cut, cam.floor, cam.terrain, cam.changes, cam.relief, signs)
         if key == self.cache:
             return self.faces
         w, h, d = self.bp.size
@@ -86,6 +146,10 @@ class Scene:
             }
         if cam.cut:
             cells = {p: b for p, b in cells.items() if p[2] >= d // 2}
+        if cam.relief:
+            faces = _lit_faces(cells, signs)
+            self.cache, self.faces = key, faces
+            return faces
         faces = []
         for axis, sign in enumerate(signs):
             if not sign:
@@ -149,17 +213,18 @@ class Scene:
             gradient.setColorAt(1, QColor("#233748" if cam.night else "#f6f4ed"))
             painter.fillRect(img.rect(), gradient)
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            painter.setPen(QPen(QColor(120, 150, 167, 53), 1))
-            step = max(1, round(22 / unit))
-            span = 4 * max(w, h, d)
-            for i in range(-span, span + 1, step):
-                painter.drawLine(screen(i, 0, -span), screen(i, 0, span))
-                painter.drawLine(screen(-span, 0, i), screen(span, 0, i))
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(31, 58, 80, 30))
-            painter.drawPolygon(
-                QPolygonF([screen(x, 0, z) for x, z in ((0, 0), (w, 0), (w, d), (0, d))])
-            )
+            if not cam.relief:
+                painter.setPen(QPen(QColor(120, 150, 167, 53), 1))
+                step = max(1, round(22 / unit))
+                span = 4 * max(w, h, d)
+                for i in range(-span, span + 1, step):
+                    painter.drawLine(screen(i, 0, -span), screen(i, 0, span))
+                    painter.drawLine(screen(-span, 0, i), screen(span, 0, i))
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(31, 58, 80, 30))
+                painter.drawPolygon(
+                    QPolygonF([screen(x, 0, z) for x, z in ((0, 0), (w, 0), (w, d), (0, d))])
+                )
             a, b, f = depth
             edges = {}
             for x, y, z, axis, m, n, name in sorted(
@@ -183,7 +248,12 @@ class Scene:
                             for i, j in ((-0.5, -0.5), (-0.5, 0.5), (0.5, 0.5), (0.5, -0.5))
                         ]
                     )
-                brush, pen = _paint(name, axis, cam.night)
+                if cam.relief:
+                    xx += 0.5 * signs[axis] * dx[axis]
+                    yy += 0.5 * signs[axis] * dy[axis]
+                    brush, pen = _relief_paint(*name, cam.night)
+                else:
+                    brush, pen = _paint(name, axis, cam.night)
                 painter.setPen(pen)
                 painter.setBrush(brush)
                 painter.drawConvexPolygon(edges[shape].translated(xx, yy))
