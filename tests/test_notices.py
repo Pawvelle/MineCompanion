@@ -43,9 +43,32 @@ def test_includes_npm_license_and_notice_and_rejects_drift(tmp_path):
 
 def test_unknown_bsd_terms_require_review(tmp_path):
     _npm_fixture(tmp_path, "BSD")
-    notices._npm_notices(tmp_path, tmp_path)
+    (entry,) = notices._npm_notices(tmp_path, tmp_path)
     assert "vec3@0.1.10" in (tmp_path / "REVIEW.txt").read_text("utf-8")
     assert "BSD-3-Clause" not in (tmp_path / "npm.txt").read_text("utf-8")
+    assert entry["authors"] == [{"name": "Andrew Kelley"}]
+    source = entry["externalReferences"][0]["url"]
+    assert source.endswith("/0e571deb0d892d0ddc9f4612ec937ae113c343be/package.json")
+    assert source in (tmp_path / "npm.txt").read_text("utf-8")
+
+
+def test_reviewed_mit_package_keeps_credit_and_source_offline(tmp_path):
+    root = tmp_path / "node_modules/prismarine-item"
+    root.mkdir(parents=True)
+    for version in ("1.18.0", "9.9.9"):
+        pin = {"version": version, "license": "MIT"}
+        (root / "package.json").write_text(json.dumps(dict(pin, name=root.name)), "utf-8")
+        lock = {"packages": {"node_modules/prismarine-item": pin}}
+        (tmp_path / "package-lock.json").write_text(json.dumps(lock), "utf-8")
+        (entry,) = notices._npm_notices(tmp_path, tmp_path)
+        text = (tmp_path / "npm.txt").read_text("utf-8")
+        assert "Permission is hereby granted" in text
+        if version == "1.18.0":
+            assert entry["authors"] == [{"name": "Romain Beaumont"}]
+            assert "e734157ec9153b1f4ca5d921c9ddaa2bc8ca880b" in text
+        else:
+            assert "authors" not in entry
+            assert "9.9.9" in (tmp_path / "REVIEW.txt").read_text("utf-8")
 
 
 def test_qt_notices_read_selected_text_without_unpacking(tmp_path, monkeypatch):

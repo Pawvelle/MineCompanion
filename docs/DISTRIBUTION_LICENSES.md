@@ -73,14 +73,37 @@ wheels. No publisher signing key is required for a local build.
    Retain that set, verify the deployed modules and test replacement on each
    platform. Upstream links alone do not establish that a distributor has met
    the [LGPL obligations](https://www.qt.io/development/open-source-lgpl-obligations).
-2. Resolve `REVIEW.txt` before publishing. Several MIT packages supply an
-   author and a license identifier without individual text. Their entries use
-   the MIT terms and published author metadata. Confirm any additional notices.
-   Both [vec3 0.1.10](https://github.com/PrismarineJS/node-vec3/tree/0e571deb0d892d0ddc9f4612ec937ae113c343be)
+2. Resolve `REVIEW.txt` before publishing. Both
+   [vec3 0.1.10](https://github.com/PrismarineJS/node-vec3/tree/0e571deb0d892d0ddc9f4612ec937ae113c343be)
    and [vec3 0.2.0](https://github.com/PrismarineJS/node-vec3/tree/3d6b2dc99b78b7c6280ff13f8067bb2ccda7c4e2)
-   declare only BSD. Obtain the exact terms and copyright notices before distribution.
+   credit Andrew Kelley and declare only BSD. Obtain the exact terms and
+   copyright notices before distribution. The
+   [minecraft-data submodule](https://github.com/PrismarineJS/minecraft-data/blob/bd8b5c6048e5af9694374b83f25f5b4aade619cc/README.md#license)
+   declares MIT and identifies wiki.vg and minecraft.gamepedia.com as data
+   sources. Check those source terms as well.
 3. Review the final native dependency lists, including redistributable VC++
    libraries on Windows, PyInstaller hooks and embedded third-party code in
    inference binaries. Check any newly added plugins for different licensing
    terms. Retain all applicable upstream notices. A local build does not certify
    redistribution rights.
+
+## npm attribution records
+
+The 13 MIT packages below have no separate license files in their npm
+archives or corresponding Git trees. The build includes the MIT terms,
+published author credit and links to each revision's `package.json` in
+`npm.txt`. It also records the authors and links in the SBOM. The author
+names come from the upstream metadata. No copyright dates are inferred.
+
+| Published author | Packages |
+| --- | --- |
+| Romain Beaumont | minecraft-data, mojangson, prismarine-biome, prismarine-block, prismarine-entity, prismarine-item, prismarine-recipe, prismarine-windows, protodef-validator |
+| roblabla | prismarine-nbt |
+| Will Franzen | prismarine-world, uint4 |
+| Sebastian Mayr | tr46 |
+
+When updating these entries, match the version's npm registry
+`dist.integrity` to the lockfile. Use the registry's `gitHead` to check the
+author, license, README and notices in the original repository. Record any
+new notices and check whether the credited authors have supplied additional
+copyright statements. The build uses these records offline.

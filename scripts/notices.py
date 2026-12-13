@@ -149,6 +149,88 @@ def _python_notices(folder: Path) -> list[dict]:
     return result
 
 
+# These releases omit a separate license file. Registry gitHead and dist.integrity
+# were checked against each upstream package.json and the pinned npm archive.
+# The author field is a credit, not a claim of exclusive copyright ownership.
+NPM_CREDITS = {
+    "minecraft-data@3.119.0": (
+        "PrismarineJS/node-minecraft-data",
+        "1cdd2d17afbb3f03d97767611a22edb2c1ee6ff6",
+        "Romain Beaumont",
+    ),
+    "mojangson@2.1.0": (
+        "PrismarineJS/node-mojangson",
+        "626a05fc0b28d10a6d607fc82e59dbc41c352d7b",
+        "Romain Beaumont",
+    ),
+    "prismarine-biome@1.4.0": (
+        "PrismarineJS/prismarine-biome",
+        "57051697f91356c840f961e1bc650b4ff976576e",
+        "Romain Beaumont",
+    ),
+    "prismarine-block@1.23.0": (
+        "PrismarineJS/prismarine-block",
+        "c52fba46b794429d89806bd63bb0e9de1be8f981",
+        "Romain Beaumont",
+    ),
+    "prismarine-entity@2.6.0": (
+        "PrismarineJS/prismarine-entity",
+        "4f2678f704d3aaa46c1ee8045a1e92d9b48dd937",
+        "Romain Beaumont",
+    ),
+    "prismarine-item@1.18.0": (
+        "PrismarineJS/prismarine-item",
+        "e734157ec9153b1f4ca5d921c9ddaa2bc8ca880b",
+        "Romain Beaumont",
+    ),
+    "prismarine-nbt@2.8.0": (
+        "prismarinejs/prismarine-nbt",
+        "38e111a950f32eead3df481feadeece0cf097297",
+        "roblabla",
+    ),
+    "vec3@0.2.0": (
+        "PrismarineJS/node-vec3",
+        "3d6b2dc99b78b7c6280ff13f8067bb2ccda7c4e2",
+        "Andrew Kelley",
+    ),
+    "prismarine-recipe@1.5.0": (
+        "PrismarineJS/prismarine-recipe",
+        "3ef96a62b21dcf899a0c5ac28ccd430db1b494d3",
+        "Romain Beaumont",
+    ),
+    "prismarine-windows@2.10.0": (
+        "PrismarineJS/prismarine-windows",
+        "173c4dbdc39622b3fbfab768277d173b81f704e6",
+        "Romain Beaumont",
+    ),
+    "prismarine-world@3.7.0": (
+        "PrismarineJS/prismarine-world",
+        "66d4a32515a767bfeb2867d77ae348776467d904",
+        "Will Franzen",
+    ),
+    "protodef-validator@1.5.0": (
+        "ProtoDef-io/node-protodef-validator",
+        "57d83e7230969a50a01dcba8ed72e3f9a9e3d39e",
+        "Romain Beaumont",
+    ),
+    "tr46@0.0.3": (
+        "Sebmaster/tr46.js",
+        "a8009f9ce80ff5dbe71dd71e203afe4e4c878d28",
+        "Sebastian Mayr",
+    ),
+    "uint4@0.1.2": (
+        "wtfaremyinitials/uint4",
+        "da875014f02b854bbea27163c3c08a26724dd8b0",
+        "Will Franzen",
+    ),
+    "vec3@0.1.10": (
+        "PrismarineJS/node-vec3",
+        "0e571deb0d892d0ddc9f4612ec937ae113c343be",
+        "Andrew Kelley",
+    ),
+}
+
+
 def _npm_notices(bridge: Path, folder: Path) -> list[dict]:
     lock = json.loads((bridge / "package-lock.json").read_bytes())
     packages, review = [], []
@@ -179,10 +261,19 @@ def _npm_notices(bridge: Path, folder: Path) -> list[dict]:
                     **{"bom-ref": relative},
                 )
             )
-            author = meta.get("author", "")
-            if isinstance(author, dict):
-                author = author.get("name", "")
-            output.write(f"\n\n=== {spec} · {declared} · {author} ===\n\n".encode())
+            output.write(f"\n\n=== {spec} · {declared} ===\n".encode())
+            if spec in NPM_CREDITS:
+                repository, commit, author = NPM_CREDITS[spec]
+                url = f"https://github.com/{repository}/blob/{commit}/package.json"
+                packages[-1]["authors"] = [{"name": author}]
+                packages[-1]["externalReferences"] = [{"type": "vcs", "url": url}]
+                output.write(f"Published author · {author}\n{url}\n\n".encode())
+            else:
+                author = meta.get("author", "")
+                if isinstance(author, dict):
+                    author = author.get("name", "")
+                if author:
+                    output.write(f"Published author · {author.split(' <')[0]}\n\n".encode())
             texts = [
                 file
                 for file in sorted(package.iterdir())
@@ -202,7 +293,12 @@ def _npm_notices(bridge: Path, folder: Path) -> list[dict]:
             if declared == "MIT":
                 text = (ROOT / "LICENSE").read_bytes()
                 output.write(text[text.index(b"Permission is hereby granted") :])
-                review.append(f"{spec} · MIT declared, author from package.json, no separate text")
+                if spec not in NPM_CREDITS:
+                    review.append(f"{spec} · MIT declared. Review the new release's attribution.")
+                if spec == "minecraft-data@3.119.0":
+                    review.append(
+                        f"{spec} · Check original data-source terms before redistribution."
+                    )
             elif declared == "CC0-1.0":
                 output.write((folder / "CC0-1.0.txt").read_bytes())
             elif declared == "BSD" and name == "vec3":
