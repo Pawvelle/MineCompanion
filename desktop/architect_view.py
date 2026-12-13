@@ -118,8 +118,18 @@ def _lit_faces(cells: dict, signs: tuple) -> list:
 class Scene:
     """Collapse adjacent exposed faces in a plane, retaining material and depth boundaries."""
 
-    def __init__(self, bp: Blueprint, plan: Plan | None = None, previous: Blueprint | None = None):
+    def __init__(
+        self,
+        bp: Blueprint,
+        plan: Plan | None = None,
+        previous: Blueprint | None = None,
+        *,
+        survey=None,
+        original=None,
+    ):
         self.bp = bp
+        self.original = original or bp
+        self.survey = survey
         self.plan = plan
         self.previous = previous
         self.cache = None
@@ -132,12 +142,29 @@ class Scene:
         w, h, d = self.bp.size
         cells = {p: b for p, b in self.bp.blocks.items() if b != "air"}
         if cam.changes and self.previous:
-            for p, (a, b) in self.previous.diff(self.bp).items():
+            cells = {p: b for p, b in self.original.blocks.items() if b != "air"}
+            for p, (a, b) in self.previous.diff(self.original).items():
                 cells[p] = "#ff7257" if b is None else "#20bf90" if a is None else "#ffbd4f"
-        if cam.terrain and self.plan:
-            a, b, c = self.plan.origin
+        if cam.terrain and self.plan and not cam.changes:
+            a, b, c, u, _, v = self.plan.bounds
+            if self.survey:
+                for (x, z), col in self.survey.columns.items():
+                    if a - 5 <= x <= u + 5 and c - 5 <= z <= v + 5:
+                        color = {
+                            "water": "#387eaf",
+                            "tree": "#2d6047",
+                            "road": "#ab7950",
+                            "ground": "#7d9858",
+                            "cover": "#86a866",
+                        }.get(col.status, "#bc4365")
+                        top = (
+                            col.surface_y
+                            if col.status in ("tree", "water", "protected", "block_entity")
+                            else col.y
+                        )
+                        cells.setdefault((x - a, (top or col.y) - b, z - c), color)
             for (x, y, z), material in self.plan.ground.items():
-                cells[x - a, y - b, z - c] = material
+                cells.setdefault((x - a, y - b, z - c), material)
         if cam.layer >= 0:
             cells = {
                 p: b

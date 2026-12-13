@@ -31,17 +31,29 @@ from PySide6.QtWidgets import (
 )
 
 from companion.architect.agent import Architect, Project, imported
+from companion.architect.backends import (
+    CodexBackend,
+    DeepSeekBackend,
+    DeterministicBackend,
+    Request,
+)
 from companion.architect.blueprint import PALETTE
+from companion.architect.codex import CodexError
 from companion.architect.executor import Controls
 from companion.architect.formats import encode
+from companion.architect.harness import Harness
 from companion.architect.inspection import REVIEW, aesthetic_review
 from companion.architect.landmarks import CATALOGUE
 from companion.architect.research import fetch_photo
+from companion.architect.tasks import STAGES, Task
 from companion.client import GameError
 from companion.models import ModelError
 
+from .architect_codex import CodexDialog
+from .architect_codex import preferences as codex_preferences
 from .architect_parts import inspect_parts
 from .architect_settings import ModelDialog, atomic_save, key_for, preferences
+from .architect_site import SiteDialog, changes, heightmap
 from .architect_view import Camera, Scene, Viewport
 from .worker import ControllerWorker
 
@@ -98,6 +110,9 @@ class Workbench(QWidget):
         super().__init__()
         self.worker = worker
         self.agent = Architect(worker.controller)
+        self.harness = Harness(self.agent)
+        self.codex = codex_preferences()
+        self.seen_feed = ()
         self.project = None
         self.saving = False
         self.future = None
@@ -127,8 +142,21 @@ class Workbench(QWidget):
             header.addWidget(_label("模拟模式"))
         header.addStretch()
         self.history_btn = _button("建筑档案", self.history, "quiet")
+        self.backend = QComboBox()
+        for title, name in (
+            ("离线模式", "offline"),
+            ("经济 · API", "economy"),
+            ("专业 · Codex", "codex"),
+        ):
+            self.backend.addItem(title, name)
+        self.backend.setToolTip("经济模式默认 DeepSeek，可在 API 设置中切换服务商。")
+        header.addWidget(self.backend)
+        self.tasks_btn = _button("任务", self.resume_tasks, "quiet")
+        self.codex_btn = _button("Codex 设置", self.configure_codex, "quiet")
+        header.addWidget(self.tasks_btn)
         header.addWidget(self.history_btn)
-        header.addWidget(_button("建筑模型", self.configure, "quiet"))
+        header.addWidget(self.codex_btn)
+        header.addWidget(_button("API 设置", self.configure, "quiet"))
         inputs = row()
         self.mode = QComboBox()
         for title, mode in (
@@ -240,10 +268,22 @@ class Workbench(QWidget):
         self.undo = _button("回滚", partial(self.confirm, True))
         self.build = _button("授权施工", partial(self.confirm, False), "primary")
         footer.addWidget(self.scan)
+        self.sites_btn = _button("场地对比", self.sites)
+        footer.addWidget(self.sites_btn)
+        self.feedback_btn = _button("反馈", self.continue_design)
+        footer.addWidget(self.feedback_btn)
         footer.addStretch()
         for btn in (self.pause, self.cancel, self.undo, self.build):
             footer.addWidget(btn)
+        self.backend.currentIndexChanged.connect(self.backend_changed)
         self.mode.currentIndexChanged.connect(self.switch)
+        self.paid.toggled.connect(
+            lambda on: (
+                self.backend.setCurrentIndex(1 if on else 0)
+                if self.backend.currentData() != "codex"
+                else None
+            )
+        )
         self.prompt.currentTextChanged.connect(self.scale)
         self.prompt.currentTextChanged.connect(self.invalidate)
         self.height_box.valueChanged.connect(self.invalidate)
@@ -270,7 +310,9 @@ class Workbench(QWidget):
         self.thumbnail.hide()
         self.photo_job = None
         mode = self.mode.currentData()
-        self.paid.setVisible(mode == "design")
+        if mode == "import":
+            self.backend.setCurrentIndex(0)
+        self.paid.setVisible(mode == "design" and self.backend.currentData() != "codex")
         self.photo.setVisible(mode == "design")
         self.online.setVisible(mode == "landmark")
         self.solid.setVisible(mode == "import")
@@ -283,7 +325,7 @@ class Workbench(QWidget):
             self.prompt.addItems(["日式别墅", "现代博物馆", "哥特教堂"])
         else:
             self.prompt.addItem("选择本地蓝图或三维模型")
-        self.height_box.setVisible(mode != "design")
+        self.height_box.setVisible(mode != "design" or self.backend.currentData() == "codex")
         self.create.setText("选择文件" if mode == "import" else "生成蓝图")
         self.scale()
 
@@ -310,6 +352,9 @@ class Workbench(QWidget):
             self.mode,
             self.create,
             self.history_btn,
+            self.backend,
+            self.tasks_btn,
+            self.codex_btn,
             self.prompt,
             self.height_box,
             self.photo,
@@ -321,6 +366,8 @@ class Workbench(QWidget):
         self.auto.setEnabled(free and not self.simulated)
         for widget in (self.more, self.modify, self.preset, self.layer):
             widget.setEnabled(free and bool(p))
+        self.feedback_btn.setEnabled(free and bool(p))
+        self.sites_btn.setEnabled(free and bool(p and p.survey))
         self.scan.setEnabled(free and bool(p) and not self.simulated)
         self.build.setEnabled(free and bool(p and p.allowed and self.view.frame is not None))
         self.pause.setEnabled(bool(self.controls))
@@ -356,6 +403,12 @@ class Workbench(QWidget):
                 self.status.setText(f"{phase}  ·  {n:,} / {total:,}")
             else:
                 self.status.setText(self.agent.phase + "…")
+                feed = self.harness.feed
+                if feed and self.harness.active and feed != self.seen_feed:
+                    self.seen_feed = feed
+                    self.info.setPlainText("\n".join(feed))
+                    bar = self.info.verticalScrollBar()
+                    bar.setValue(bar.maximum())
             return
         job, self.future = self.future, None
         self.controls = None
@@ -371,7 +424,7 @@ class Workbench(QWidget):
                 self.status.setText(str(result))
         except CancelledError:
             self.status.setText("任务已取消。")
-        except (ValueError, GameError, ModelError, OSError) as exc:
+        except (ValueError, GameError, ModelError, OSError, CodexError) as exc:
             if hasattr(exc, "stats"):
                 self.info.appendPlainText(json.dumps(exc.stats, ensure_ascii=False))
             self.status.setText(str(exc)[:110])
@@ -413,30 +466,115 @@ class Workbench(QWidget):
         dialog.exec()
         self.settings = dialog.values
 
+    def backend_changed(self):
+        name = self.backend.currentData()
+        if name != "offline" and self.mode.currentData() == "import":
+            self.mode.setCurrentIndex(1)
+        self.paid.setChecked(name == "economy")
+        self.paid.setVisible(name != "codex" and self.mode.currentData() == "design")
+        self.height_box.setVisible(name == "codex" or self.mode.currentData() != "design")
+        self.update_buttons()
+
+    def configure_codex(self):
+        dialog = CodexDialog(self, self.worker, self.codex)
+        dialog.exec()
+        self.codex = dialog.values
+
+    def professional(self):
+        if self.simulated:
+            self.status.setText("模拟模式不允许在线生成。")
+            return
+        if not self.codex["model"]:
+            self.configure_codex()
+        if not self.codex["model"]:
+            return
+        cfg = self.codex.copy()
+        if self.ask(
+            "确认使用 Codex 订阅额度",
+            f"{cfg['model']} · {cfg['effort']} · 1 轮 · 最多 {cfg['max_tools']} 次建筑工具 · "
+            f"{cfg['timeout']} 秒\n将需求、设计资料、所选图片、已有构件和渲染发送至官方 Codex。"
+            + ("包含附近地形摘要和局部查询。" if self.auto.isChecked() else "")
+            + "\n仅使用现有订阅，可随时中断。实际用量以官方为准。此操作不授权施工。",
+        ):
+            return CodexBackend(cfg)
+
+    def resume_tasks(self):
+        self.start(
+            asyncio.to_thread, Task.recent, self.agent.archive.root, callback=self.choose_task
+        )
+
+    def choose_task(self, tasks):
+        if not tasks:
+            self.status.setText("暂无可恢复的建筑任务。")
+            return
+        rows = [
+            f"{t.backend} · {STAGES[t.phase]} · {t.status} · {t.request[:26]} · {t.id[:6]}"
+            for t in tasks
+        ]
+        row, ok = QInputDialog.getItem(
+            self, "任务记录", "打开检查点，施工始终需要重新授权", rows, 0, False
+        )
+        if not ok:
+            return
+        task = tasks[rows.index(row)]
+        self.backend.setCurrentIndex(self.backend.findData(task.backend))
+        self.mode.setCurrentIndex(self.mode.findData(task.mode))
+        self.prompt.setCurrentText(task.request)
+        self.height_box.setValue(task.height)
+        self.info.setPlainText("\n".join(e["summary"] for e in task.events))
+        if task.version:
+            self.start(self.harness.recover, task.id)
+        elif task.backend == "codex" and task.thread:
+            if any("compile_" in e["summary"] and "completed" in e["summary"] for e in task.events):
+                self.start(self.harness.recover, task.id)
+                return
+            text, ok = QInputDialog.getMultiLineText(
+                self, "继续设计", "本轮补充", "从上次中断处继续，重新检查可用工具和版本。"
+            )
+            if ok and text.strip() and (backend := self.professional()):
+                self.start(
+                    self.harness.design,
+                    backend,
+                    Request(task.mode, text, task.height, self.auto.isChecked(), resume=task.id),
+                )
+        else:
+            self.status.setText("已恢复需求。请检查参数后重新生成。")
+
+    def sites(self):
+        self.start(asyncio.to_thread, heightmap, self.project.survey, callback=self.choose_site)
+
+    def choose_site(self, image):
+        dialog = SiteDialog(self, self.project, image)
+        if dialog.exec():
+            plan = self.project.choices[dialog.choices.currentIndex()]
+            self.start(self.harness.select, self.project, plan)
+
     def generate(self):
         mode = self.mode.currentData()
         text = self.prompt.currentText().strip()
         if mode == "import":
-            text, _ = QFileDialog.getOpenFileName(
-                self,
-                "导入有使用权的本地资料",
-                "",
-                _FILES,
-            )
+            text, _ = QFileDialog.getOpenFileName(self, "导入有使用权的本地资料", "", _FILES)
             if not text:
                 return
-        model = None
-        if mode == "design" and self.paid.isChecked():
+        backend = DeterministicBackend()
+        if self.backend.currentData() == "codex":
+            backend = self.professional()
+            if not backend:
+                return
+        elif self.backend.currentData() == "economy" or (
+            mode == "design" and self.paid.isChecked()
+        ):
             model = self.settings.copy()
             if self.simulated or model["budget_usd"] <= 0:
                 self.status.setText("模拟模式或零预算不允许在线生成。")
                 return
-            prompt = (
-                f"将需求{'和参考图' if self.picture else ''}发送至 {model['base_url']}\n"
-                f"模型 {model['model']}，本次预算 {model['budget_usd']} USD。确认调用？"
-            )
-            if not self.ask("确认模型费用", prompt):
+            if not self.ask(
+                "确认模型费用",
+                f"将需求、公开资料、所选图片与勘测摘要发送至 {model['base_url']}\n"
+                f"模型 {model['model']}，本轮预算 {model['budget_usd']} USD。确认调用？",
+            ):
                 return
+            backend = DeepSeekBackend(model, key_for)
         self.project = None
         self.photo_job = None
         self.view.scene = self.view.frame = None
@@ -444,30 +582,44 @@ class Workbench(QWidget):
         self.info.clear()
         self.thumbnail.hide()
         self.start(
-            self.prepare,
-            mode,
-            text,
-            self.height_box.value(),
-            model,
-            self.picture,
-            self.online.isChecked(),
-            self.auto.isChecked(),
-            self.solid.isChecked(),
+            self.harness.design,
+            backend,
+            Request(
+                mode,
+                text,
+                self.height_box.value(),
+                self.auto.isChecked(),
+                self.online.isChecked(),
+                self.solid.isChecked(),
+                self.picture,
+            ),
         )
 
-    async def prepare(self, mode, text, height, model, image, online, auto, solid):
-        spec = stats = None
-        if model:
-            from companion.architect.model import ModelConfig, generate
-
-            self.agent.phase = "生成建筑配方"
-            key = await asyncio.to_thread(key_for, model)
-            spec, stats = await generate(ModelConfig(**model), key, text, image)
-        return await self.agent.prepare(
-            mode, text, height, use_site=auto, online=online, recipe=spec, stats=stats, solid=solid
+    def codex_revision(self, project):
+        text, ok = QInputDialog.getMultiLineText(
+            self, "Codex · 修改方案", "说明要保留和修改的部分", ""
+        )
+        if not ok or not text.strip() or not (backend := self.professional()):
+            return
+        resume = project.meta.get("task_id", "") if project.meta.get("backend") == "codex" else ""
+        mode = project.meta.get("mode", "design") if resume else "design"
+        self.start(
+            self.harness.design,
+            backend,
+            Request(
+                mode,
+                text,
+                self.height_box.value(),
+                self.auto.isChecked(),
+                prior=project,
+                resume=resume,
+            ),
         )
 
     def continue_design(self):
+        if self.backend.currentData() == "codex":
+            self.codex_revision(self.project)
+            return
         project = self.project
         prior = project.meta.get("recipe")
         ref = project.reference
@@ -500,45 +652,38 @@ class Workbench(QWidget):
             self.start(self.generate_revision, project, text, config)
 
     async def generate_revision(self, project, text, config):
-        from companion.architect.model import ModelConfig, generate
-
-        self.agent.phase = "按资料与构件检查结果设计"
-        prior = project.meta.get("recipe")
-        key = await asyncio.to_thread(key_for, config)
-        spec, stats = await generate(
-            ModelConfig(**config), key, text, reference=project.reference, prior=prior
+        harness = getattr(self, "harness", None) or Harness(self.agent)
+        return await harness.design(
+            DeepSeekBackend(config, key_for),
+            Request("design", text, project.blueprint.size[1], False, prior=project),
         )
-        try:
-            if prior:
-                return await self.agent.redesign(project, spec, stats)
-            return await self.agent.prepare(
-                "design",
-                text,
-                project.blueprint.size[1],
-                use_site=False,
-                recipe=spec,
-                stats=stats,
-                reference=project.reference,
-            )
-        except (ValueError, GameError, OSError) as exc:
-            from companion.architect.model import DesignError
-
-            raise DesignError(str(exc), stats) from None
 
     def present(self, p: Project):
         self.project = p
         self.photo_job = None
         self.thumbnail.hide()
         bp = p.blueprint
-        self.view.show_scene(Scene(bp, p.plan, p.previous))
+        self.view.show_scene(
+            Scene(p.preview or bp, p.plan, p.previous, survey=p.survey, original=bp)
+        )
         self.relief.setChecked(bool(p.meta.get("parts") or p.meta.get("route")))
         self.waiting_frame = True
-        self.layer.setMaximum(bp.size[1] - 1)
+        self.layer.setMaximum((p.preview or bp).size[1] - 1)
         self.reset()
+        if p.survey and p.plan:
+            self.terrain.setChecked(True)
         self.build.setText("继续施工" if "intent" in p.activity and p.allowed else "授权施工")
         self.undo.setText("继续回滚" if p.reversible and "rollback_start" in p.activity else "回滚")
         self.subtitle.setText(f"{bp.name[:14]}  ·  {bp.version[:7]}")
         lines = [bp.method, " × ".join(map(str, bp.size)) + f" 格   ·   {len(bp.blocks):,} 格"]
+        if p.meta.get("backend"):
+            lines.insert(
+                0,
+                f"{p.meta['backend']} · "
+                f"{p.meta.get('model') or p.meta.get('provider') or bp.method}",
+            )
+        if p.meta.get("artifacts"):
+            lines.append(p.meta["artifacts"].get("summary", ""))
         if ref := p.reference:
             lines += [
                 f"原宽高深 {ref.width_m:g} × {ref.height_m:g} × {ref.depth_m:g} m",
@@ -566,7 +711,7 @@ class Workbench(QWidget):
             lines += [
                 f"选址  {plan.origin}",
                 f"已读 {plan.stats['known']:,} 列，未知 {plan.stats['unknown']:,} 列",
-                "仅填充连续平地上方的空气。",
+                changes(plan),
             ]
             if not plan.world.writable:
                 lines += ["服务器未授予写入权限。"]
@@ -612,7 +757,7 @@ class Workbench(QWidget):
         )
 
     def locate(self):
-        self.start(self.agent.place, self.project)
+        self.start(self.harness.select, self.project)
 
     def reset(self):
         self.preset.setCurrentIndex(0)
@@ -830,14 +975,15 @@ class Workbench(QWidget):
         summary = (
             f"确认{action}「{title}」？\n{bp.method} · 蓝图 {bp.version[:12]}\n"
             f"世界 {plan.world.world}\n{plan.world.dimension} · 范围 {plan.bounds}\n"
-            f"{plan.count:,} 格 · 每批最多 256 格 · 计划 {plan.key[:12]}\n"
+            f"建筑 {bp.size} · {len(bp.blocks):,} 格 · 总变更 {plan.count:,} 格"
+            f" · 每批最多 256 格 · 计划 {plan.key[:12]}\n"
         )
         if p.meta.get("scale"):
             summary += f"每格约 {1 / p.meta['scale']:.2f} m\n"
         summary += (
             "只撤回本计划已放置且状态相同的方块。\n"
             if rollback
-            else "只向空气写入，移除 0 格。保护对象、未知格或冲突会中止。\n"
+            else changes(plan) + "\n保护对象、未知格或状态冲突会中止。\n"
         )
         summary += (
             "将向存档写入身份标记，签名施工记录保存在本机。\n"
@@ -848,7 +994,7 @@ class Workbench(QWidget):
         self.controls = Controls()
         self.progress.show()
         self.start(
-            self.agent.run,
+            self.harness.execute,
             p,
             plan.approval(rollback),
             self.controls,
