@@ -14,11 +14,11 @@
 
 图中旧版地基计数 709 包含两格双层植物清除。交付版分列为新增地基 707 和额外清除 2，入口 3 格。该图来自验收时的源代码版 Qt 界面，最后的显示调整见 [验收说明](END_TO_END_VALIDATION.md)。
 
-[离线 NBT](showcase/observatory.nbt) 可通过工作台“本地导入”打开。使用导入模式时，来源记为用户提供的蓝图。原项目则保留模型、构件和反馈历史。[真实生成的绘图程序](showcase/observatory.drawing.txt) 只能通过受控 SDK 编译，禁止当作宿主 Python 脚本运行。[证据摘要](showcase/evidence.json) 保存原始版本和验收数值。展示源码仅整理末尾空行，重放测试补回该空行并验证原始文件摘要。运行 `python -m pytest -q tests/test_architect_harness.py -k observatory` 可离线重编译并逐格核对。
+[离线 NBT](showcase/observatory.nbt) 可通过「创造建筑 → 导入蓝图」打开。使用导入模式时，来源记为用户提供的蓝图。原项目则保留模型、构件和反馈历史。[真实生成的绘图程序](showcase/observatory.drawing.txt) 只能通过受控 SDK 编译，禁止当作宿主 Python 脚本运行。[证据摘要](showcase/evidence.json) 保存原始版本和验收数值。展示源码仅整理末尾空行，重放测试补回该空行并验证原始文件摘要。运行 `python -m pytest -q tests/test_architect_harness.py -k observatory` 可离线重编译并逐格核对。
 
 ## 巴黎圣母院 · 既有高精度离线设计
 
-沿用上一阶段[构件化方案](high-fidelity/README.md)，这次用同一个 60 × 120 × 159 格主体检验不同场地。主体 92,458 格，哈希以 `bd0446c38843` 开头。这两张图是第二个独立 Minecraft Java 26.1 临时世界的游戏客户端截图，展示高差 8 格的地块。展示图按比例缩小。远端可见客户端雾效。
+沿用上一阶段[构件化方案](high-fidelity/README.md)，这次用同一个 60 × 120 × 159 格主体检验不同场地。本页实机版本高 120 格，主体 92,458 格。另存的 [144 格高蓝图](high-fidelity/blueprints/paris-144.nbt) 有 130,722 格。实机版本哈希以 `bd0446c38843` 开头。这两张图是第二个独立 Minecraft Java 26.1 临时世界的游戏客户端截图，展示高差 8 格的地块。展示图按比例缩小。远端可见客户端雾效。
 
 ![正常生成的平原和实际施工后的侧立面](showcase/cathedral.png)
 

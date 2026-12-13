@@ -16,9 +16,23 @@ commands and versions. Historical reports describe the checkout and environment 
 | [Memory and privacy](client/memory.md) | 自动印象、地点、手动笔记、存档隔离与删除范围 |
 | [Playtest checklist](client/acceptance.md) | 真人游戏验收步骤与判断标准 |
 
+## Creative Architect · 创造建筑
+
+| Guide · 指南 | Contents · 内容 |
+| --- | --- |
+| [Desktop walkthrough](architect/ACCEPTANCE.md) · [Gallery](architect/SHOWCASE.md) | 离线预览、双模式切换、建造流程与已验证作品 |
+| [Codex](architect/CODEX_INTEGRATION.md) · [DeepSeek](architect/DEEPSEEK.md) | 独立配置、账号授权和费用控制 |
+| [Terrain](architect/TERRAIN.md) · [Site selection](architect/SITE_SELECTION.md) | 勘测、地基、局部地形调整与回滚边界 |
+| [Harness](architect/AGENT_HARNESS.md) · [SDK](architect/BUILDING_SDK.md) · [Backend protocol](architect/BACKEND_PROTOCOL.md) | 任务恢复、受限建模与工具调用 |
+| [Reusing existing designs](architect/SHOWCASE_HANDOFF.md) · [Blueprint studies](architect/high-fidelity/README.md) | 素材目录、导入导出、逐格验证与还原度评估 |
+| [Integration tests](architect/END_TO_END_VALIDATION.md) · [Security](architect/CODEX_SECURITY.md) · [Sources](architect/UPSTREAM_SOURCE_MAP.md) | 历史实机证据、使用限制与第三方来源 |
+
 ## Screenshots
 
-The homepage shows the PySide6 launcher and the actual Fabric 0.1.14 interface in Minecraft
+The [dual-mode desktop captures](assets/app/) show the macOS development build in both
+languages and themes, using an empty local profile and the existing observatory NBT.
+The [cathedral image](architect/SHOWCASE.md) is a historical Minecraft capture.
+The Companion images below show the Fabric 0.1.14 interface in Minecraft
 Java 26.1. Captures used an automated local session in a separate survival world, an Alex
 test player and a Mineflayer companion wearing the bundled Slim skin. The world was open
 on loopback only. The profile, save and memory were isolated. The inventory was empty.
@@ -28,7 +42,7 @@ view also shows a habit stated in an earlier session. These are application feat
 not a benchmark of the model or a human multiplayer playtest. Game frames were encoded
 as WebP at their original 1792 × 1008 resolution. The launcher retains its native aspect ratio.
 
-首页使用独立测试存档中的真实客户端画面。玩家采用原版 Alex，伙伴采用本机 Mod 渲染的默认
+首页的双模式桌面截图来自隔离配置的 macOS 开发版。三维预览使用已保存的观测馆蓝图，巴黎圣母院为历史施工实机画面。下列生存陪伴画面来自独立测试存档。玩家采用原版 Alex，伙伴采用本机 Mod 渲染的默认
 Slim 皮肤。通过自动化操作显示对话、状态和真实空背包。基地坐标来自测试世界，
 带床习惯来自前一次会话。此次仅开放本机回环连接，未进行真人多人联机验收。
 
@@ -62,4 +76,4 @@ and [Mindcraft](https://github.com/mindcraft-bots/mindcraft) keeps provider deta
 
 The two banners use the [project mark](../brand/) and original isometric landscape drawings.
 Keep the light and dark SVGs, both language editions and their command examples in sync.
-The badge values come from [the changelog](../CHANGELOG.md), [the mod build](../client-mod/gradle.properties) and [LICENSE](../LICENSE).
+Version information is available in [the changelog](../CHANGELOG.md) and [the mod build](../client-mod/gradle.properties).

@@ -15,7 +15,7 @@
 | 入口 | 实际能力 |
 | --- | --- |
 | Codex | 通过 [App Server 适配器](../../companion/architect/codex_turn.py) 使用下表的动态工具，程序或配方可从空白生成。模型支持图像时返回本地实际渲染的 PNG。 |
-| DeepSeek | 继续使用 [低成本协议](../../companion/architect/model.py) 的 `palette` 和 `measure`，复用相同的配方编译、构件、局部投影、地形摘要和选址算法。它没有自动获得完整的程序工具集。 |
+| DeepSeek | 继续使用 [低成本协议](../../companion/architect/model.py) 的 `palette` 和 `measure`，有勘测数据时还可用 `select_site`，复用相同的配方编译、构件、局部投影、地形摘要和选址算法。它没有自动获得完整的程序工具集。 |
 | 离线和本地开发 | 原有确定性地标、导入、自由配方、导出和施工路径保留。开发者可直接调用 [SDK](../../companion/architect/sdk.py) 的 `compile_program(name, source)` 和 `compile_drawing(name, recipe)`。前者同样走受限解释器。 |
 
 工具服务接收 Harness 给定的请求、可选 `Reference`、`Survey` 和所选 `Project`。

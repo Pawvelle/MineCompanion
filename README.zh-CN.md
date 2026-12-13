@@ -6,183 +6,157 @@
 </p>
 
 <p align="center">
-  <strong>一位能走进你的 Minecraft 世界的 AI 伙伴。</strong><br>
-  聊聊天，一起找材料，下次回来还记得基地在哪儿。
-</p>
-
-<p align="center">
-  <a href="#下载"><img src="docs/assets/version.svg" alt="v0.2.0-preview.1"></a>
-  <a href="client-mod/README.md"><img src="docs/assets/minecraft.svg" alt="Minecraft Java 26.1 · Fabric"></a>
-  <a href="LICENSE"><img src="docs/assets/license.svg" alt="MIT License"></a>
+  <strong>在 Minecraft 里一起探险，也一起造房子。</strong><br>
+  一款面向 Minecraft Java 版的双模式 AI 伙伴应用，支持本地模型、在线模型和离线建筑工具。
 </p>
 
 <p align="center">
   <a href="README.md">English</a> · <b>简体中文</b>
   <br><br>
-  <a href="#下载"><strong>下载安装</strong></a>　·　<a href="#一起游玩">使用指南</a>　·　<a href="#技术架构">技术架构</a>　·　<a href="docs/README.md">文档</a>　·　<a href="CONTRIBUTING.md">参与贡献</a>
+  <a href="#快速开始">快速开始</a> · <a href="#下载">下载</a> · <a href="#生存陪伴">生存陪伴</a> · <a href="#创造建筑">创造建筑</a> · <a href="#模型与费用">模型与费用</a> · <a href="docs/README.md">文档</a>
 </p>
 
 <p align="center">
-  <a href="docs/assets/launcher.webp"><img src="docs/assets/launcher.webp" width="41%" alt="macOS 启动器显示伙伴已加入世界"></a>
-  <a href="docs/assets/meadow.webp"><img src="docs/assets/meadow.webp" width="55%" alt="Alex 和身穿官方皮肤的伙伴站在水边的草地上"></a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/app/dark-zh-companion.png">
+    <img src="docs/assets/app/light-zh-companion.png" width="49%" alt="生存陪伴首页与模型、世界和玩家连接状态">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/app/dark-zh-entry.png">
+    <img src="docs/assets/app/light-zh-entry.png" width="49%" alt="创造建筑首页的地标选择、导入与建筑档案">
+  </picture>
 </p>
 
-MineCompanion 以独立角色加入 **Minecraft Java 版**。说一句「帮我做把石镐」，她会先看背包，再尝试补齐工具、寻找材料。路过喜欢的地方，告诉她「记住这里是基地」，下次回到同一个存档就能问她坐标。
-
-![在游戏聊天面板里标记基地并查询坐标](docs/assets/chat.webp)
-
-<details>
-<summary>展开查看状态、背包和默认皮肤</summary>
+**生存陪伴**会作为独立角色加入世界。说一句「帮我做一把石镐」，伙伴会检查背包、分解配方、寻找缺少的材料。**创造建筑**可以先在桌面推敲蓝图，再到自己的世界勘测地形。你可以比较不同朝向的入口和地基，确认范围后再授权施工。
 
 <p align="center">
-  <a href="docs/assets/status.webp"><img src="docs/assets/status.webp" width="49%" alt="任务、生命值、饥饿值、维度与坐标"></a>
-  <a href="docs/assets/inventory.webp"><img src="docs/assets/inventory.webp" width="49%" alt="回忆出门带床的习惯，右侧是伙伴当前的空背包和装备栏"></a>
+  <a href="docs/assets/meadow.webp"><img width="49%" src="docs/assets/meadow.webp" alt="草地上的玩家与伙伴"></a>
+  <a href="docs/architect/showcase/cathedral.png"><img width="49%" src="docs/architect/showcase/cathedral.png" alt="在起伏地形上建成的巴黎圣母院"></a>
+  <br>
+  <sub>Minecraft Java 26.1 实机画面 · <a href="docs/README.md#screenshots">伙伴联机记录</a> · <a href="docs/architect/SHOWCASE.md">巴黎圣母院与星潮观测馆</a></sub>
 </p>
 
-![日光下的官方 Slim 皮肤](docs/assets/companion.webp)
+## 快速开始
 
-[截图说明](docs/README.md#screenshots) · [启动动画](docs/client/refresh/intro.mp4)
-</details>
+**先用一分钟看看蓝图。** 打开应用，进入「创造建筑」，选择「离线设计」，在「设计选项」中关闭「自动勘测」和「联网查资料」。点击「导入蓝图」，从项目目录选择 [observatory.nbt](docs/architect/showcase/observatory.nbt)。转动这座由 4,368 个方块组成的星潮观测馆，拖动楼层滑条查看内部。预览无需打开游戏、下载模型或登录账号。
 
-## 伙伴能做什么
+### 从源码运行双模式应用
 
-| 游戏中 | 伙伴能做的事 |
-| --- | --- |
-| 一起探索 | 跟随你，在附近寻找资源，记下你命名的地点。 |
-| 采集与生产 | 根据配方反推前置材料，采集、合成、烧炼，再通过背包变化核对结果。 |
-| 临时换计划 | 切换任务，暂停和恢复可继续的工作。缺少关键物资或找不到路时会向你求助。 |
-| 留意生存状态 | 关注生命值和饥饿值，有合适的食物时进食，遇到危险时尝试避险。 |
-| 下次再见 | 从聊天中记住喜好和习惯，按存档区分共同经历和地标。 |
+准备好 Git、Conda 和 JDK 25。项目环境包含 Python 3.12 和 Node.js 22。在已启用 Conda 的终端中执行以下命令。
 
-## MineCompanion Architect 建筑工作台
+```sh
+git clone https://github.com/Pawvelle/MineCompanion.git
+cd MineCompanion
+conda env create -f environment.yml
+conda activate minecompanion
+python -m pip install -r desktop/requirements.txt
+python scripts/setup.py
+(cd client-mod && ./gradlew --no-daemon build)
+python -m desktop.app
+```
 
-**此功能仍在 `feature/architect` 分支开发，尚未正式发布。** 下方 v0.2.0-preview.1 安装包不含建筑工作台。运行本分支源码，打开 **建筑工作台**，选择「比萨斜塔」等地标，即可对照[原始尺寸与估算项](docs/architect/LANDMARKS.md)，旋转三维蓝图或逐层查看剖面。内置地标可以离线生成，无需 API 密钥。也可导入本地网格、GeoJSON 建筑轮廓、Java NBT 或 Sponge v3 蓝图。
-
-启用联网资料后，工作台可下载带署名的 Commons 缩略图，也可能把未识别的建筑名称发送给 Wikidata。[模型辅助自由设计](docs/architect/DEEPSEEK.md)使用独立预算，发送需求和可选参考图前需要确认。
-
-**施工请使用已独立备份的测试世界。** 先停止生存伙伴，使用本分支配套 Mod 和 Java 26.1 单人世界。房主需处于创造模式并拥有服务端管理员权限，无需开放 LAN。预览不会授权施工。批准前请核对世界、维度和范围。回滚可撤回计划内的落块，草方块变成泥土等自然变化可能保留。
-
-[系统架构](docs/architect/ARCHITECTURE.md) · [实机验证与限制](docs/architect/VALIDATION.md) · [功能迁移矩阵](docs/architect/FEATURE_PARITY.md)
+Windows 用户请进入 `client-mod` 目录执行 `.\gradlew.bat --no-daemon build`，再返回项目根目录启动应用。Gradle 负责编译配套 Mod，只看桌面预览时可以跳过。如果要让生存伙伴在本机推理，还需在[支持的环境](docs/DEVELOPMENT.md)执行 `python scripts/setup.py --runtime-only` 或手动指定兼容引擎。在「设置 → 界面设置」切换中英文或主题。
 
 ## 下载
 
-**[下载 v0.2.0-preview.1](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1)** · [教师验收指南](docs/COURSE_ACCEPTANCE.md) · [发行说明](docs/release-0.2.0-preview.1.md#简体中文) · [SHA-256 校验值](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/SHA256SUMS)
+已发布的 [v0.2.0-preview.1](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1) **仅含生存陪伴**。两种模式都要使用时，请按上方步骤从源码启动，或使用配套的开发版。两版沿用相同版本号，安装 Mod 前请确认主页上有「生存陪伴」和「创造建筑」两个入口。
 
-三个平台使用同一款独立桌面客户端，内置本地推理引擎、Minecraft 客户端 Mod 和 Fabric API。**安装包不含模型权重，可在客户端按需下载。** 即使没有模型或网络，也能打开客户端。无需安装 Conda、Python、Node.js，也无需打开终端。Minecraft 和游戏启动器需自行准备。
+<details>
+<summary>生存陪伴预览版安装包、校验值和平台要求</summary>
 
-| 电脑 | 预览版安装包 |
+| 系统 | 预览版安装包 |
 | --- | --- |
 | Apple 芯片的 Mac，macOS 15 或更高版本 | [MineCompanion-0.2.0-macOS-arm64.dmg](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-macOS-arm64.dmg) |
 | Windows 11，Intel 或 AMD 处理器，x64 | [MineCompanion-0.2.0-Windows-x64-Setup.exe](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-Windows-x64-Setup.exe) |
 | Windows 11，Arm 处理器，ARM64 | [MineCompanion-0.2.0-Windows-arm64-Setup.exe](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-Windows-arm64-Setup.exe) |
 
-### macOS
+请核对 [SHA-256 校验值](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/SHA256SUMS)。Mac 用户打开磁盘映像，将应用拖入「应用程序」。Windows 用户在「系统 → 系统信息」核对处理器架构后运行对应安装程序，按需安装 Microsoft Visual C++ 运行库。安装包内置推理引擎、客户端 Mod 和 Fabric API。模型权重可按需另行下载。
 
-在 **苹果菜单 → 关于本机** 确认芯片为 Apple M 系列。打开磁盘映像，将 **MineCompanion** 拖入 **应用程序** 文件夹，再从那里双击启动。此版本仅有本地 ad hoc 签名，未使用 Developer ID 签名，也未通过 Apple 公证。[Gatekeeper](https://support.apple.com/zh-cn/102445) 可能阻止应用启动，请保持系统防护开启。
+Mac 版为临时签名，未经 Apple 公证。Windows 安装包未签名。请保持系统安全防护开启。[预览版说明](docs/release-0.2.0-preview.1.md#简体中文) · [发行许可](docs/DISTRIBUTION_LICENSES.md)
+</details>
 
-### Windows
+### 连接 Minecraft
 
-在 **设置 → 系统 → 系统信息 → 系统类型** 查看处理器架构。运行对应的安装向导，为当前用户安装，按需创建桌面快捷方式。如果缺少 Microsoft Visual C++ 运行库，向导会提示从微软下载并校验。请阅读微软许可，按提示安装。此系统组件可能需要管理员批准或重启。安装后在开始菜单打开 **MineCompanion**。Arm 电脑通过 Windows 的 x64 仿真运行安装向导，客户端和内置运行环境按原生 ARM64 构建。
+1. 创建独立的 **Minecraft Java 版 26.1** 实例，使用 **Java 25** 和 **Fabric Loader 0.20.1**（最低 0.18.4）。启动一次后，完全退出游戏及其他 Java 程序。
+2. 打开「设置 → 客户端 Mod」，选择实例根目录，核对路径后点击「安装或修复」，再「重新检查」。独立应用包含两个 JAR。源码版需另装 [Fabric API](https://modrinth.com/mod/fabric-api) **0.145.1+26.1**。每个 Mod 只保留一份。[Fabric 安装指南](client-mod/README.md)
+3. 重启同一实例并进入单人世界。**生存陪伴**需要局域网连接。**创造建筑**直接识别本机集成服务器，请使用有独立备份的测试世界。建筑施工不支持远程服务器和基岩版。
 
-安装包未签名，[Microsoft Defender SmartScreen](https://learn.microsoft.com/zh-cn/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen/) 可能提示应用未经识别，请保持防护开启。两种架构均已在托管运行器上测试，仍需在 Windows 11 个人电脑上验证。
+## 生存陪伴
 
-## 首次启动与模型选择
+1. 选择[伙伴模型](#模型与费用)。在可信网络中进入游戏，按「Esc → 对局域网开放 → 创建局域网世界」。每次重新进入存档后都要再开放一次。回到应用核对识别出的玩家与端口。
+2. 如果世界要求认证，在「设置 → 游戏连接」选择微软账号，为伙伴使用另一个有游戏授权的账号。只有服务器允许时才能使用离线身份。点击「启动伙伴」。独立应用首次启动伙伴时会[下载并校验连接组件](docs/BRIDGE_LICENSES.md)。
+3. 按 <kbd>G</kbd> 打开对话、任务、状态和背包，按 <kbd>Y</kbd> 快速聊天。试试「陪我探索附近」「帮我找点吃的」「继续上次没做完的事」。按 <kbd>Esc</kbd> 关闭面板后任务仍会继续。使用原版聊天键 <kbd>T</kbd> 时其他玩家可能看到消息。
 
-可以先浏览客户端，稍后再进入 **设置 → 模型**。选择适合你的方式即可。
+![在游戏内标记基地，再询问伙伴基地的坐标](docs/assets/chat.webp)
+
+<details>
+<summary>长期记忆、伙伴人格、皮肤与背包</summary>
+
+在基地说「记住这里是基地」，下次回来问「基地在哪？」。应用识别到本机存档后才能跨会话保留地点和共同经历，手动连接缺少该存档标识。在设置中调整「伙伴人格」，或进入「伙伴外观」，用 Classic 或 Slim 模型预览 64×64 PNG。皮肤仅由本机客户端为绑定的离线伙伴渲染。
+
+<img src="docs/assets/status.webp" width="49%" alt="伙伴状态与当前任务"> <img src="docs/assets/inventory.webp" width="49%" alt="背包与装备栏">
+
+[记忆与隐私](docs/client/memory.md) · [皮肤与操作](docs/client/client-refresh.md)
+</details>
+
+## 创造建筑
+
+选择「复刻地标」并指定一座[有资料的建筑](docs/architect/LANDMARKS.md)，或选择「自由设计」。离线可以试试「现代博物馆」。使用 Codex 或 API 时可以描述更具体的需求，例如「在山坡上建一座图书馆，入口朝向下坡一侧，门前留一段避雨的走廊」。选择[建筑后端](#模型与费用)，在「设计选项」中检查尺度、参考资料和地形勘测设置。没有打开游戏时请关闭「自动勘测」，再点击「生成蓝图」。
 
 <p align="center">
-  <a href="docs/assets/model-manager.png"><img src="docs/assets/model-manager.png" width="680" alt="未下载模型时的设置页，显示 Qwen3.5-4B、存储目录和 GGUF 导入入口"></a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/app/dark-zh-preview.png">
+    <img src="docs/assets/app/light-zh-preview.png" width="100%" alt="星潮观测馆三维蓝图和结构检查">
+  </picture>
 </p>
 
-| 使用方式 | 操作 |
-| --- | --- |
-| 推荐本地模型 | 选择 **本地 llama.cpp**，点击 **下载默认模型**。只有点击后才会下载 **Qwen3.5-4B**（Q4_K_M，GGUF，3.03 GB）。文件大小和 SHA-256 校验通过后自动选中，无需重启客户端即可离线推理。 |
-| 已有本地模型 | 选择 **本地 llama.cpp → 导入…**，选取兼容的 `.gguf` 文件。客户端直接读取原文件，无需复制。将 **外部引擎（可选）** 留空即可使用内置引擎。 |
-| 在线模型 | 选择 OpenAI、Anthropic Claude、Google Gemini、DeepSeek 或 OpenAI 兼容接口，填写模型名称和 API Key，核对服务商提供的 Base URL。无需下载本地模型。 |
+1. **看蓝图。** 拖动旋转，右键或按住 Shift 拖动平移，滚轮缩放，双击复位。切换立面和剖面查看细节。用「调整」在本地修改方案，「更多」查看构件及诊断。支持续改的方案可以用原后端接收「反馈」。
+2. **选场地。** 自动勘测读取已加载地形并为候选位置排序。通过「勘测选址 → 场地对比」查看高差、保护区、朝向、入口与地基。没有合适场地时，可移到开阔地、等待区块加载或调整建筑尺度后重新勘测。
+3. **审核施工。** 施工和回滚前先停止伙伴。本机房主须处于创造模式，允许建造并拥有服务器管理员权限。点击「审核施工」，核对世界、维度、蓝图版本、坐标范围、清除内容和总变更量。勾选确认项，再点「授权施工」。修改蓝图、场地或范围后需要重新审核。
+4. **检查结果。** 应用分批施工并回读目标方块。可在批次之间暂停或取消，已经写入的部分会保留。回读能检查施工一致性，建筑的外观、比例和使用体验还需要进游戏查看。
+5. **保存与复用。** 在「建筑档案」打开已保存的版本和施工记录，或通过「任务记录」恢复可续接的会话。「更多」可导出 Java 结构 `.nbt`、Sponge v3 `.schem` 和当前视图 PNG。导入的几何文件不携带会话或施工授权。也支持[三维网格](docs/architect/VOXEL.md)及 GeoJSON 建筑轮廓。
 
-点击 **保存并返回**。如果伙伴已在游戏中，停止并重新启动伙伴即可切换模型。
+> **施工前请备份世界。** 断线后回到原存档并打开原施工记录，单独审核「回滚」。系统只恢复有记录且能安全核对的直接改动。草地变化、随机刻、其他玩家或 Mod 造成的变化可能保留。
 
-点击 **暂停** 可保留已下载的部分，重新打开客户端后仍可 **继续下载**。点击 **取消** 会清除未完成的下载。截图中的目录仅为示例。通过 **打开目录** 查看实际位置，或选择 **更改目录** 迁移模型。升级客户端通常无需重新下载。[Hugging Face 模型来源](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/tree/8d43d974efc48399cb58957ad49c8b26bf5a109c) · [模型版本、校验值与 Apache-2.0 许可信息](models/manifest.json)
+## 模型与费用
 
-> 在线测试和游玩可能产生费用，对话、游戏上下文与相关记忆可能发送至服务商。密钥按供应商和服务地址分别保存在 macOS 钥匙串或 Windows 凭据管理器。首次从旧版本升级时，请核对地址并重新填写密钥。系统凭据服务不可用时，下次启动可能需要重新填写。
+| 模式 | 在哪里配置 | 使用范围 |
+| --- | --- | --- |
+| 生存陪伴 · 本地 | 「设置 → 伙伴模型 → 本地 llama.cpp」，下载 Qwen3.5-4B 或导入兼容 GGUF | 在本机推理。[推荐模型](models/manifest.json)文件约 3.03 GB，建议预留 4 GB 磁盘空间并使用 16 GB 内存。 |
+| 生存陪伴 · 在线 | 选择 OpenAI、Claude、Gemini、DeepSeek 或 OpenAI 兼容服务，核对地址、模型 ID 和密钥 | 请求发往相应供应商，可能产生费用。 |
+| 创造建筑 · 离线设计 | 选择「离线设计」，需要完全离线时关闭「联网查资料」 | 支持内置地标、规则化设计、导入和本地修改。联网查资料会获取公开图片，未知地标名可能发往 Wikidata。 |
+| 创造建筑 · 经济 API | 选择「经济 · API → 设置预算」。选 DeepSeek 或兼容服务，填写独立密钥和模型 ID，点「检测模型」。设定正数预算，自定义服务还需在高级设置填写输入和输出单价，然后点「保存」 | 生成或修订结构化建筑配方。单次预算为 0 美元时禁止生成。每轮核对预算和发送内容，实际费用以服务商账单为准。[费用控制](docs/architect/DEEPSEEK.md) |
+| 创造建筑 · Codex | 选择「Codex」，点击「连接账号」或当前模型名 | 通过本机官方 App Server 使用为建筑模式授权的 ChatGPT 账号。[接入说明](docs/architect/CODEX_INTEGRATION.md) |
 
-## 配置 Minecraft
+### 连接 Codex
 
-1. 在游戏启动器中登录，新建独立的 **Minecraft Java 版 26.1** 实例，选择 **Fabric Loader 0.20.1** 和 **Java 25**。可使用 [Prism Launcher](https://prismlauncher.org/) 或其他兼容启动器。先运行一次，再完全退出游戏和其他 Java 程序。
-2. 在 MineCompanion 中打开 **设置 → 客户端 Mod**，选中已识别的实例，或点击 **选择实例目录…** 手动定位。请核对路径，共用游戏目录的多个配置会共用同一组 Mod。
-3. 若出现 **安装或修复**，点击即可安装内置的伙伴 Mod 和 Fabric API。客户端会先备份需要替换的文件，安装后自动校验。需要再次核对时点击 **重新检查**。
-4. 启动同一实例，进入单人世界。仅在可信网络下按 **Esc → 对局域网开放 → 创造一个局域网世界**。无需开启作弊，每次重新进入存档后需再次开放。
-5. 在 MineCompanion 首页核对自动识别的玩家和所选模型。若世界要求认证，请在 **设置 → 游戏连接** 选择 **微软账号**，为伙伴准备另一个拥有游戏授权的账号。点 **启动伙伴**，按提示完成微软登录。伙伴加入后，回到游戏，关闭其他菜单，按 **G**。
+1. 单独安装[官方 CLI](https://developers.openai.com/codex/cli/)，或让应用检测现有安装。当前仅接入 **0.177.x** 并核验实际能力，Apple 芯片 Mac 上实测 **0.177.4**。自动检测失败时，在「高级设置 → 选择程序」指定官方原生可执行文件。macOS 会检查 OpenAI 签名。最新版 CLI 可能超出当前兼容范围。
+2. 点击「检测连接」，选择「登录 ChatGPT」并在官方浏览器页面完成授权。建筑模式有独立的配置目录，已登录其他桌面应用时仍可能需要单独授权。请勿分享令牌或浏览器回调地址。[官方登录说明](https://developers.openai.com/codex/auth/) · [App Server](https://developers.openai.com/codex/app-server/)
+3. 选择模型，在「高级设置」调整推理强度及工具调用上限，点「保存设置」。每次设计或修订前核对用量提示。实际权限受[套餐额度](https://developers.openai.com/codex/pricing/)和工作区限制，模型出现在列表中不保证可用。应用无法确认仅使用订阅内额度时会暂停，不会自动购买额度或改用单独计费的 GPT API 密钥。
 
-**第一次启动伙伴时请联网。** 客户端会直接从 npm 官方源获取并校验[三个连接组件](docs/BRIDGE_LICENSES.md)，下载约 27 MB，需预留 600 MB。之后可复用缓存，无需手动安装。
-
-默认的「离线局域网」仅适用于允许离线身份和机器人加入的环境。模型可离线推理，Minecraft 的账号认证要求仍然适用。
-
-> **预览版验证范围。** 已在 macOS 上的 Minecraft 26.1 中加载 Mod、打开 G 和 Y 聊天界面并识别局域网端口。测试世界要求账号认证，本版尚未验证伙伴使用第二个账号加入世界、实际对话及游戏内任务。
-
-## 一起游玩
-
-| 按键 | 操作 |
-| --- | --- |
-| <kbd>G</kbd> | 打开完整聊天。点 **资料** 查看任务、生命值、背包和装备。 |
-| <kbd>Y</kbd> | 在游戏画面中快速输入，按 **Enter** 发送。 |
-| <kbd>T</kbd> | 打开原版聊天，其他玩家可能看到内容。启动器默认将伙伴对话单独处理。 |
-| <kbd>Esc</kbd> | 返回或关闭面板，后台任务继续。 |
-
-可以从一句简单的话开始。任务遇阻时，面板会提示协作方式。你可以补给物资，或带她去找目标。
-
-- 陪我去附近探索。
-- 帮我找点吃的。
-- 帮我制作一把石镐。
-- 先停一下，过来跟着我。
-- 继续刚才没有完成的事情。
-
-**管理任务。** 有可恢复的任务时选择 **继续**。聊天里的 **停止** 会终止当前任务。启动器里的 **停止伙伴** 会让她离开世界，关闭本次由启动器启动的服务。
-
-**管理记忆。** 试试「记住这里是基地」「基地在哪？」。说 `查看自动记忆`、`关闭自动记忆` 或 `清空自动记忆`，可以查看、暂停使用或清除自动印象。清除后手动笔记和历史记录仍会保留。偏好跟随玩家与伙伴的组合。共同经历和地点需要识别到本机存档才能跨次恢复，手动连接时仅在本次会话中有效。[记忆与隐私](docs/client/memory.md)
-
-**更换皮肤。** 在 **设置 → 伙伴外观** 预览或导入 **64×64 PNG**，选择 **Classic** 或 **Slim**，也可以恢复官方 Slim 皮肤。绑定的离线伙伴可实时换装，仅本机 Mod 渲染，其他玩家不会收到该皮肤。[客户端指南](docs/client/client-refresh.md)
-
-## 系统要求
-
-- 使用[上表所列平台](#下载)、Minecraft Java 版 **26.1**、Java **25** 和 Fabric Loader **0.18.4** 或更高版本。桌面客户端提供 Fabric API **0.145.1+26.1**，游戏所需的 Java 和 Fabric Loader 由游戏启动器管理。
-- 使用推荐本地模型时，建议配备 **16 GB 内存**，并为模型额外预留 **4 GB** 磁盘空间。在线模型对本机内存要求较低，使用时需要联网。
-
-## 常见问题
-
-| 现象 | 处理方式 |
-| --- | --- |
-| 下载中断或模型无法加载 | 检查磁盘空间，在模型设置里选择 **继续下载** 或 **重新校验**。关闭占用大量内存的程序，再点 **测试模型连接**。 |
-| 一直等待游戏 | 确认已对局域网开放。若需手动连接，在 **设置 → 游戏连接** 勾选 **手动填写服务器和玩家信息**，填入地址（本机为 `127.0.0.1`）、本次端口及准确的主玩家名，保存后重新启动伙伴。 |
-| 伙伴无法加入 | 核对本次开放的端口、服务器认证方式及机器人准入规则。伙伴不能与玩家同名。 |
-| Fabric 报错或 G 没反应 | 退出游戏，重新检查实例与重复安装的 Mod。排查按键冲突，关闭其他菜单后再按 G。 |
-| 从源码版迁移 | 直接导入已有 GGUF。若需导入记忆，先停止伙伴，在 **设置 → 高级选项 → 从源码版导入…** 选择旧项目目录。请保留备份。 |
-
-复杂地形或物资不足可能让任务中断。模型也可能记错经历，实时数据以状态面板为准。[反馈问题](https://github.com/Pawvelle/MineCompanion/issues)前请先移除敏感信息，不要上传凭据、存档或明文记忆。
+在线设计可能发送需求、已确认的参考图、地形摘要和设计数据。请只提交有权分享的内容。批准模型请求不会授予修改世界的权限。
 
 ## 技术架构
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
-  <img src="docs/assets/architecture-light.svg" width="100%" alt="桌面与 Fabric 连接 Python 运行时，由后者调用模型并通过 Mineflayer 控制伙伴">
-</picture>
+| 组件 | 职责 |
+| --- | --- |
+| [PySide6 桌面应用](desktop/) | 切换模式、配置模型、查看三维蓝图、确认施工。切换页面时保留当前任务。 |
+| [Python 核心](companion/) | 管理上下文、记忆、规划、调度、权限和执行结果。统一协调两种模式对同一世界的控制。 |
+| [生存伙伴 Bridge](bridge/) | 使用 Node.js 和 Mineflayer 驱动游戏内角色。 |
+| [创造建筑](companion/architect/) | Harness 管理任务检查点与模型工具。受限绘图语言将构件和网格编译成方块，[Fabric](client-mod/) 在本机集成服务器逐批检查并执行已批准的计划。 |
 
-[启动器](desktop/) 读取 [Fabric 客户端](client-mod/) 发布的本机世界信息并启动会话。[Python 运行时](companion/) 结合观察、记忆与模型决策，校验权限和动作结果。[Node Bridge](bridge/) 负责连接游戏、执行动作并返回实际结果。
+**兼容性。** 双模式开发版已在 Apple 芯片 Mac 上进行本机验收。保留 Windows x64 和 ARM64 构建入口，双模式完整流程仍需 Windows 实机验证。详见[桌面验收指南](docs/architect/ACCEPTANCE.md)和[游戏实测记录](docs/architect/END_TO_END_VALIDATION.md)。
 
-[架构详解](docs/ARCHITECTURE.md) · [接口契约](contracts/) · [研究与评测](docs/README.md#research) · [源码开发与测试](docs/DEVELOPMENT.md) · [构建与发行](docs/DISTRIBUTION.md) · [贡献指南](CONTRIBUTING.md)
+[文档导航](docs/README.md) · [Agent 框架](docs/architect/AGENT_HARNESS.md) · [建筑 SDK](docs/architect/BUILDING_SDK.md) · [地形选址](docs/architect/SITE_SELECTION.md) · [源码开发](docs/DEVELOPMENT.md) · [贡献指南](CONTRIBUTING.md)
 
 ## 致谢
 
-**建筑工作台。** 设计、预览、审批和验收流程的主要灵感来自 [Minecraft Architecture Workbench](https://github.com/richard20061103-gif/minecraft-architecture-workbench)。我们还研究了 [Minecraft Builder Skill](https://github.com/mattzh72/minecraft-builder-skill)、[Lodestone](https://github.com/mattzh72/lodestone)、[Arnis](https://github.com/louis-e/arnis)、[GDPC](https://github.com/avdstaaij/gdpc) 和 [Trimesh](https://github.com/mikedh/trimesh)。感谢[地标档案](docs/architect/LANDMARKS.md)中列出的摄影作者。[固定版本与来源](docs/architect/UPSTREAM_SOURCE_MAP.md) · [许可与资产署名](docs/THIRD_PARTY_NOTICES.md#minecompanion-architect)
+[Minecraft Architecture Workbench](https://github.com/richard20061103-gif/minecraft-architecture-workbench) 为建筑设计、预览和审批流程提供了灵感。感谢[地标照片作者](docs/architect/LANDMARKS.md)与[建筑及几何工具项目](docs/architect/UPSTREAM_SOURCE_MAP.md)的贡献者。
 
-**运行依赖。** [Mineflayer](https://github.com/PrismarineJS/mineflayer) 与 [Pathfinder](https://github.com/PrismarineJS/mineflayer-pathfinder) 提供游戏连接和寻路，[minecraft-data](https://github.com/PrismarineJS/minecraft-data) 提供物品与配方数据。[Fabric API](https://github.com/FabricMC/fabric-api) 和 [Qt for Python](https://doc.qt.io/qtforpython-6/) 支撑两端界面。[llama.cpp](https://github.com/ggml-org/llama.cpp) 用于本机运行 [Qwen](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF)。
-
-**移植与改写。** 资源规划、记忆与任务控制部分移植自 [Mindcraft](https://github.com/mindcraft-bots/mindcraft) 和 [Mindcraft CE](https://github.com/mindcraft-ce/mindcraft-ce)。上下文管理、环境观察与执行验证借鉴并改写了 [Voyager](https://github.com/MineDojo/Voyager) 和 [MineDojo](https://github.com/MineDojo/MineDojo) 的部分机制。[源码对应关系](docs/REFERENCES.md) · [版权声明](docs/THIRD_PARTY_NOTICES.md)
-
-**研究参考。** 交互与寻路参考了 [Numen AI](https://github.com/Dwinovo/minecraft-numen) 和 [Baritone](https://github.com/cabaletta/baritone)。运行时设计研究了 [LangChain](https://github.com/langchain-ai/langchain)、[LangGraph](https://github.com/langchain-ai/langgraph)、[OpenAI Agents SDK](https://github.com/openai/openai-agents-python)、[AutoGen](https://github.com/microsoft/autogen)、[CrewAI](https://github.com/crewAIInc/crewAI)、[Pydantic AI](https://github.com/pydantic/pydantic-ai) 与 [Google ADK](https://github.com/google/adk-python)。这些项目仅用于研究，无需安装。[相关论文与设计取舍](docs/agent-v3/situated-research.md)
+项目使用 [Mineflayer](https://github.com/PrismarineJS/mineflayer)、[Pathfinder](https://github.com/PrismarineJS/mineflayer-pathfinder)、[Fabric API](https://github.com/FabricMC/fabric-api)、[Qt for Python](https://doc.qt.io/qtforpython-6/) 和 [llama.cpp](https://github.com/ggml-org/llama.cpp)。Mindcraft、Mindcraft CE、Voyager 和 MineDojo 的移植与改写范围详见[源码对应关系](docs/REFERENCES.md)。[研究参考](docs/README.md#research) · [第三方声明](docs/THIRD_PARTY_NOTICES.md)
 
 ## 许可证
 
-本版以 LGPLv3 使用 Qt、PySide6 与 Shiboken 6.11.1。你可以替换兼容的修改版动态库，也可以为调试这些修改而对应用进行逆向工程。
+MineCompanion 采用 [MIT 许可证](LICENSE)，第三方组件保留各自的许可。Qt、PySide6 和 Shiboken 6.11.1 按 LGPLv3 分发。你可以替换为兼容的修改版共享库，并为调试这些修改而对应用进行逆向工程。[许可及对应源码](docs/DISTRIBUTION_LICENSES.md)
 
-MineCompanion 采用 [MIT 许可证](LICENSE)。第三方组件各自保留原授权，详见[发行许可与源码说明](docs/DISTRIBUTION_LICENSES.md)。本项目为非官方项目，与 Mojang 和 Microsoft 无隶属关系，未获其赞助或背书。
+本项目为非官方项目，与 Mojang 和 Microsoft 无隶属关系，未获其赞助或背书。

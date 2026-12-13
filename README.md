@@ -6,183 +6,157 @@
 </p>
 
 <p align="center">
-  <strong>An AI companion who joins your Minecraft world.</strong><br>
-  Talk in chat, explore together, and pick up where you left off.
-</p>
-
-<p align="center">
-  <a href="#download"><img src="docs/assets/version.svg" alt="v0.2.0-preview.1"></a>
-  <a href="client-mod/README.md"><img src="docs/assets/minecraft.svg" alt="Minecraft Java 26.1 · Fabric"></a>
-  <a href="LICENSE"><img src="docs/assets/license.svg" alt="MIT License"></a>
+  <strong>Explore together in Survival. Design and build in Creative.</strong><br>
+  One AI desktop app for Minecraft Java Edition, with local models, online models and offline building tools.
 </p>
 
 <p align="center">
   <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
   <br><br>
-  <a href="#download"><strong>Download</strong></a>　·　<a href="#playing-together">Play guide</a>　·　<a href="#architecture">Architecture</a>　·　<a href="docs/README.md">Docs</a>　·　<a href="CONTRIBUTING.md">Contribute</a>
+  <a href="#quick-start">Quick start</a> · <a href="#download">Download</a> · <a href="#survival-companion">Survival Companion</a> · <a href="#creative-architect">Creative Architect</a> · <a href="#models-and-costs">Models and costs</a> · <a href="docs/README.md">Docs</a>
 </p>
 
 <p align="center">
-  <a href="docs/assets/launcher.webp"><img src="docs/assets/launcher.webp" width="41%" alt="macOS launcher connected to the world"></a>
-  <a href="docs/assets/meadow.webp"><img src="docs/assets/meadow.webp" width="55%" alt="Alex and MineCompanion in a meadow by the water"></a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/app/dark-en-companion.png">
+    <img src="docs/assets/app/light-en-companion.png" width="49%" alt="Companion home with model, world and player status">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/app/dark-en-entry.png">
+    <img src="docs/assets/app/light-en-entry.png" width="49%" alt="Architect home with the landmark picker, import and library">
+  </picture>
 </p>
 
-MineCompanion plays alongside you as a separate character in **Minecraft Java Edition**. Ask her to make a stone pickaxe and she can check her inventory, work out which tools are missing, and look for materials. Ask her to remember your base and she can recall its coordinates when you return to the same save.
-
-![Ask MineCompanion to remember the base and recall its coordinates in chat](docs/assets/chat.webp)
-
-<details>
-<summary>See the status panel, inventory and default skin</summary>
+**Survival Companion** joins your world as a separate character. Ask for a stone pickaxe and your companion can check its inventory, work through the recipe and look for missing materials. **Creative Architect** starts with a 3D blueprint. Try different sites in your own world, inspect the entrance and foundations, then decide whether to approve construction.
 
 <p align="center">
-  <a href="docs/assets/status.webp"><img src="docs/assets/status.webp" width="49%" alt="Task, health, hunger, dimension and position"></a>
-  <a href="docs/assets/inventory.webp"><img src="docs/assets/inventory.webp" width="49%" alt="Empty equipment and inventory slots alongside a recalled habit"></a>
+  <a href="docs/assets/meadow.webp"><img width="49%" src="docs/assets/meadow.webp" alt="Player and companion in a meadow"></a>
+  <a href="docs/architect/showcase/cathedral.png"><img width="49%" src="docs/architect/showcase/cathedral.png" alt="Notre-Dame built on uneven ground"></a>
+  <br>
+  <sub>Captured in Minecraft Java 26.1 · <a href="docs/README.md#screenshots">Companion session</a> · <a href="docs/architect/SHOWCASE.md">Notre-Dame and the observatory</a></sub>
 </p>
 
-![The bundled Slim skin in daylight](docs/assets/companion.webp)
+## Quick start
 
-[Capture notes](docs/README.md#screenshots) · [Launcher animation](docs/client/refresh/intro.mp4)
-</details>
+**Try Architect in under a minute once the app is open.** Choose **Architect → Offline**, open **Options** and turn off **Auto-survey** and **Online research**. Click **Import** and choose [observatory.nbt](docs/architect/showcase/observatory.nbt) from your checkout. Rotate the 4,368-block observatory and move the layer slider to look inside. This works without Minecraft, model weights or an account.
 
-## What you can do together
+### Run both modes from source
 
-| While you play | What your companion does |
-| --- | --- |
-| Explore | Follow you, scout nearby resources and keep track of places you name. |
-| Gather and make things | Break recipes into prerequisites, collect materials, craft and smelt. Check the result against inventory changes. |
-| Change plans | Switch tasks, pause and resume supported work, or ask you for supplies or directions when blocked. |
-| Stay safe | Watch health and hunger, eat when supplies allow, and react to nearby danger. |
-| Return later | Recall preferences and habits from conversation. Keep shared events and landmarks tied to the right save. |
+Use Git, Conda and a JDK 25 installation. The environment includes Python 3.12 and Node.js 22. Run these commands from a terminal with Conda enabled.
 
-## MineCompanion Architect
+```sh
+git clone https://github.com/Pawvelle/MineCompanion.git
+cd MineCompanion
+conda env create -f environment.yml
+conda activate minecompanion
+python -m pip install -r desktop/requirements.txt
+python scripts/setup.py
+(cd client-mod && ./gradlew --no-daemon build)
+python -m desktop.app
+```
 
-**In development on `feature/architect`.** The v0.2.0-preview.1 downloads below predate Architect. In this source build, open **建筑工作台** (Architect) and choose a landmark such as **比萨斜塔** (Leaning Tower of Pisa). Review the [reference measurements and estimates](docs/architect/LANDMARKS.md), rotate the blueprint and inspect individual floors. The built-in designs work offline without an API key. You can also import a local mesh, GeoJSON footprint or Java NBT/Sponge v3 blueprint.
-
-Online references are optional. They fetch credited Commons thumbnails and may send an unrecognized landmark name to Wikidata. [Model-assisted design](docs/architect/DEEPSEEK.md) has a separate budget and confirmation for sharing your brief and optional image.
-
-**Use a backed-up test world for construction.** Stop the survival companion first. Architect requires the matching development mod and a local Java 26.1 world. The owner must be in Creative mode and have server administrator permissions. Opening to LAN is unnecessary. Previewing a design never authorizes a write. Check the world, dimension and bounds before approving. Rollback can remove the plan's own blocks, but changes such as grass turning to dirt may remain.
-
-[Architecture](docs/architect/ARCHITECTURE.md) · [In-game validation and limitations](docs/architect/VALIDATION.md) · [Feature matrix](docs/architect/FEATURE_PARITY.md)
+On Windows, run `.\gradlew.bat --no-daemon build` inside `client-mod`, then return to the project root. The Gradle step builds the matching Minecraft mod. You can skip it for desktop previews. For local companion inference from source, also run `python scripts/setup.py --runtime-only` on a [supported host](docs/DEVELOPMENT.md) or configure your own compatible engine. Switch the desktop language or theme under **Settings → Appearance**.
 
 ## Download
 
-**[Download v0.2.0-preview.1](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1)** · [Course walkthrough](docs/COURSE_ACCEPTANCE.md#english-quick-check) · [Release notes](docs/release-0.2.0-preview.1.md#english) · [SHA-256 checksums](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/SHA256SUMS)
+The [published preview](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1) contains **Companion only**. For **both modes**, use the source instructions above or a matching development build. Check for both tabs before installing the mod. The preview and development builds share version numbers.
 
-The same standalone app targets all three platforms. It includes the local inference engine, Minecraft client mod and Fabric API. **Model weights are a separate, optional download.** You can open the app offline without a model, Conda, Python, Node.js or a terminal. Minecraft and its launcher are separate.
+<details>
+<summary>Companion preview installers, checksums and platform requirements</summary>
 
-| Computer | Preview installer |
+| System | Preview installer |
 | --- | --- |
 | Mac with Apple silicon, macOS 15 or later | [MineCompanion-0.2.0-macOS-arm64.dmg](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-macOS-arm64.dmg) |
 | Windows 11 on Intel or AMD, x64 | [MineCompanion-0.2.0-Windows-x64-Setup.exe](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-Windows-x64-Setup.exe) |
 | Windows 11 on Arm, ARM64 | [MineCompanion-0.2.0-Windows-arm64-Setup.exe](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-Windows-arm64-Setup.exe) |
 
-### macOS
+Verify the [SHA-256 checksum](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/SHA256SUMS). On Mac, drag the app from the disk image to Applications. On Windows, check **System → About** for your processor type and run the corresponding installer. Setup may offer the Microsoft Visual C++ runtime. These packages include the engine, client mod and Fabric API. Download model weights separately if needed.
 
-Check **Apple menu → About This Mac** for an Apple M-series chip. Open the disk image, drag **MineCompanion** to **Applications**, then launch it from there. This build has an ad hoc signature only. Without a Developer ID signature or Apple notarization, [Gatekeeper](https://support.apple.com/en-us/102445) may block the app. Keep Gatekeeper enabled.
+The Mac build is ad hoc signed and unnotarized. Windows installers are unsigned. Keep OS security protections enabled. [Preview notes](docs/release-0.2.0-preview.1.md#english) · [Distribution and notices](docs/DISTRIBUTION_LICENSES.md)
+</details>
 
-### Windows
+### Connect Minecraft
 
-Check **Settings → System → About → System type**. Run the matching setup wizard for your user account, choose whether to add a desktop shortcut, then open **MineCompanion** from Start. If the system runtime is missing, Setup offers to download and verify Microsoft Visual C++ directly from Microsoft. Review its terms and follow the prompts. Windows may request administrator approval or a restart. On Arm, Windows emulates the x64 installer. The app and bundled runtimes target native ARM64.
+1. Use a dedicated **Minecraft Java 26.1** instance with **Java 25** and **Fabric Loader 0.20.1** (minimum 0.18.4). Launch it once, then quit Minecraft and other Java apps.
+2. Open **Settings → Client mod**, select the instance root, check the destination, then **Install or repair** and recheck. The desktop package supplies both JARs. For a source build, install [Fabric API](https://modrinth.com/mod/fabric-api) **0.145.1+26.1** separately. Keep a single copy of each mod. [Fabric guide](client-mod/README.md)
+3. Start the same instance and enter a single-player world. **Companion** needs a LAN connection. **Architect** detects the local integrated server directly. Use a separate, backed-up world for building. Remote servers and Bedrock are outside the building workflow.
 
-The installers are unsigned. [Microsoft Defender SmartScreen](https://learn.microsoft.com/en-us/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen/) may warn about an unfamiliar app. Keep it enabled. Both architectures have been tested on hosted runners. Windows 11 consumer hardware still needs testing.
+## Survival Companion
 
-## Choose a model
+1. Pick a [companion model](#models-and-costs). In your world, use **Esc → Open to LAN → Start LAN World** on a trusted network. Repeat after reopening the world. Confirm the detected player and port in the app.
+2. If the world requires authentication, choose Microsoft sign-in under **Settings → Game connection** and use a separate licensed account for the companion. Use offline identities only where allowed. Click **Start companion**. The packaged app [fetches verified bridge components](docs/BRIDGE_LICENSES.md) on first use.
+3. Press <kbd>G</kbd> for chat, tasks, health and inventory, or <kbd>Y</kbd> for quick chat. Try asking the companion to follow you, gather food, craft a tool or resume a paused task. <kbd>Esc</kbd> closes the panel while work continues. Vanilla chat (<kbd>T</kbd>) may be visible to other players.
 
-You can explore the app first. When ready, open **设置 → 模型** (Settings → Model). Much of the interface is in Simplified Chinese.
+![Remembering and recalling the base in the Fabric chat panel](docs/assets/chat.webp)
+
+<details>
+<summary>Memory, personality, skins and inventory</summary>
+
+Try `记住这里是基地` (“Remember this as home”) followed by `基地在哪？` (“Where is home?”). Locations and shared events persist for a recognized save. Manual connections lack that save identity. Adjust **Personality** in Settings. Under **Companion skin**, preview a 64×64 PNG in Classic or Slim format. The client renders it locally for the paired offline companion.
+
+<img src="docs/assets/status.webp" width="49%" alt="Companion status and current task"> <img src="docs/assets/inventory.webp" width="49%" alt="Inventory and equipment panel">
+
+[Memory and privacy](docs/client/memory.md) · [Skin and controls](docs/client/client-refresh.md)
+</details>
+
+## Creative Architect
+
+Choose **Landmark** for a [documented building](docs/architect/LANDMARKS.md) or **Custom** to start a design. Try *Modern museum* offline. With Codex or API, give a more specific brief such as *a hilltop library with a sheltered entrance on the downhill side*. Pick a [design backend](#models-and-costs) and check **Options** for scale, references and site survey settings. Turn off **Auto-survey** if the game is closed. Select **Create blueprint**.
 
 <p align="center">
-  <a href="docs/assets/model-manager.png"><img src="docs/assets/model-manager.png" width="680" alt="Model settings before download, showing Qwen3.5-4B, the storage folder and GGUF import"></a>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/app/dark-en-preview.png">
+    <img src="docs/assets/app/light-en-preview.png" width="100%" alt="3D observatory preview and structure checks">
+  </picture>
 </p>
 
-| Option | How to set it up |
-| --- | --- |
-| Recommended local model | Choose **本地 llama.cpp** and click **Download model**. The app downloads **Qwen3.5-4B** (Q4_K_M GGUF, 3.03 GB) only on request. It checks the file size and SHA-256 before selecting the model. You can then run inference offline without restarting the app. |
-| Your own local model | Choose **本地 llama.cpp → Import…** and pick a compatible `.gguf` file. The app reads it in place. Leave **Engine (optional)** blank to use the built-in engine. |
-| Online service | Choose OpenAI, Anthropic Claude, Google Gemini, DeepSeek or OpenAI-compatible. Enter the model ID and API key, then confirm the provider's Base URL. You can skip the local download entirely. |
+1. **Inspect.** Drag to orbit, right-drag or Shift-drag to pan, scroll to zoom and double-click to reset. Compare elevations and sections. Use **Edit** for local changes, **More** for components and diagnostics, or **Feedback** to revise a supported design with its original backend.
+2. **Choose a site.** Auto-survey reads loaded terrain and ranks possible placements. Use **Survey → Compare sites** to review height changes, protected areas, orientation, entrance and foundations. If no site fits, move to open ground, wait for chunks to load or adjust the scale and survey again.
+3. **Approve.** Stop the companion before building or rolling back. The local owner needs Creative mode, build permission and server administrator privileges. Open **Review build**. Check the world, dimension, design version, bounds, removals and total edits. Tick the confirmation and choose **Approve build**. Changes to the design or placement require a fresh review.
+4. **Verify.** The app writes in batches and reads back the target blocks. Pause or cancel at batch boundaries. Already placed blocks remain. Inspect the result in game too. A matching block count alone cannot establish architectural fidelity.
+5. **Save and reuse.** Open **Library** for saved versions and construction records, or **Task history** to resume an eligible session. **More** exports Java structure `.nbt`, Sponge v3 `.schem` or a PNG view. Imported geometry carries no design session or build approval. [Mesh formats](docs/architect/VOXEL.md) and GeoJSON footprints are also supported.
 
-Select **保存并返回** (Save and return). If a companion is already running, stop it and start it again to switch models.
+> **Keep a world backup.** After an interruption, reopen the original record in the same save. Review **Roll back** separately. Only recorded edits that can be checked safely are eligible. Grass, random ticks, other players and other mods can leave changes behind.
 
-**Pause** keeps partial downloads for **Resume**, even after closing the app. **Cancel** discards the partial download. Use **Show folder** or **Move…** to manage storage. The folder in the screenshot is an example. App upgrades normally reuse the model. [Model source on Hugging Face](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/tree/8d43d974efc48399cb58957ad49c8b26bf5a109c) · [Version, checksum and Apache-2.0 license information](models/manifest.json)
+## Models and costs
 
-> Online tests and play may incur charges and send conversations, game context and relevant memories to your provider. Keys are stored per provider and service URL in macOS Keychain or Windows Credential Manager. When upgrading from the source version, check the URL and enter your key again. If secure storage is unavailable, you may need to enter the key again next time.
+| Mode | Setup | What runs |
+| --- | --- | --- |
+| Companion · Local | **Settings → Companion model → llama.cpp**. Download Qwen3.5-4B or import a compatible GGUF. | Local inference. The [recommended file](models/manifest.json) is 3.03 GB. Allow 4 GB free disk and preferably 16 GB RAM. |
+| Companion · Online | Pick OpenAI, Claude, Gemini, DeepSeek or an OpenAI-compatible service. Confirm the endpoint, model ID and key. | The provider processes requests and may bill the account. |
+| Architect · Offline | Select **Offline**. Leave **Online research** off for local-only use. | Built-in landmarks, rule-based designs, imports and edits. Optional research fetches public images and may send unfamiliar names to Wikidata. |
+| Architect · API | Choose **API → Set budget**. Select DeepSeek or a compatible endpoint, enter a dedicated key and model ID, then **Check models**. Set a positive budget, enter input and output rates under advanced settings for custom services, then **Save**. | Structured design and revision. A zero USD budget blocks generation. Check the budget and outgoing data per run. Actual charges depend on the provider. [Cost controls](docs/architect/DEEPSEEK.md) |
+| Architect · Codex | Choose **Codex**, then **Connect** or the displayed model. | The official local App Server uses the ChatGPT account you authorize for Architect. [Integration](docs/architect/CODEX_INTEGRATION.md) |
 
-## Set up Minecraft
+### Connect Codex
 
-1. Sign in through your Minecraft launcher. Create a dedicated **Minecraft Java 26.1** instance with **Fabric Loader 0.20.1** and **Java 25**. [Prism Launcher](https://prismlauncher.org/) is one option. Launch the instance once, then quit the game and other Java applications.
-2. In MineCompanion, open **设置 → 客户端 Mod** (Client mod). Pick the detected instance or use **选择实例目录…** to locate it. Check the path carefully. Profiles sharing a game folder also share installed mods.
-3. Click **安装或修复** (Install or repair) if offered. MineCompanion backs up replaced files and checks the bundled client mod and Fabric API. Click **重新检查** to check again after changes.
-4. Start the same instance and enter a single-player world. On a trusted network, choose **Esc → Open to LAN → Start LAN World**. Repeat each time you reopen the world. Cheats are unnecessary.
-5. Check the detected player and model. If the world requires authentication, select **设置 → 游戏连接 → 微软账号** and use a separate licensed Minecraft account for your companion. Click **启动伙伴** (Start) and follow any Microsoft sign-in prompts. Once the companion joins, close the Minecraft menus and press **G**.
+1. Install the [official CLI](https://developers.openai.com/codex/cli/) separately or let Architect detect a compatible installation. The adapter accepts **0.177.x** and checks capabilities. Version **0.177.4** was tested on Apple silicon. If detection fails, use **Advanced settings → Choose CLI** to select the official native binary. macOS checks the OpenAI signature. The latest CLI may be outside this range.
+2. Use **Check connection**, then **Sign in to ChatGPT** in the official browser flow. Architect keeps its own profile. An existing desktop login may still require authorization. Never paste tokens or the callback URL into chat. [Authentication](https://developers.openai.com/codex/auth/) · [App Server](https://developers.openai.com/codex/app-server/)
+3. Pick a listed model. Set reasoning effort and tool limits in **Advanced settings**, then **Save settings**. Review the usage prompt before each design or revision. Access depends on [plan limits](https://developers.openai.com/codex/pricing/) and workspace permissions. A catalogue entry does not guarantee access. Architect pauses if it cannot confirm included usage. It does not buy credits or fall back to a separately billed GPT API key.
 
-**Connect to the internet for first companion startup.** The app downloads and verifies [three components](docs/BRIDGE_LICENSES.md) directly from npm. Allow about 27 MB of traffic and 600 MB of free space. The app reuses this installation.
-
-Use the default offline LAN option only where the server allows offline identities and bots. Offline model inference does not change Minecraft's account requirements.
-
-> **Preview coverage.** On macOS, the mod loaded in Minecraft 26.1, opened both chat panels and reported the LAN port. The test world required authentication. A companion joining with a second account, live chat and in-world tasks remain unverified in this preview.
-
-## Playing together
-
-| Key | Action |
-| --- | --- |
-| <kbd>G</kbd> | Open chat. Select **资料** for tasks, health, inventory and equipment. |
-| <kbd>Y</kbd> | Open quick chat without leaving the game view. Press **Enter** to send. |
-| <kbd>T</kbd> | Open vanilla chat. Others may see it. The launcher keeps companion chat separate by default. |
-| <kbd>Esc</kbd> | Go back or close the panel. The current task keeps running. |
-
-Try a short request in Chinese. When a task is blocked, the chat panel can suggest ways to help. You can bring the missing item or lead the way.
-
-- **陪我去附近探索。** Explore nearby with me.
-- **帮我找点吃的。** Find us something to eat.
-- **帮我制作一把石镐。** Make me a stone pickaxe.
-- **先停一下，过来跟着我。** Pause and follow me.
-- **继续刚才没有完成的事情。** Resume the previous task.
-
-**Task controls.** Use **继续** when a task can resume. **停止** in chat cancels the task. **停止伙伴** in the launcher disconnects the companion and shuts down services started by the launcher.
-
-**Memory.** Try `记住这里是基地` (mark home) and `基地在哪？` (where is home?). Use `查看自动记忆`, `关闭自动记忆` or `清空自动记忆` to review, disable or clear automatic memories. Clearing these leaves manual notes and history intact. Preferences follow the player and companion. Shared events and locations need a recognized local save to persist across sessions. Manual connections lack that save identity. [Memory and privacy](docs/client/memory.md)
-
-**Appearance.** In **设置 → 伙伴外观**, preview a **64×64 PNG**, pick **Classic** or **Slim**, or restore the official Slim skin. Changes apply live to the paired offline companion on this client. Other players do not receive the skin. [Client guide](docs/client/client-refresh.md)
-
-## System requirements
-
-- Use a [listed platform](#download), Minecraft Java **26.1**, Java **25** and Fabric Loader **0.18.4** or later. The desktop app supplies Fabric API **0.145.1+26.1**. Your Minecraft launcher manages Java and Fabric Loader.
-- For the recommended model, we recommend **4 GB** of extra disk space and **16 GB of RAM**. An online provider uses less local memory and needs internet access.
-
-## Troubleshooting
-
-| Problem | What to try |
-| --- | --- |
-| Download interrupted or model fails to load | Check free disk space, then select **Resume** or **Verify** in model settings. Close memory-heavy apps and try **测试模型连接** (Test connection). |
-| Waiting for a world | Open the world to LAN again. To connect manually, enable **设置 → 游戏连接 → 手动填写服务器和玩家信息**. Enter the host (`127.0.0.1` on this computer), current LAN port and exact player name. Save and restart the companion. |
-| The companion cannot join | Check the current port, the server's account requirements and its rules for bots. Use a different name for the companion. |
-| Fabric reports an error or G does nothing | Quit Minecraft, recheck the instance and look for duplicate mod versions. Check key bindings and close other menus before pressing G. |
-| Moving from a source checkout | Import the existing GGUF directly. To bring over memories, stop the companion, open **设置 → 高级选项 → Import from source…** and choose the old project folder. Keep a backup. |
-
-Difficult terrain and missing materials can stop a task. Models can misremember events. Use the status panel for live values. [Report an issue](https://github.com/Pawvelle/MineCompanion/issues) with sensitive details removed. Keep credentials, saves and plaintext memories private.
+Online design may share your brief, approved reference image, terrain summary and design data. Only provide material you have permission to share. Approving a model request grants no permission to change the world.
 
 ## Architecture
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg">
-  <img src="docs/assets/architecture-light.svg" width="100%" alt="Desktop and Fabric connect to Python, which calls models and controls the companion through Mineflayer">
-</picture>
+| Component | Responsibility |
+| --- | --- |
+| [PySide6 desktop](desktop/) | Mode switch, settings, 3D inspection and explicit approval. Switching tabs preserves work. |
+| [Python core](companion/) | Context, memory, planning, task scheduling, permission checks and results. One controller arbitrates world access. |
+| [Companion bridge](bridge/) | Node.js and Mineflayer drive the companion through game actions. |
+| [Architect](companion/architect/) | The harness manages checkpoints and model tools. A restricted drawing language compiles parts and meshes to blocks. [Fabric](client-mod/) validates and applies approved batches on the local server. |
 
-The [launcher](desktop/) reads local world information from the [Fabric client](client-mod/) and starts the session. The [Python runtime](companion/) combines observations, memory and model decisions, checks permissions and verifies results. The [Node bridge](bridge/) connects the companion to the game and reports what happened.
+**Compatibility.** The dual-mode development app targets Apple silicon macOS. Windows x64 and ARM64 remain build targets. The complete dual-mode workflow has yet to be verified on Windows. For validation scope and known limits, see the [desktop checklist](docs/architect/ACCEPTANCE.md) and [Minecraft evidence](docs/architect/END_TO_END_VALIDATION.md).
 
-[Architecture](docs/ARCHITECTURE.md) · [API contracts](contracts/) · [Research and benchmarks](docs/README.md#research) · [Development and testing](docs/DEVELOPMENT.md) · [Packaging and distribution](docs/DISTRIBUTION.md) · [Contributing](CONTRIBUTING.md)
+[Documentation](docs/README.md) · [Agent harness](docs/architect/AGENT_HARNESS.md) · [Building SDK](docs/architect/BUILDING_SDK.md) · [Site selection](docs/architect/SITE_SELECTION.md) · [Development](docs/DEVELOPMENT.md) · [Contributing](CONTRIBUTING.md)
 
 ## Acknowledgements
 
-**Architect.** [Minecraft Architecture Workbench](https://github.com/richard20061103-gif/minecraft-architecture-workbench) inspired the design, preview, approval and verification workflow. We also studied [Minecraft Builder Skill](https://github.com/mattzh72/minecraft-builder-skill), [Lodestone](https://github.com/mattzh72/lodestone), [Arnis](https://github.com/louis-e/arnis), [GDPC](https://github.com/avdstaaij/gdpc) and [Trimesh](https://github.com/mikedh/trimesh). Thanks to the photographers credited in the [landmark catalogue](docs/architect/LANDMARKS.md). [Pinned sources](docs/architect/UPSTREAM_SOURCE_MAP.md) · [Notices and asset credits](docs/THIRD_PARTY_NOTICES.md#minecompanion-architect)
+[Minecraft Architecture Workbench](https://github.com/richard20061103-gif/minecraft-architecture-workbench) inspired the design, preview and review workflow. Thanks to the [landmark photographers](docs/architect/LANDMARKS.md) and the authors of the [building and geometry tools we studied](docs/architect/UPSTREAM_SOURCE_MAP.md).
 
-**Runtime.** [Mineflayer](https://github.com/PrismarineJS/mineflayer) and [Pathfinder](https://github.com/PrismarineJS/mineflayer-pathfinder) connect and move the companion. [minecraft-data](https://github.com/PrismarineJS/minecraft-data) supplies items and recipes. [Fabric API](https://github.com/FabricMC/fabric-api) and [Qt for Python](https://doc.qt.io/qtforpython-6/) power the interfaces. [llama.cpp](https://github.com/ggml-org/llama.cpp) runs [Qwen](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) locally.
-
-**Adaptations.** [Mindcraft](https://github.com/mindcraft-bots/mindcraft) and [Mindcraft CE](https://github.com/mindcraft-ce/mindcraft-ce) informed ports of resource planning, memory and task controls. [Voyager](https://github.com/MineDojo/Voyager) and [MineDojo](https://github.com/MineDojo/MineDojo) informed adaptations of context handling, observations and verification. [Source mapping](docs/REFERENCES.md) · [Notices](docs/THIRD_PARTY_NOTICES.md)
-
-**Research.** We studied [Numen AI](https://github.com/Dwinovo/minecraft-numen) and [Baritone](https://github.com/cabaletta/baritone) for interaction and navigation. The runtime design draws on research into [LangChain](https://github.com/langchain-ai/langchain), [LangGraph](https://github.com/langchain-ai/langgraph), [OpenAI Agents SDK](https://github.com/openai/openai-agents-python), [AutoGen](https://github.com/microsoft/autogen), [CrewAI](https://github.com/crewAIInc/crewAI), [Pydantic AI](https://github.com/pydantic/pydantic-ai) and [Google ADK](https://github.com/google/adk-python). These projects are research references only. [Papers and design notes](docs/agent-v3/situated-research.md)
+MineCompanion uses [Mineflayer](https://github.com/PrismarineJS/mineflayer), [Pathfinder](https://github.com/PrismarineJS/mineflayer-pathfinder), [Fabric API](https://github.com/FabricMC/fabric-api), [Qt for Python](https://doc.qt.io/qtforpython-6/) and [llama.cpp](https://github.com/ggml-org/llama.cpp). Our [source map](docs/REFERENCES.md) credits adaptations from Mindcraft, Mindcraft CE, Voyager and MineDojo. [Research](docs/README.md#research) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md)
 
 ## License
 
-This release uses Qt, PySide6 and Shiboken 6.11.1 under LGPLv3. You may replace these shared libraries with compatible modified versions and reverse engineer the application to debug your changes.
+MineCompanion is available under the [MIT License](LICENSE). Third-party components retain their own licenses. Qt, PySide6 and Shiboken 6.11.1 are distributed under LGPLv3. You may replace these shared libraries with compatible modified versions and reverse engineer the application to debug those changes. [Licenses and corresponding sources](docs/DISTRIBUTION_LICENSES.md)
 
-MineCompanion is released under the [MIT License](LICENSE). Third-party components retain their own licenses. See [distribution notices and source information](docs/DISTRIBUTION_LICENSES.md). This unofficial project is independent of Mojang and Microsoft and is neither sponsored nor endorsed by them.
+An unofficial project, independent of and unaffiliated with Mojang and Microsoft.

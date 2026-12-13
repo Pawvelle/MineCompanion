@@ -1,6 +1,6 @@
 # Architect 与 Minecraft Java 26.1
 
-第三阶段的 terrain=2 扩展了原有只填空气的施工边界。新目标、覆盖层原值、限制与恢复见 [地形协议](TERRAIN.md)，现场数据见 [实机验收](END_TO_END_VALIDATION.md)。下文为此前协议基线。
+第三阶段的 terrain=2 扩展了原有只填空气的施工边界。新目标、覆盖层原值、限制与恢复见 [地形协议](TERRAIN.md)，现场数据见 [实机验收](END_TO_END_VALIDATION.md)。当前每个存档最多记录 128 个计划和 50 万格写入，账本上限为 [128 MiB](../../client-mod/src/main/java/com/minecompanion/client/mc/ArchitectJournal.java)。下文保留此前协议基线，旧版 32 MiB 限制仅适用于当时的测试。
 
 ## 权限与边界
 
