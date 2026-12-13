@@ -260,12 +260,23 @@ class Cathedral(Masonry):
                 inner = radius(mid - self.inner, span * 0.32)
                 if r < 1.5:
                     self.column(x, 1, self.sill, z, stone)
-                    if abs(bay - round(bay)) > 0.22:
-                        self.column(x, 3, self.sill - 3, z, LEAD)
-                        self.put(x, 5, z, WINDOW)
+                    # Each east chapel has a pointed window and an individual gable.
+                    u = abs(bay - round(bay)) * 2
+                    tip = self.sill + round(self.m(3.2) * u)
+                    self.column(x, self.sill, tip, z, ASHLAR)
+                    self.put(x, tip + 1, z, MOULD)
+                    if u > 0.24:
+                        peak = self.sill - 3 + round(self.m(3) * pointed((1 - u) / 0.76))
+                        self.column(x, 2, peak, z, LEAD)
+                        self.put(x, peak, z, MOULD)
+                        self.put(x, peak - 2, z, BLUE)
+                        if u > 0.91:
+                            self.column(x, 2, self.sill - 3, z, ASHLAR)
                 if outer < 0.2:
                     y = self.sill + round(0.33 * r)
                     self.column(x, y, y + 1, z, LEAD)
+                    if r < 1.5 and y + 1 >= tip:
+                        self.put(x, y + 1, z, MOULD)
                 elif outer < 1.6:
                     self.column(x, self.sill, self.deck, z, stone)
                 if outer >= 0 and inner < 1.3:
@@ -341,6 +352,40 @@ class Cathedral(Masonry):
                 self.put(0, self.m(25) + j, mid + i, block)
 
         rosette(window, round(self.s * self.layout.survey.side_rose), 20, self.ornate)
+        # Projecting string course, secondary oculus and openwork triangular gable.
+        for z in range(a, b + 1):
+            self.put(1, self.vault, z, MOULD)
+            self.put(0, self.vault, z, ASHLAR)
+            if z % 2:
+                self.put(0, self.vault + 1, z, MOULD)
+            self.put(0, self.vault + 2, z, SHADE)
+            dz = abs(z - mid)
+            cap = self.ridge - round((self.ridge - self.vault) * dz / ((b - a) / 2))
+            self.column(1, cap - 1, cap, z, MOULD)
+            if dz > self.m(3.6):
+                continue
+            for j in range(-self.m(3), self.m(3) + 1):
+                r = hypot(z - mid, j)
+                if r > self.m(3.1):
+                    continue
+                y = self.vault + self.m(4) + j
+                if y < cap:
+                    outline = r > self.m(3.1) - 1 or r < 1
+                    block = SHADE if dz == abs(j) else LEAD
+                    self.put(1, y, z, MOULD if outline else block)
+        for z in (a, b):
+            for dz in (-1, 1):
+                self.column(1, self.vault - 2, self.vault + 5, z + dz, MOULD)
+            self.column(1, self.vault + 6, self.ridge - 1, z, SHADE)
+            self.put(1, self.ridge, z, SUN)
+        for z in range(mid - 6, mid + 7):
+            peak = self.m(15.2) - abs(z - mid) * 2
+            self.column(1, peak - 1, peak, z, SHADE)
+            self.put(0, peak, z, MOULD)
+            if abs(z - mid) <= 3:
+                self.column(2, 1, self.m(5), z, RECESS)
+                if z == mid:
+                    self.column(1, 1, self.m(5), z, MOULD)
 
     def roof(self):
         self.begin("cross/roof")
@@ -468,6 +513,18 @@ class Cathedral(Masonry):
                     if y > self.parapet:
                         self.put(x + 1, y, z - 1, SHADE)
                         self.put(x - 1, y, z - 1, SHADE)
+        for z in (3, z1):
+            for i in range(a, b + 1):
+                for y in (self.parapet - 1, t - 5, t - 4):
+                    self.put(i, y, z, MOULD)
+                    if i % 2:
+                        self.put(i, y - 1, z, SHADE)
+                if z == z1:
+                    for y in (self.m(34), self.m(35)):
+                        self.put(i, y, z, MOULD)
+                    self.column(
+                        i, self.m(35) + 1, self.parapet - 3, z, ASHLAR if i % 3 == 0 else LEAD
+                    )
         # Double lancets, blind arches and a stone walkway below the belfry.
         for i in range(2):
             z = round(4 + (z1 - 4) * (0.31 + 0.38 * i))
@@ -536,6 +593,8 @@ class Cathedral(Masonry):
                     block = MOULD
                 if ring == 5 and y > spring and (x + y) % 3 == 0:
                     block = "sandstone"
+                if ring in (2, 4) and y > spring and (x + y) % 2 == 0:
+                    block = "stone"
                 for k in range(z, 6):
                     self.put(x, y, k, block if k == z else SHADE)
                 if 0 < ring < 5 and y == spring:
