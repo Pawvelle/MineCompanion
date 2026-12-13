@@ -59,3 +59,19 @@ def test_installed_identity_rejects_stale_revision(tmp_path, monkeypatch):
     freeze.validate_installed({"tag": freeze.TAG, "build": identity})
     with pytest.raises(RuntimeError, match="staged build"):
         freeze.validate_installed({"tag": freeze.TAG, "build": dict(identity, commit="b" * 40)})
+
+
+def test_probe_log_only_reports_known_metrics(tmp_path):
+    from scripts.installed_checks import engine_metrics
+
+    assert engine_metrics(tmp_path) == {"log": False}
+    (tmp_path / "logs").mkdir()
+    (tmp_path / "logs/llama.log").write_text(
+        "fake secret, path and key\nload_tensors: offloaded 0/33 layers to GPU\n"
+        "server is listening at http://example.invalid/?token=fixture\n"
+    )
+    assert engine_metrics(tmp_path) == {
+        "log": True,
+        "offloaded": ["0/33"],
+        "events": ["load_tensors", "server is listening"],
+    }

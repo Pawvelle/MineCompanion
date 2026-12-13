@@ -474,6 +474,11 @@ async def async_online_model(
         yield OpenAIChatAdapter(http, model_name, **inf)
 
 
+# The probe must allow a cold engine start (120s), one completion and cleanup.
+# This does not extend timeouts for normal agent traffic or remote providers.
+LOCAL_PROBE_TIMEOUT = 255
+
+
 async def check_model_connection(
     config: Settings,
     *,
@@ -499,7 +504,10 @@ async def check_model_connection(
         try:
             if not path.is_file():
                 raise ValueError("本地模型文件不存在")
-            async with asyncio.timeout(timeout), local_provider(config.model) as client:
+            model = config.model.model_copy(
+                update={"timeout": min(timeout, max(120, config.model.timeout))}
+            )
+            async with asyncio.timeout(timeout), local_provider(model) as client:
                 await client.decide(messages)
             ok, message = True, f"已加载 {path.name} 并完成本地推理。"
         except (ValueError, ModelError, OSError, TimeoutError) as exc:

@@ -136,7 +136,7 @@ def test_mac_install(
                 env["LLAMA_ARG_LOG_VERBOSITY"] = "4"
             try:
                 subprocess.run(
-                    [executable, "--smoke-test", *probe], check=True, env=env, cwd=home, timeout=240
+                    [executable, "--smoke-test", *probe], check=True, env=env, cwd=home, timeout=330
                 )
             except subprocess.CalledProcessError:
                 failure = home / "用户 数据/smoke-error.txt"

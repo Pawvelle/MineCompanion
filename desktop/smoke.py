@@ -16,7 +16,7 @@ from companion.config import GameSettings, load_settings
 from companion.controller import ApplicationController
 from companion.paths import engine_path, frozen, resource_root, user_paths
 from companion.processes import bridge, managed_process
-from companion.providers import check_model_connection
+from companion.providers import LOCAL_PROBE_TIMEOUT, check_model_connection
 from companion.version import TAG, VERSION
 
 from .app import Window
@@ -51,7 +51,7 @@ async def probe(model: str | None) -> dict:
         raise RuntimeError("missing Fabric API")
     if model:
         cfg.model.model_path = str(Path(model).resolve(strict=True))
-        result = await check_model_connection(cfg, timeout=180)
+        result = await check_model_connection(cfg, timeout=LOCAL_PROBE_TIMEOUT)
         if not result.ok:
             raise RuntimeError(result.message)
     return dict(

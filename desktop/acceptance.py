@@ -12,6 +12,7 @@ from PySide6.QtWidgets import QApplication
 
 from companion.model_store import State
 from companion.paths import user_paths
+from companion.providers import LOCAL_PROBE_TIMEOUT
 
 from .app import Window
 from .prism import digest, inspect_mod, install
@@ -125,9 +126,26 @@ def installed_ui(window: Window, stage: str) -> dict:
         _wait(lambda: panel.job is None, 1800)
         _require(panel.ready() and store.snapshot.managed, "download did not verify")
         _require(Path(load_profile().gguf_path) == store.target, "model was not selected")
+        started = time.monotonic()
         window.test_model_button.click()
-        _wait(lambda: window.model_check_future is None, 150)
-        _require(window.test_result_label.text().startswith("[通过]"), "immediate inference failed")
+        _wait(lambda: window.model_check_future is None, LOCAL_PROBE_TIMEOUT + 20)
+        result["probe_seconds"] = round(time.monotonic() - started, 2)
+        message = window.test_result_label.text()
+        if not message.startswith("[通过]"):
+            categories = (
+                "加载超时",
+                "提前退出",
+                "连接测试超时",
+                "响应超时",
+                "决策 JSON",
+                "连接失败",
+            )
+            kind = next((name for name in categories if name in message), "other")
+            # Persist only a category, without echoing a provider response or path.
+            (home / "probe-status.json").write_text(
+                json.dumps({"category": kind, "seconds": result["probe_seconds"]}), "utf-8"
+            )
+            raise RuntimeError("immediate inference failed")
         result.update(
             immediate_inference=True,
             total=store.target.stat().st_size,

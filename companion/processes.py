@@ -180,6 +180,42 @@ def runtime_path(model: ModelSettings) -> Path:
     raise ValueError("找不到 llama-server，请运行 python scripts/setup.py --local")
 
 
+def _virtual_mac() -> bool:
+    """Read the platform identity without depending on the sysctl executable."""
+    import ctypes
+
+    try:
+        query = ctypes.CDLL(None).sysctlbyname
+        query.argtypes = [
+            ctypes.c_char_p,
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_size_t),
+            ctypes.c_void_p,
+            ctypes.c_size_t,
+        ]
+        model = ctypes.create_string_buffer(128)
+        size = ctypes.c_size_t(len(model))
+        if not query(b"hw.model", model, ctypes.byref(size), None, 0):
+            if model.value.startswith(b"VirtualMac"):
+                return True
+        guest = ctypes.c_int()
+        size.value = ctypes.sizeof(guest)
+        return (
+            not query(b"kern.hv_vmm_present", ctypes.byref(guest), ctypes.byref(size), None, 0)
+            and guest.value == 1
+        )
+    except (AttributeError, OSError):
+        return False
+
+
+def engine_options(settings: ModelSettings) -> list[str]:
+    # The Apple VM graphics device does not guarantee hardware Metal compute.
+    # Use the packaged CPU backend there. Physical Macs keep automatic Metal selection.
+    if sys.platform == "darwin" and frozen() and not settings.llama_server and _virtual_mac():
+        return ["--device", "none", "--gpu-layers", "0", "--no-op-offload", "--no-warmup"]
+    return []
+
+
 async def wait_ready(url: str, process: asyncio.subprocess.Process) -> None:
     try:
         async with asyncio.timeout(120), httpx.AsyncClient(timeout=2, trust_env=False) as http:
@@ -227,6 +263,7 @@ async def local_provider(settings: ModelSettings) -> AsyncIterator[ModelClient]:
         "minecompanion-local",
         "--reasoning",
         "off",
+        *engine_options(settings),
     ]
     logs = user_paths().logs if frozen() else state_dir()
     logs.mkdir(mode=0o700, parents=True, exist_ok=True)

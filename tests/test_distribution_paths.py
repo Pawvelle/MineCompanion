@@ -77,3 +77,58 @@ def test_profile_upgrade_retains_original(tmp_path, monkeypatch):
     assert data["schema_version"] == 2 and "api_key" not in data
     assert old.read_bytes() == original
     assert current != old
+
+
+def test_macos_guest_cpu_options_only_for_bundled_server(monkeypatch):
+    """Mock OS identity. Do not change native Metal selection or external commands."""
+    from types import SimpleNamespace
+
+    from companion import processes
+
+    settings = ModelSettings(model_path="fixture")
+    monkeypatch.setattr(processes, "sys", SimpleNamespace(platform="darwin"))
+    monkeypatch.setattr(processes, "frozen", lambda: True)
+    monkeypatch.setattr(processes, "_virtual_mac", lambda: False)
+    assert processes.engine_options(settings) == []
+    monkeypatch.setattr(processes, "_virtual_mac", lambda: True)
+    assert processes.engine_options(settings) == [
+        "--device",
+        "none",
+        "--gpu-layers",
+        "0",
+        "--no-op-offload",
+        "--no-warmup",
+    ]
+    settings.llama_server = "/external/llama-server"
+    assert processes.engine_options(settings) == []
+    settings.llama_server = None
+    monkeypatch.setattr(processes, "sys", SimpleNamespace(platform="win32"))
+    assert processes.engine_options(settings) == []
+
+
+async def test_local_probe_has_separate_cold_start_and_completion_budgets(tmp_path, monkeypatch):
+    """Mock provider verifies that normal agent timeouts remain unchanged."""
+    from contextlib import asynccontextmanager
+    from unittest.mock import AsyncMock
+
+    from companion import processes, providers
+    from companion.config import load_settings
+
+    config = load_settings("desktop", None, {})
+    model = tmp_path / "mock.gguf"
+    model.touch()
+    config.model.model_path = str(model)
+    timeout = config.model.timeout
+    observed = []
+
+    @asynccontextmanager
+    async def mock_provider(settings):
+        observed.append(settings.timeout)
+        yield AsyncMock()
+
+    monkeypatch.setattr(processes, "local_provider", mock_provider)
+    for budget in [providers.LOCAL_PROBE_TIMEOUT, 8]:
+        result = await providers.check_model_connection(config, timeout=budget)
+        assert result.ok and config.model.timeout == timeout
+    assert observed == [120, 8]
+    assert providers.LOCAL_PROBE_TIMEOUT > 120 + observed[0]

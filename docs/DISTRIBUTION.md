@@ -10,7 +10,7 @@
 | 通用构建 | 原生 CPython 3.13.17、pip、PyInstaller 6.22.3、Node 22.23.5 与 npm、JDK 25、Gradle Wrapper 9.8.2、Loom 1.19.7。 |
 | 各平台构建 | macOS Apple Silicon 上使用 clang、codesign、ditto、hdiutil，公证时需要 Xcode 的 notarytool 和 stapler。Windows 11 x64 或 ARM64 使用原生 Python 与 Node、Inno Setup 7.1.1。 |
 | 产品进程 | CPython 与运行库、PySide6 Essentials / Qt / Shiboken 6.11.1、Agent 和桌面界面、Node 22.23.5、Bridge、Mineflayer 4.39.0、Pathfinder 2.4.5 和生产依赖。 |
-| 推理 | llama.cpp b13065 的 llama-server、依赖库和 CPU 后端。Mac 带 Metal，Windows 使用 CPU 构建。可按需选择外部引擎。 |
+| 推理 | llama.cpp b13065 的 llama-server、依赖库和 CPU 后端。Mac 实机优先使用 Metal，检测到虚拟 Mac 时内置引擎选用 CPU。Windows 使用 CPU 构建。可按需选择外部引擎。 |
 | 只读资源 | 配置、模型及引擎清单、图标和皮肤、Mod 0.1.14、Fabric API 0.145.1+26.1、许可证、组件清单。 |
 | 由用户选择 | 默认 GGUF 另行下载，已有模型直接引用。在线服务取决于用户授权与费用。 |
 | 由游戏启动器提供 | Minecraft Java 版 26.1、账号登录、Java 25、Fabric Loader 和游戏目录。客户端不下载游戏或 JVM，不改玩家存档。 |

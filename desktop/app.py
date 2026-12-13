@@ -50,7 +50,12 @@ from companion.events import EventJournal
 from companion.mock_controller import MockController
 from companion.paths import frozen, model_path
 from companion.persona import STYLE_INSTRUCTIONS
-from companion.providers import PROVIDER_PRESETS, ConnectionCheckResult, check_model_connection
+from companion.providers import (
+    LOCAL_PROBE_TIMEOUT,
+    PROVIDER_PRESETS,
+    ConnectionCheckResult,
+    check_model_connection,
+)
 
 from . import appearance
 from .appearance import icon
@@ -1084,7 +1089,9 @@ class Window(QMainWindow):
         self._probe = asyncio.current_task()
         try:
             return await check_model_connection(
-                cfg, api_key_override=key or None, timeout=90 if cfg.provider == "local" else 15
+                cfg,
+                api_key_override=key or None,
+                timeout=LOCAL_PROBE_TIMEOUT if cfg.provider == "local" else 15,
             )
         finally:
             self._probe = None
