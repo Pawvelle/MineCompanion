@@ -98,3 +98,53 @@
 * [斗兽场遗迹](https://commons.wikimedia.org/wiki/File:Colosseum%2C_Rome.jpg)，Julian Lupyan。
 * [悉尼歌剧院](https://commons.wikimedia.org/wiki/File:The_Sydney_Opera_House._Australia.jpg)，Bernard Spragg. NZ。
 * [巴黎圣母院西立面](https://commons.wikimedia.org/wiki/File:West_facade_of_Notre-Dame_de_Paris%2C_1_August_2014.jpg)，Glmdvd，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。
+
+## 使用本地 GeoJSON 建筑轮廓
+
+导入单个 [GeoJSON Polygon](https://www.rfc-editor.org/rfc/rfc7946.html#section-3.1.6)
+时，请保留 `Feature` 的来源和授权属性。仅含该要素的 `FeatureCollection` 也可使用。
+这是一个自制测试轮廓，可保存为 `sample.geojson`，以 24 格高度预览。
+
+```json
+{
+  "type": "Feature",
+  "properties": {
+    "source": "synthetic footprint",
+    "license": "user-owned",
+    "height": 12,
+    "building:levels": 3,
+    "roof:shape": "gabled",
+    "roof:height": 2,
+    "building:material": "brick",
+    "roof:material": "tiles",
+    "rotation": 90
+  },
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [[[0,0],[0.0002,0],[0.0002,0.0001],[0,0.0001],[0,0]]]
+  }
+}
+```
+
+* 经纬度顺序为经度、纬度。局部采用 [WGS 84 椭球](https://epsg.io/7030-ellipsoid)
+  在包围盒中心纬度的曲率半径换算米制。示例约为 22.26×11.06 米，每米两格，
+  顺时针旋转 90° 后蓝图宽 22、高 24、深 45 格。初始 X 向东，Z 向南，
+  `rotation` 支持 0、90、180、270。可选的第三维海拔不参与落地，
+  必须由游戏现场勘测确定地面高度，坡地和未加载区域按选址检查处理。
+* 属性参考 [Simple 3D Buildings](https://wiki.openstreetmap.org/wiki/S3DB) 的子集。
+  优先使用含屋顶的总高 `height`，长度单位为米。如果仅给 `building:levels`，
+  每层估算 3 米，层数限 1 至 128。平顶 `flat` 为默认选项。
+  双坡 `gabled` 和四坡 `hipped` 可指定 `roof:height`，省略时按总高 20% 估计，
+  仅给层数时估为 1.5 米。双坡的 `roof:orientation` 可选沿长边 `along` 或
+  垂直长边 `across`。墙体和屋面可选 brick、stone、wood、concrete、
+  tiles、slate、marble。门洞、玻璃窗、楼板和屋顶均由规则推演，只用于粗体量参考。
+* `source` 须标明作者或来源，最长 240 字符。`license` 支持 user-owned、
+  CC0-1.0、Public Domain、CC-BY-4.0、CC-BY-SA-4.0、ODbL-1.0。
+  程序保留用户声明和文件 SHA-256，不联网核验权利。OpenStreetMap 数据需声明
+  ODbL，导入时补入[贡献者署名链接](https://www.openstreetmap.org/copyright)。
+  公开分享时仍须遵守原始许可和[署名要求](https://wiki.openstreetmap.org/wiki/Attribution)。
+* 输入限制为 1 MiB，最多 16 个闭合环、512 个坐标点。可保留独立内庭，拒绝
+  自交、重复顶点、嵌套内庭、离地建筑及极区。单体局部宽深均限 1 至 2000 米。
+  目标高度 4 至 384 格，宽深至少 4 格，任意边不超过 512 格，包围盒上限 1200 万格，
+  实际方块上限 25 万。扫描线按格心离散，若轮廓断开、内庭消失或占地面积偏差超过
+  20% 即拒绝。自动化覆盖自制轮廓及模拟地形，未据此验证真实测绘或在线施工。
