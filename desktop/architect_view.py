@@ -285,7 +285,7 @@ class Viewport(QWidget):
         self.reset()
 
     def reset(self):
-        self.camera = Camera()
+        self.camera = Camera(relief=self.camera.relief)
         self.change()
 
     def change(self, **kwargs):

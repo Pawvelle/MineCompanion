@@ -40,6 +40,7 @@ from companion.architect.research import fetch_photo
 from companion.client import GameError
 from companion.models import ModelError
 
+from .architect_parts import inspect_parts
 from .architect_settings import ModelDialog, atomic_save, key_for, preferences
 from .architect_view import Camera, Scene, Viewport
 from .worker import ControllerWorker
@@ -169,6 +170,8 @@ class Workbench(QWidget):
         self.more = QPushButton("更多")
         menu = QMenu(self.more)
         for title, fn in (
+            ("检查与调整构件", partial(inspect_parts, self)),
+            ("模型另行设计或续改", self.continue_design),
             ("导出 Java NBT", partial(self.export, False)),
             ("导出 Sponge v3", partial(self.export, True)),
             ("保存当前视图", self.screenshot),
@@ -200,7 +203,9 @@ class Workbench(QWidget):
         side.addWidget(self.info, 1)
         views = row()
         self.preset = QComboBox()
-        self.preset.addItems(["外观", "正面", "侧面", "俯视", "楼层平面", "剖面", "版本差异"])
+        self.preset.addItems(
+            ["外观", "正面", "侧面", "俯视", "楼层平面", "剖面", "版本差异", "背面"]
+        )
         self.preset.currentIndexChanged.connect(self.angle)
         views.addWidget(self.preset)
         self.layer = QSlider(Qt.Orientation.Horizontal)
@@ -209,6 +214,9 @@ class Workbench(QWidget):
         views.addWidget(self.layer, 1)
         self.level = _label("全部")
         views.addWidget(self.level)
+        self.relief = QCheckBox("光影")
+        self.relief.toggled.connect(lambda value: self.view.change(relief=value))
+        views.addWidget(self.relief)
         self.night = QCheckBox("夜景")
         self.terrain = QCheckBox("地形")
         self.night.toggled.connect(lambda v: self.view.change(night=v))
@@ -236,7 +244,7 @@ class Workbench(QWidget):
         for btn in (self.pause, self.cancel, self.undo, self.build):
             footer.addWidget(btn)
         self.mode.currentIndexChanged.connect(self.switch)
-        self.prompt.activated.connect(self.scale)
+        self.prompt.currentTextChanged.connect(self.scale)
         self.prompt.currentTextChanged.connect(self.invalidate)
         self.height_box.valueChanged.connect(self.invalidate)
         self.solid.toggled.connect(self.invalidate)
@@ -245,7 +253,17 @@ class Workbench(QWidget):
 
     def scale(self):
         name = self.prompt.currentText()
-        self.height_box.setValue(96 if "铁塔" in name else 48 if "祈年殿" in name else 64)
+        if self.mode.currentData() == "landmark":
+            self.height_box.setValue(
+                144
+                if any(k in name.casefold() for k in ("巴黎圣母院", "notre dame", "notre-dame"))
+                else 96
+                if "铁塔" in name
+                else 48
+                if "祈年殿" in name
+                else 64
+            )
+            self.height_box.setToolTip("巴黎圣母院 120–192 格启用构件重建，较低高度保留首轮简版。")
 
     def switch(self):
         self.invalidate()
@@ -449,12 +467,71 @@ class Workbench(QWidget):
             mode, text, height, use_site=auto, online=online, recipe=spec, stats=stats, solid=solid
         )
 
+    def continue_design(self):
+        project = self.project
+        prior = project.meta.get("recipe")
+        ref = project.reference
+        if not prior and not ref:
+            self.status.setText("请选择带资料的地标或可编辑的自由设计。")
+            return
+        config = self.settings.copy()
+        if self.simulated or config["budget_usd"] <= 0:
+            self.status.setText("模拟模式或零预算不允许在线生成。")
+            return
+        title = "续改现有配方" if prior else "使用地标资料另行设计"
+        default = (
+            "请复核局部投影与尺寸，修订不连通的构件。"
+            if prior
+            else (f"按证据独立设计{ref.name}，总高 {project.blueprint.size[1]} 格，西面朝向 −Z。")
+        )
+        text, ok = QInputDialog.getMultiLineText(self, title, "设计要求", default)
+        if not ok or not text.strip():
+            return
+        contents = ["设计要求"]
+        if ref:
+            contents.append("公开建筑资料或手工尺寸")
+        if prior:
+            contents.append("配方摘要、所查询的局部定义与投影")
+        prompt = (
+            f"将{'、'.join(contents)}发送至 {config['base_url']}\n"
+            f"模型 {config['model']}，本次预算 {config['budget_usd']} USD。确认调用？"
+        )
+        if self.ask("确认模型费用", prompt):
+            self.start(self.generate_revision, project, text, config)
+
+    async def generate_revision(self, project, text, config):
+        from companion.architect.model import ModelConfig, generate
+
+        self.agent.phase = "按资料与构件检查结果设计"
+        prior = project.meta.get("recipe")
+        key = await asyncio.to_thread(key_for, config)
+        spec, stats = await generate(
+            ModelConfig(**config), key, text, reference=project.reference, prior=prior
+        )
+        try:
+            if prior:
+                return await self.agent.redesign(project, spec, stats)
+            return await self.agent.prepare(
+                "design",
+                text,
+                project.blueprint.size[1],
+                use_site=False,
+                recipe=spec,
+                stats=stats,
+                reference=project.reference,
+            )
+        except (ValueError, GameError, OSError) as exc:
+            from companion.architect.model import DesignError
+
+            raise DesignError(str(exc), stats) from None
+
     def present(self, p: Project):
         self.project = p
         self.photo_job = None
         self.thumbnail.hide()
         bp = p.blueprint
         self.view.show_scene(Scene(bp, p.plan, p.previous))
+        self.relief.setChecked(bool(p.meta.get("parts") or p.meta.get("route")))
         self.waiting_frame = True
         self.layer.setMaximum(bp.size[1] - 1)
         self.reset()
@@ -475,6 +552,15 @@ class Workbench(QWidget):
                 lines += [ref.credit.split(" · http")[0]]
         elif self.picture and p.meta.get("recipe"):
             self.show_image(self.picture)
+        if p.meta.get("edit_warning"):
+            lines.append(p.meta["edit_warning"])
+        if p.meta.get("parts"):
+            lines += [f"{len(p.meta['parts'])} 个构件 · 更多 → 检查与调整构件"]
+        if p.meta.get("assembly"):
+            n = len(p.meta["assembly"]["components"])
+            lines += [f"命名构件 {n} 个 · 连通分量 {p.meta['assembly']['connected_parts']}"]
+        if p.meta.get("requested_height", bp.size[1]) != bp.size[1]:
+            lines += [f"原定 {p.meta['requested_height']} 格，场地适配为 {bp.size[1]} 格。"]
         if p.plan:
             plan = p.plan
             lines += [
@@ -534,6 +620,7 @@ class Workbench(QWidget):
         self.night.setChecked(False)
         self.terrain.setChecked(False)
         self.view.reset()
+        self.view.change(relief=self.relief.isChecked())
 
     def clip(self):
         single = self.preset.currentIndex() == 4
@@ -549,11 +636,13 @@ class Workbench(QWidget):
             3: (0, math.pi / 2),
             4: (0, math.pi / 2),
             5: (0.22, 0.21),
+            7: (math.pi, 0),
         }.get(index, (0.55, 0.32))
         self.view.camera = Camera(
             yaw=yaw,
             pitch=pitch,
             cut=index == 5,
+            relief=self.relief.isChecked(),
             changes=index == 6,
             night=self.night.isChecked(),
             terrain=self.terrain.isChecked(),
@@ -691,7 +780,8 @@ class Workbench(QWidget):
         layout = QVBoxLayout(dialog)
         text = QPlainTextEdit()
         text.setReadOnly(True)
-        text.setPlainText(json.dumps(self.project.meta, indent=2, ensure_ascii=False))
+        report = {k: v for k, v in self.project.meta.items() if k != "spans"}
+        text.setPlainText(json.dumps(report, indent=2, ensure_ascii=False))
         layout.addWidget(text)
         dialog.exec()
 

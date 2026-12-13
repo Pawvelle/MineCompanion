@@ -184,3 +184,41 @@ def test_reference_comparison_rejects_same_file_and_preserves_blueprint(
     assert work.project.meta["comparison"]["metrics"]["voxel_iou"] == 0.5
     assert work.project.blueprint is candidate and not work.build.isEnabled()
     assert "comparison" in work.agent.archive.summary(candidate.version)
+
+
+def test_metric_height_and_model_reauthorization_in_mock(desktop):
+    work, wait, click = desktop
+    work.prompt.setCurrentText("巴黎圣母院")
+    assert work.height_box.value() == 144
+    click(work.create)
+    wait(lambda: work.future is None and work.view.frame is not None)
+    assert work.project.meta["review"]["passed"]
+    work.preset.setCurrentIndex(7)
+    assert work.view.camera.yaw > 3 and work.view.camera.relief
+    work.continue_design()
+    assert not work.future and "不允许" in work.status.text()
+    assert not work.build.isEnabled()
+
+
+async def test_no_change_after_mock_inference_preserves_usage(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from companion.architect import model
+    from companion.architect.agent import Architect
+    from companion.architect.archive import Archive
+    from companion.mock_controller import MockController
+
+    pytest.importorskip("PySide6.QtWidgets")
+    from desktop import architect
+
+    agent = Architect(MockController(), Archive(tmp_path))
+    p = await agent.prepare("design", "现代博物馆", 64, use_site=False)
+
+    async def mock_generate(*args, **kwargs):
+        return kwargs["prior"], {"calls": 1}
+
+    monkeypatch.setattr(model, "generate", mock_generate)
+    monkeypatch.setattr(architect, "key_for", lambda _: "mock")
+    with pytest.raises(model.DesignError) as err:
+        await architect.Workbench.generate_revision(SimpleNamespace(agent=agent), p, "mock", {})
+    assert err.value.stats == {"calls": 1}
