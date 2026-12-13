@@ -1,0 +1,427 @@
+{
+  "game": "Minecraft Java 26.1",
+  "data_version": 4786,
+  "atlas_sha256": "63011f1c0c1231bd6727c7166d74c756161996a96f7cec948a997288a4b1611f",
+  "cases": [
+    {
+      "name": "埃菲尔铁塔",
+      "game": {
+        "width": 36,
+        "height": 96,
+        "depth": 36,
+        "blocks": 3896,
+        "blueprint_sha256": "674c3bae08c91c4d3516ac2012983c275f076d04610b4743e8ed68b2cb6c03a8",
+        "geometry_checks_passed": 10,
+        "site_selection": "initial",
+        "build": {
+          "checked": 3896,
+          "mismatches": 0,
+          "ground_differences": 1,
+          "seconds": 0.232
+        },
+        "undo": {
+          "checked": 3896,
+          "mismatches": 0,
+          "ground_differences": 1,
+          "seconds": 0.189
+        },
+        "lighting": {
+          "points": 1492,
+          "levels": 45,
+          "mean_block": 6.15,
+          "mean_sky": 13.8
+        }
+      },
+      "offline": {
+        "width": 36,
+        "height": 96,
+        "depth": 36,
+        "blocks": 3896,
+        "blueprint_sha256": "674c3bae08c91c4d3516ac2012983c275f076d04610b4743e8ed68b2cb6c03a8",
+        "geometry_checks_passed": 10,
+        "blueprint_ms": 10.863,
+        "first_frame_ms": 26.41,
+        "second_frame_ms": 22.293,
+        "tracemalloc_peak_bytes": 1219908
+      }
+    },
+    {
+      "name": "胡夫金字塔",
+      "game": {
+        "width": 101,
+        "height": 64,
+        "depth": 101,
+        "blocks": 22602,
+        "blueprint_sha256": "f19eca2e3a1650cc6fbc52edc4f6d0c2f6aed4d7d89d6f6c07c042f6821048f3",
+        "geometry_checks_passed": 7,
+        "site_selection": "initial",
+        "build": {
+          "checked": 22602,
+          "mismatches": 0,
+          "ground_differences": 16,
+          "seconds": 1.096
+        },
+        "undo": {
+          "checked": 22602,
+          "mismatches": 0,
+          "ground_differences": 32,
+          "seconds": 0.965
+        },
+        "lighting": {
+          "points": 10201,
+          "levels": 51,
+          "mean_block": 0.0,
+          "mean_sky": 15.0
+        }
+      },
+      "offline": {
+        "width": 101,
+        "height": 64,
+        "depth": 101,
+        "blocks": 22602,
+        "blueprint_sha256": "f19eca2e3a1650cc6fbc52edc4f6d0c2f6aed4d7d89d6f6c07c042f6821048f3",
+        "geometry_checks_passed": 7,
+        "blueprint_ms": 41.624,
+        "first_frame_ms": 49.446,
+        "second_frame_ms": 32.13,
+        "tracemalloc_peak_bytes": 9032372
+      }
+    },
+    {
+      "name": "卡夫拉金字塔",
+      "game": {
+        "width": 72,
+        "height": 48,
+        "depth": 72,
+        "blocks": 11812,
+        "blueprint_sha256": "6ffaa9a3a4389975d8e199045e0dee017c6ca97a868ae3627d0a2cd59a37b775",
+        "geometry_checks_passed": 7,
+        "site_selection": "initial",
+        "build": {
+          "checked": 11812,
+          "mismatches": 0,
+          "ground_differences": 4,
+          "seconds": 0.563
+        },
+        "undo": {
+          "checked": 11812,
+          "mismatches": 0,
+          "ground_differences": 5,
+          "seconds": 0.503
+        },
+        "lighting": {
+          "points": 5184,
+          "levels": 36,
+          "mean_block": 0.0,
+          "mean_sky": 15.0
+        }
+      },
+      "offline": {
+        "width": 72,
+        "height": 48,
+        "depth": 72,
+        "blocks": 11812,
+        "blueprint_sha256": "6ffaa9a3a4389975d8e199045e0dee017c6ca97a868ae3627d0a2cd59a37b775",
+        "geometry_checks_passed": 7,
+        "blueprint_ms": 20.634,
+        "first_frame_ms": 28.083,
+        "second_frame_ms": 22.489,
+        "tracemalloc_peak_bytes": 4171860
+      }
+    },
+    {
+      "name": "天坛祈年殿",
+      "game": {
+        "width": 112,
+        "height": 48,
+        "depth": 112,
+        "blocks": 23560,
+        "blueprint_sha256": "ec7c2f54d15d4a13da131910d0b14cd4cb3824fd31968d9c1f632c3aeaae3d44",
+        "geometry_checks_passed": 8,
+        "site_selection": "initial",
+        "build": {
+          "checked": 23560,
+          "mismatches": 0,
+          "ground_differences": 8,
+          "seconds": 1.172
+        },
+        "undo": {
+          "checked": 23560,
+          "mismatches": 0,
+          "ground_differences": 15,
+          "seconds": 1.048
+        },
+        "lighting": {
+          "points": 13284,
+          "levels": 37,
+          "mean_block": 0.0,
+          "mean_sky": 12.77
+        }
+      },
+      "offline": {
+        "width": 112,
+        "height": 48,
+        "depth": 112,
+        "blocks": 23560,
+        "blueprint_sha256": "ec7c2f54d15d4a13da131910d0b14cd4cb3824fd31968d9c1f632c3aeaae3d44",
+        "geometry_checks_passed": 8,
+        "blueprint_ms": 41.312,
+        "first_frame_ms": 62.888,
+        "second_frame_ms": 49.481,
+        "tracemalloc_peak_bytes": 9353132
+      }
+    },
+    {
+      "name": "比萨斜塔",
+      "game": {
+        "width": 22,
+        "height": 64,
+        "depth": 18,
+        "blocks": 6676,
+        "blueprint_sha256": "bc105d3295e12711094235e72c1ad4e30478aec6ea961927984a80478e1da35a",
+        "geometry_checks_passed": 6,
+        "site_selection": "initial",
+        "build": {
+          "checked": 6676,
+          "mismatches": 0,
+          "ground_differences": 2,
+          "seconds": 0.317
+        },
+        "undo": {
+          "checked": 6676,
+          "mismatches": 0,
+          "ground_differences": 5,
+          "seconds": 0.277
+        },
+        "lighting": {
+          "points": 1764,
+          "levels": 18,
+          "mean_block": 0.0,
+          "mean_sky": 9.56
+        }
+      },
+      "offline": {
+        "width": 22,
+        "height": 64,
+        "depth": 18,
+        "blocks": 6676,
+        "blueprint_sha256": "bc105d3295e12711094235e72c1ad4e30478aec6ea961927984a80478e1da35a",
+        "geometry_checks_passed": 6,
+        "blueprint_ms": 11.803,
+        "first_frame_ms": 26.834,
+        "second_frame_ms": 23.459,
+        "tracemalloc_peak_bytes": 2508660
+      }
+    },
+    {
+      "name": "伊丽莎白塔",
+      "game": {
+        "width": 8,
+        "height": 64,
+        "depth": 8,
+        "blocks": 1612,
+        "blueprint_sha256": "4bc17958b265a6788243508cb32d6a8e80bb887d6f01cf04d3999be6aed84651",
+        "geometry_checks_passed": 6,
+        "site_selection": "initial",
+        "build": {
+          "checked": 1612,
+          "mismatches": 0,
+          "ground_differences": 0,
+          "seconds": 0.101
+        },
+        "undo": {
+          "checked": 1612,
+          "mismatches": 0,
+          "ground_differences": 0,
+          "seconds": 0.076
+        },
+        "lighting": {
+          "points": 64,
+          "levels": 4,
+          "mean_block": 0.5,
+          "mean_sky": 15.0
+        }
+      },
+      "offline": {
+        "width": 8,
+        "height": 64,
+        "depth": 8,
+        "blocks": 1612,
+        "blueprint_sha256": "4bc17958b265a6788243508cb32d6a8e80bb887d6f01cf04d3999be6aed84651",
+        "geometry_checks_passed": 6,
+        "blueprint_ms": 2.681,
+        "first_frame_ms": 18.193,
+        "second_frame_ms": 17.372,
+        "tracemalloc_peak_bytes": 630620
+      }
+    },
+    {
+      "name": "泰姬陵",
+      "game": {
+        "width": 84,
+        "height": 64,
+        "depth": 84,
+        "blocks": 23428,
+        "blueprint_sha256": "34b93cc6771644463cbe939fdc930183c9f0b771db804cfede4b5054eec20e5f",
+        "geometry_checks_passed": 8,
+        "site_selection": "obstacle_recheck",
+        "build": {
+          "checked": 23428,
+          "mismatches": 0,
+          "ground_differences": 8,
+          "seconds": 1.061
+        },
+        "undo": {
+          "checked": 23428,
+          "mismatches": 0,
+          "ground_differences": 14,
+          "seconds": 0.96
+        },
+        "lighting": {
+          "points": 10036,
+          "levels": 23,
+          "mean_block": 0.0,
+          "mean_sky": 11.83
+        }
+      },
+      "offline": {
+        "width": 84,
+        "height": 64,
+        "depth": 84,
+        "blocks": 23428,
+        "blueprint_sha256": "34b93cc6771644463cbe939fdc930183c9f0b771db804cfede4b5054eec20e5f",
+        "geometry_checks_passed": 8,
+        "blueprint_ms": 39.866,
+        "first_frame_ms": 37.555,
+        "second_frame_ms": 26.468,
+        "tracemalloc_peak_bytes": 9217532
+      }
+    },
+    {
+      "name": "古罗马斗兽场",
+      "game": {
+        "width": 125,
+        "height": 32,
+        "depth": 103,
+        "blocks": 25119,
+        "blueprint_sha256": "79678f59bb475e960a7365b8939362a2ce87522bcc083fba237a497bf0925ce5",
+        "geometry_checks_passed": 8,
+        "site_selection": "obstacle_recheck",
+        "build": {
+          "checked": 25119,
+          "mismatches": 0,
+          "ground_differences": 23,
+          "seconds": 1.201
+        },
+        "undo": {
+          "checked": 25119,
+          "mismatches": 0,
+          "ground_differences": 62,
+          "seconds": 1.111
+        },
+        "lighting": {
+          "points": 11203,
+          "levels": 19,
+          "mean_block": 0.0,
+          "mean_sky": 14.88
+        }
+      },
+      "offline": {
+        "width": 249,
+        "height": 64,
+        "depth": 206,
+        "blocks": 99174,
+        "blueprint_sha256": "8e59f019d20a97c67e23c36840ee0e002188a7e72909c49506809ab4ae46c799",
+        "geometry_checks_passed": 8,
+        "blueprint_ms": 226.43,
+        "first_frame_ms": 206.847,
+        "second_frame_ms": 148.938,
+        "tracemalloc_peak_bytes": 36194012
+      }
+    },
+    {
+      "name": "巴黎圣母院",
+      "game": {
+        "width": 32,
+        "height": 64,
+        "depth": 85,
+        "blocks": 15998,
+        "blueprint_sha256": "540b6fbe32a4cee6e122eeb28dc566ef61d5a93d6da40d338a42a6f84a9124b0",
+        "geometry_checks_passed": 8,
+        "site_selection": "obstacle_recheck",
+        "build": {
+          "checked": 15998,
+          "mismatches": 0,
+          "ground_differences": 2,
+          "seconds": 0.667
+        },
+        "undo": {
+          "checked": 15998,
+          "mismatches": 0,
+          "ground_differences": 7,
+          "seconds": 0.606
+        },
+        "lighting": {
+          "points": 2436,
+          "levels": 27,
+          "mean_block": 0.0,
+          "mean_sky": 14.65
+        }
+      },
+      "offline": {
+        "width": 32,
+        "height": 64,
+        "depth": 85,
+        "blocks": 15998,
+        "blueprint_sha256": "540b6fbe32a4cee6e122eeb28dc566ef61d5a93d6da40d338a42a6f84a9124b0",
+        "geometry_checks_passed": 8,
+        "blueprint_ms": 26.785,
+        "first_frame_ms": 26.862,
+        "second_frame_ms": 18.679,
+        "tracemalloc_peak_bytes": 5142692
+      }
+    },
+    {
+      "name": "悉尼歌剧院",
+      "game": {
+        "width": 81,
+        "height": 45,
+        "depth": 123,
+        "blocks": 44284,
+        "blueprint_sha256": "28d518f72e18ff0ffdb0c41b8650ba26673b1ed54e6bad30ecb023db1d0734f5",
+        "geometry_checks_passed": 6,
+        "site_selection": "obstacle_recheck",
+        "build": {
+          "checked": 44284,
+          "mismatches": 0,
+          "ground_differences": 18,
+          "seconds": 1.878
+        },
+        "undo": {
+          "checked": 44284,
+          "mismatches": 0,
+          "ground_differences": 27,
+          "seconds": 1.776
+        },
+        "lighting": {
+          "points": 14457,
+          "levels": 45,
+          "mean_block": 0.0,
+          "mean_sky": 10.36
+        }
+      },
+      "offline": {
+        "width": 115,
+        "height": 64,
+        "depth": 175,
+        "blocks": 92861,
+        "blueprint_sha256": "d9f8a763fc7d9a25f5b73462704362e0e5f28dca599ea1dd80d48b695f9b6beb",
+        "geometry_checks_passed": 6,
+        "blueprint_ms": 190.754,
+        "first_frame_ms": 142.018,
+        "second_frame_ms": 94.893,
+        "tracemalloc_peak_bytes": 31051100
+      }
+    }
+  ]
+}
