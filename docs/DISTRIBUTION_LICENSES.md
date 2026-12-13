@@ -21,6 +21,12 @@ linked library or prove which code paths are reachable.
 - `python.txt` and `python-packages.txt` include the interpreter and package
   notices, including the [PyInstaller exception](https://pyinstaller.org/en/stable/license.html).
   `native-*.txt` documents extra shared libraries supplied by Conda where applicable.
+  For python-build-standalone builds, set `MC_PYTHON_LICENSES` to the absolute
+  directory containing the verified matching archive's `PYTHON.json` and
+  `LICENSE.*.txt` files. `portable-python.txt` preserves the full notice set,
+  including credits for optional modules. `cpython-static.tsv` lists the static
+  libraries linked into the interpreter's built-in modules. Multiple modules
+  can use the same library. The full build metadata stays outside the app.
 - Windows builds use unmodified Microsoft Visual C++ release libraries from
   the [Shiboken 6.11.1 wheels](https://pypi.org/project/shiboken6/6.11.1/#files).
   The app and inference service use app-local copies. The package inventory

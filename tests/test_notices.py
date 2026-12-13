@@ -2,6 +2,8 @@
 
 import io
 import json
+import platform
+import sys
 import tarfile
 from pathlib import Path
 from zipfile import ZipFile
@@ -9,6 +11,47 @@ from zipfile import ZipFile
 import pytest
 
 from scripts import notices
+
+
+def test_portable_notices_only_copy_texts_and_builtin_static_links(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.mkdir()
+    output = tmp_path / "output"
+    output.mkdir()
+    monkeypatch.delenv("MC_PYTHON_LICENSES", raising=False)
+    notices._portable_notices(output)
+    assert not list(output.iterdir())
+    monkeypatch.setenv("MC_PYTHON_LICENSES", "relative")
+    with pytest.raises(ValueError, match="absolute"):
+        notices._portable_notices(output)
+    monkeypatch.setenv("MC_PYTHON_LICENSES", str(source))
+    metadata = {
+        "python_version": platform.python_version(),
+        "build_info": {
+            "extensions": {
+                sys.builtin_module_names[0]: [
+                    {
+                        "links": [{"path_static": "build/lib/mock.a"}, {"system": True}],
+                        "license_paths": ["licenses/LICENSE.mock.txt"],
+                    }
+                ],
+                "_not_built_in": [{"links": [{"path_static": "other.a"}]}],
+            }
+        },
+        "private": str(source),
+    }
+    (source / "PYTHON.json").write_text(json.dumps(metadata), "utf-8")
+    (source / "LICENSE.cpython.txt").write_bytes(b"CPython fixture")
+    with pytest.raises(ValueError, match="Incomplete"):
+        notices._portable_notices(output)
+    (source / "LICENSE.mock.txt").write_bytes(b"Module fixture")
+    notices._portable_notices(output)
+    text = (output / "portable-python.txt").read_text("utf-8")
+    assert "CPython fixture" in text and "Module fixture" in text
+    rows = (output / "cpython-static.tsv").read_text("utf-8")
+    assert "mock.a" in rows and "other.a" not in rows
+    assert str(source) not in text + rows and "build/lib" not in rows
+    assert not (output / "PYTHON.json").exists()
 
 
 def _npm_fixture(bridge: Path, declared: str = "MIT") -> Path:
@@ -97,6 +140,7 @@ def test_qt_notices_read_selected_text_without_unpacking(tmp_path, monkeypatch):
 
 
 def test_inventory_excludes_weights_and_local_paths(tmp_path, monkeypatch):
+    monkeypatch.delenv("MC_PYTHON_LICENSES", raising=False)
     folder = tmp_path / "licenses"
     folder.mkdir()
     for name in ("node.txt", "llama.txt", "fabric-api.txt"):

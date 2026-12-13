@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import platform
 import re
 import shutil
@@ -447,6 +448,40 @@ def _llama_notices(folder: Path) -> None:
                     shutil.copyfileobj(stream, output)
 
 
+def _portable_notices(folder: Path) -> None:
+    """Read a verified python-build-standalone archive's notices at build time only."""
+    if not (setting := os.getenv("MC_PYTHON_LICENSES")):
+        return
+    source = Path(setting)
+    if not source.is_absolute() or not source.is_dir():
+        raise ValueError("MC_PYTHON_LICENSES must be an absolute directory")
+    metadata = json.loads((source / "PYTHON.json").read_bytes())
+    if metadata["python_version"] != platform.python_version():
+        raise ValueError("Portable Python notices do not match the build interpreter")
+    texts = {}
+    for file in sorted(source.glob("LICENSE.*.txt")):
+        if file.is_symlink() or not re.fullmatch(r"LICENSE\.[\w+-]+\.txt", file.name):
+            raise ValueError("Unexpected portable Python license file")
+        texts[file.name] = file.read_bytes()
+    required = {"LICENSE.cpython.txt"}
+    rows = ["Built-in module\tStatic library\tAssociated module notices"]
+    for module, variants in sorted(metadata["build_info"]["extensions"].items()):
+        if module not in sys.builtin_module_names:
+            continue
+        for variant in variants:
+            names = sorted(Path(p).name for p in variant.get("license_paths", []))
+            for link in variant.get("links", []):
+                if static := link.get("path_static"):
+                    required.update(names)
+                    rows.append(f"{module}\t{Path(static).name}\t{', '.join(names)}")
+    if not required.issubset(texts) or not all(texts.values()):
+        raise ValueError("Incomplete portable Python license texts")
+    with (folder / "portable-python.txt").open("wb") as output:
+        for name, text in texts.items():
+            output.write(f"\n\n=== {name} ===\n\n".encode() + text)
+    (folder / "cpython-static.tsv").write_text("\n".join(rows) + "\n", "utf-8")
+
+
 def generate(root: Path) -> None:
     """Run on the staged app before signing, with the exact build interpreter."""
     folder = root / "licenses"
@@ -455,6 +490,7 @@ def generate(root: Path) -> None:
         shutil.copyfile(ROOT / file, folder / Path(file).name)
     _qt_notices(folder)
     _llama_notices(folder)
+    _portable_notices(folder)
     components = (
         _python_notices(folder)
         + _npm_notices(root / "bridge", folder)
