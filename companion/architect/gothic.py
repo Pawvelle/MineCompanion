@@ -51,7 +51,7 @@ def rosette(plot, diameter: int, ribs: int, ornate: bool) -> None:
                 block = RED if round(section) % 2 == 0 else SKY
             if radius < 1.05:
                 block = GILT
-            elif radius <= 1.75 or abs(radius - 0.53 * r) < 0.42 or spoke < 0.33:
+            elif radius <= 1.75 or abs(radius - 0.53 * r) < 0.34 or spoke < 0.26:
                 block = MOULD if radius < 0.65 * r else SHADE
             plot(i, j, int(block in {MOULD, SHADE, GILT}), block)
 
@@ -62,7 +62,7 @@ class Cathedral(Masonry):
         self.ornate = ornate
         self.s = layout.scale
         self.vault, self.ridge, self.parapet, self.tower = layout.levels
-        self.front = round((self.w - layout.survey.front_width * self.s) / 2)
+        self.front = 2 + round((self.w - layout.survey.front_width * self.s) / 2)
         self.inner, self.outer, self.aisle = layout.axes
         self.start, self.end = layout.transept
         self.centre = (self.start + self.end) // 2
@@ -222,20 +222,16 @@ class Cathedral(Masonry):
                 for i in (-1, 1):
                     self.put(x + i, y, z, MOULD)
         points = list(beam((x, 0, z), (u, 0, v)))
-        prev = None
+        prev = top
         for i, (j, _, k) in enumerate(points):
             t = i / (len(points) - 1)
-            y = round(self.m(15.5) + (self.vault - 4 - self.m(15.5)) * t)
-            arch = self.m(10) + round(
-                (self.vault - 7 - self.m(10)) * sqrt(max(0, 1 - (1 - t) ** 2))
-            )
-            low = min(y - 2, arch)
+            heel = self.m(16)
+            y = round(heel + (self.vault - 5 - heel) * sqrt(t))
+            low = min(prev, y - 1 - round(4 * (1 - t) ** 9))
             self.column(j, low, y, k, ASHLAR)
             self.put(j, y + 1, k, MOULD)
             self.put(j, low, k, SHADE)
-            if i:
-                self.line(prev, (j, low, k), SHADE)
-            prev = (j, low, k)
+            prev = y + 1
 
     def flyers(self):
         self.begin("nave/flyers")
@@ -280,6 +276,9 @@ class Cathedral(Masonry):
                     self.column(x, self.deck, self.vault, z, stone)
                     if abs(bay - round(bay)) > 0.25:
                         self.column(x, self.shoulder + 2, self.vault - 4, z, LEAD)
+                        self.put(x, self.vault - 6, z, BLUE)
+                        self.put(x, self.shoulder + 5, z, SHADE)
+                    self.put(x, self.vault - 1, z, MOULD)
                 if inner >= -0.1:
                     y = self.vault + round((self.ridge - self.vault) * inner / (mid - self.inner))
                     self.column(x, y, min(self.ridge, y + 2), z, LEAD)
@@ -337,7 +336,9 @@ class Cathedral(Masonry):
             )
 
         def window(i, j, relief, block):
-            self.put(1 - relief, self.m(25) + j, mid + i, block)
+            self.put(1, self.m(25) + j, mid + i, block)
+            if relief:
+                self.put(0, self.m(25) + j, mid + i, block)
 
         rosette(window, round(self.s * self.layout.survey.side_rose), 20, self.ornate)
 
@@ -395,7 +396,7 @@ class Cathedral(Masonry):
             self.put(int(mid), self.h - 4, z0 + sign, GILT)
             for i in range(4):
                 off = self.m(7) - i * 2
-                y = self.ridge - self.m(5) + 3 * i
+                y = self.ridge - self.m(5) + 3 * i + 2
                 x = round(mid) - off
                 z = z0 + sign * off
                 self.column(x, y - 9, y + 1, z, LEAD)
@@ -463,10 +464,23 @@ class Cathedral(Masonry):
                         self.put(x, y, z + i, MOULD)
                     for i in range(1, reach + 1):
                         self.put(x, y, z - i, left)
-                        self.put(x - i, y, z, SHADE if i < reach else MOULD)
+                        self.put(max(a - 2, x - i), y, z, SHADE if i < reach else MOULD)
                     if y > self.parapet:
                         self.put(x + 1, y, z - 1, SHADE)
                         self.put(x - 1, y, z - 1, SHADE)
+        # Double lancets, blind arches and a stone walkway below the belfry.
+        for i in range(2):
+            z = round(4 + (z1 - 4) * (0.31 + 0.38 * i))
+            radius = round((z1 - 4) * 0.155)
+            for bottom, spring, peak in ((2, 9, 14), (22, 28, 32), (36, 39, 42)):
+                lo, base, top = map(self.m, (bottom, spring, peak))
+                for j in range(-radius, radius + 1):
+                    y = base + round((top - base) * pointed(j / radius))
+                    self.column(a, lo, y, z + j, LEAD if j else SHADE)
+                    self.put(a - 1, lo, z + j, MOULD)
+                self.arc((a - 1, z - radius), (a - 1, z + radius), base, top - base)
+                for edge in (-radius, radius):
+                    self.column(a - 1, lo, base, z + edge, MOULD)
         # Each belfry has two recessed louvred lancets on each side.
         mid = (a + b) / 2
         for c in (round(mid - 0.18 * (b - a)), round(mid + 0.18 * (b - a))):
@@ -501,13 +515,19 @@ class Cathedral(Masonry):
             spring = self.m(6.1)
             for y in range(1, self.m(16.3) + 1):
                 if distance <= radius * 0.42 and y < spring:
-                    if distance > radius * 0.34:
-                        self.column(x, y, y, 4, RECESS)
+                    if distance > radius * 0.27 or y >= spring - 2:
+                        self.put(x, y, 4, RECESS if y % 4 else IRON)
+                    elif y >= 4:
+                        self.put(x, y, 5, RECESS)
+                    if distance < 0.9 and radius > 5.5:
+                        self.put(x, y, 4, MOULD if y in (1, spring - 1) else SHADE)
                     continue
                 ring = 0
                 for j in range(5):
-                    if distance <= radius - j and y <= spring + (edge - j - spring) * pointed(
-                        distance / (radius - j)
+                    if (
+                        radius > j
+                        and distance <= radius - j
+                        and y <= spring + (edge - j - spring) * pointed(distance / (radius - j))
                     ):
                         ring = j + 1
                 z = min(5, 1 + ring)
@@ -559,10 +579,13 @@ class Cathedral(Masonry):
                 self.line((x, y, 1), (x, y, 4), MOULD if y == edge else SHADE)
 
         def window(i, j, k, block):
-            self.put(int(self.mid) + 1 + i, centre + j, 3 - k, block)
+            x = int(self.mid) + 1 + i
+            self.put(x, centre + j, 3, block)
+            if k:
+                self.put(x, centre + j, 2, block)
 
         diameter = 2 * round(self.layout.survey.rose * self.s / 2)
-        rosette(window, diameter, 16, self.ornate)
+        rosette(window, diameter, 24, self.ornate)
         centrex = (self.front + self.pier) // 2
         sill = self.m(21.4)
         for c in (centrex - self.m(2.4), centrex + self.m(2.4)):
