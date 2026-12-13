@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="#下载"><img src="docs/assets/version.svg" alt="v0.2.0 preview"></a>
+  <a href="#下载"><img src="docs/assets/version.svg" alt="v0.2.0-preview.1"></a>
   <a href="client-mod/README.md"><img src="docs/assets/minecraft.svg" alt="Minecraft Java 26.1 · Fabric"></a>
   <a href="LICENSE"><img src="docs/assets/license.svg" alt="MIT License"></a>
 </p>
@@ -56,29 +56,33 @@ MineCompanion 以独立角色加入 **Minecraft Java 版**。说一句「帮我�
 
 ## 下载
 
-**0.2.0 为候选版本，GitHub Releases 暂无正式安装包。** 发布后，请按电脑系统和处理器选择对应文件。三个安装包的功能相同。
+**[GitHub Releases](https://github.com/Pawvelle/MineCompanion/releases) 暂无 v0.2.0-preview.1 的公开安装包。** 部分内置组件的再分发授权仍待确认。详见[候选版说明](docs/release-0.2.0-preview.1.md#简体中文)和[发行许可说明](docs/DISTRIBUTION_LICENSES.md#unresolved-redistribution-rights)。
 
-| 电脑 | 预计安装包文件名 |
+三个平台使用同一款独立桌面客户端，内置本地推理引擎、Minecraft 客户端 Mod 和 Fabric API。**安装包不含模型权重，可在客户端按需下载。** 即使没有模型或网络，也能打开客户端。无需安装 Conda、Python、Node.js，也无需打开终端。Minecraft 和游戏启动器需自行准备。
+
+| 电脑 | 内部测试安装包 |
 | --- | --- |
 | Apple 芯片的 Mac，macOS 15 或更高版本 | `MineCompanion-0.2.0-macOS-arm64.dmg` |
 | Windows 11，Intel 或 AMD 处理器，x64 | `MineCompanion-0.2.0-Windows-x64-Setup.exe` |
 | Windows 11，Arm 处理器，ARM64 | `MineCompanion-0.2.0-Windows-arm64-Setup.exe` |
 
-独立桌面客户端已内置本地推理引擎、Minecraft 客户端 Mod 和 Fabric API。即使没有模型或网络，也能打开客户端。无需安装 Conda、Python、Node.js，也无需打开终端。Minecraft 和游戏启动器需自行准备。
-
 ### macOS
 
-在 **苹果菜单 → 关于本机** 确认芯片为 Apple M 系列。打开磁盘映像，将 **MineCompanion** 拖入 **应用程序** 文件夹，再从那里双击启动。候选版本尚无 Developer ID 签名，也未进行 Apple 公证。
+在 **苹果菜单 → 关于本机** 确认芯片为 Apple M 系列。打开磁盘映像，将 **MineCompanion** 拖入 **应用程序** 文件夹，再从那里双击启动。此版本仅有本地 ad hoc 签名，未使用 Developer ID 签名，也未通过 Apple 公证。[Gatekeeper](https://support.apple.com/zh-cn/102445) 可能阻止应用启动，请保持系统防护开启。
 
 ### Windows
 
 在 **设置 → 系统 → 系统信息 → 系统类型** 查看处理器架构。运行对应的安装向导，为当前用户安装，按需创建桌面快捷方式。安装后在开始菜单打开 **MineCompanion**。Arm 电脑通过 Windows 的 x64 仿真运行安装向导，客户端和内置运行环境按原生 ARM64 构建。
 
-Windows 安装包暂无发布者签名，两种架构均待实机验证。三个平台的候选版本均处于测试阶段。如果系统拦截安装，请保留安全防护，等待签名版本。
+安装包未签名，[Microsoft Defender SmartScreen](https://learn.microsoft.com/zh-cn/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen/) 可能提示应用未经识别，请保持防护开启。两种架构均已在托管运行器上测试，仍需在 Windows 11 个人电脑上验证。
 
 ## 首次启动与模型选择
 
 可以先浏览客户端，稍后再进入 **设置 → 模型**。选择适合你的方式即可。
+
+<p align="center">
+  <a href="docs/assets/model-manager.png"><img src="docs/assets/model-manager.png" width="680" alt="未下载模型时的设置页，显示 Qwen3.5-4B、存储目录和 GGUF 导入入口"></a>
+</p>
 
 | 使用方式 | 操作 |
 | --- | --- |
@@ -88,19 +92,21 @@ Windows 安装包暂无发布者签名，两种架构均待实机验证。三个
 
 点击 **保存并返回**。如果伙伴已在游戏中，停止并重新启动伙伴即可切换模型。
 
-安装包不含模型权重。点击 **暂停** 可保留已下载的部分，重新打开客户端后仍可 **继续下载**。点击 **取消** 会清除未完成的下载。通过 **打开目录** 查看模型位置，或选择 **更改目录** 迁移模型。升级客户端通常无需重新下载。[Hugging Face 模型来源](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/tree/8d43d974efc48399cb58957ad49c8b26bf5a109c) · [模型版本、校验值与 Apache-2.0 许可信息](models/manifest.json)
+点击 **暂停** 可保留已下载的部分，重新打开客户端后仍可 **继续下载**。点击 **取消** 会清除未完成的下载。截图中的目录仅为示例。通过 **打开目录** 查看实际位置，或选择 **更改目录** 迁移模型。升级客户端通常无需重新下载。[Hugging Face 模型来源](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/tree/8d43d974efc48399cb58957ad49c8b26bf5a109c) · [模型版本、校验值与 Apache-2.0 许可信息](models/manifest.json)
 
 > 在线测试和游玩可能产生费用，对话、游戏上下文与相关记忆可能发送至服务商。密钥按供应商和服务地址分别保存在 macOS 钥匙串或 Windows 凭据管理器。首次从旧版本升级时，请核对地址并重新填写密钥。系统凭据服务不可用时，下次启动可能需要重新填写。
 
 ## 配置 Minecraft
 
-1. 在游戏启动器中登录，新建独立的 **Minecraft Java 版 26.1** 实例，选择 **Fabric Loader 0.20.1** 和 **Java 25**。可使用 [Prism Launcher](https://prismlauncher.org/) 或其他兼容启动器。先运行一次，再完全退出游戏。
+1. 在游戏启动器中登录，新建独立的 **Minecraft Java 版 26.1** 实例，选择 **Fabric Loader 0.20.1** 和 **Java 25**。可使用 [Prism Launcher](https://prismlauncher.org/) 或其他兼容启动器。先运行一次，再完全退出游戏和其他 Java 程序。
 2. 在 MineCompanion 中打开 **设置 → 客户端 Mod**，选中已识别的实例，或点击 **选择实例目录…** 手动定位。请核对路径，共用游戏目录的多个配置会共用同一组 Mod。
 3. 若出现 **安装或修复**，点击即可安装内置的伙伴 Mod 和 Fabric API。客户端会先备份需要替换的文件，安装后自动校验。需要再次核对时点击 **重新检查**。
 4. 启动同一实例，进入单人世界。仅在可信网络下按 **Esc → 对局域网开放 → 创造一个局域网世界**。无需开启作弊，每次重新进入存档后需再次开放。
-5. 在 MineCompanion 首页核对自动识别的玩家和所选模型，点 **启动伙伴**。看到 **伙伴已加入世界** 后，回到游戏，关闭其他菜单，按 **G**。
+5. 在 MineCompanion 首页核对自动识别的玩家和所选模型。若世界要求认证，请在 **设置 → 游戏连接** 选择 **微软账号**，为伙伴准备另一个拥有游戏授权的账号。点 **启动伙伴**，按提示完成微软登录。伙伴加入后，回到游戏，关闭其他菜单，按 **G**。
 
-伙伴需要独立身份。默认的「离线局域网」仅适用于明确允许离线身份的环境。需要认证时，请在允许机器人加入的服务器使用另一个已授权的游戏账号。在 **设置 → 游戏连接** 选择 **微软账号**，启动伙伴时按提示完成微软设备登录。
+默认的「离线局域网」仅适用于允许离线身份和机器人加入的环境。模型可离线推理，Minecraft 的账号认证要求仍然适用。
+
+> **候选版验证范围。** 已在 macOS 上的 Minecraft 26.1 中加载 Mod、打开 G 和 Y 聊天界面并识别局域网端口。测试世界要求账号认证，本版尚未验证伙伴使用第二个账号加入世界、实际对话及游戏内任务。
 
 ## 一起游玩
 

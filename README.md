@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="#download"><img src="docs/assets/version.svg" alt="v0.2.0 preview"></a>
+  <a href="#download"><img src="docs/assets/version.svg" alt="v0.2.0-preview.1"></a>
   <a href="client-mod/README.md"><img src="docs/assets/minecraft.svg" alt="Minecraft Java 26.1 · Fabric"></a>
   <a href="LICENSE"><img src="docs/assets/license.svg" alt="MIT License"></a>
 </p>
@@ -56,29 +56,33 @@ MineCompanion plays alongside you as a separate character in **Minecraft Java Ed
 
 ## Download
 
-**0.2.0 is a release candidate.** No official installer is available on GitHub Releases yet. When published, choose the file for your computer. All three packages offer the same features.
+**[GitHub Releases](https://github.com/Pawvelle/MineCompanion/releases) has no public installers for v0.2.0-preview.1.** Redistribution rights for several bundled components remain unresolved. See the [preview notes](docs/release-0.2.0-preview.1.md) and [licensing details](docs/DISTRIBUTION_LICENSES.md#unresolved-redistribution-rights).
 
-| Computer | Expected installer |
+The same standalone app targets all three platforms. It includes the local inference engine, Minecraft client mod and Fabric API. **Model weights are a separate, optional download.** You can open the app offline without a model, Conda, Python, Node.js or a terminal. Minecraft and its launcher are separate.
+
+| Computer | Internal preview build |
 | --- | --- |
 | Mac with Apple silicon, macOS 15 or later | `MineCompanion-0.2.0-macOS-arm64.dmg` |
 | Windows 11 on Intel or AMD, x64 | `MineCompanion-0.2.0-Windows-x64-Setup.exe` |
 | Windows 11 on Arm, ARM64 | `MineCompanion-0.2.0-Windows-arm64-Setup.exe` |
 
-The desktop app includes the local inference engine, the Minecraft client mod and Fabric API. You can launch it without a model or internet connection. You don't need Conda, Python, Node.js or a terminal. Minecraft and its launcher are separate.
-
 ### macOS
 
-Check **Apple menu → About This Mac** for an Apple M-series chip. Open the disk image, drag **MineCompanion** to **Applications**, then launch it from there. The candidate has no Developer ID signature or Apple notarization.
+Check **Apple menu → About This Mac** for an Apple M-series chip. Open the disk image, drag **MineCompanion** to **Applications**, then launch it from there. This build has an ad hoc signature only. Without a Developer ID signature or Apple notarization, [Gatekeeper](https://support.apple.com/en-us/102445) may block the app. Keep Gatekeeper enabled.
 
 ### Windows
 
 Check **Settings → System → About → System type**. Run the matching setup wizard for your user account, choose whether to add a desktop shortcut, then open **MineCompanion** from Start. On Arm, Windows emulates the x64 installer. The app and bundled runtimes target native ARM64.
 
-The Windows installers lack publisher signatures. Both Windows targets still need real-device testing. All three targets are still in preview. If your operating system blocks installation, keep its protections enabled and wait for a signed release.
+The installers are unsigned. [Microsoft Defender SmartScreen](https://learn.microsoft.com/en-us/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen/) may warn about an unfamiliar app. Keep it enabled. Both architectures have been tested on hosted runners. Windows 11 consumer hardware still needs testing.
 
 ## Choose a model
 
 You can explore the app first. When ready, open **设置 → 模型** (Settings → Model). Much of the interface is in Simplified Chinese.
+
+<p align="center">
+  <a href="docs/assets/model-manager.png"><img src="docs/assets/model-manager.png" width="680" alt="Model settings before download, showing Qwen3.5-4B, the storage folder and GGUF import"></a>
+</p>
 
 | Option | How to set it up |
 | --- | --- |
@@ -88,19 +92,21 @@ You can explore the app first. When ready, open **设置 → 模型** (Settings 
 
 Select **保存并返回** (Save and return). If a companion is already running, stop it and start it again to switch models.
 
-The installer contains no model weights. **Pause** keeps partial downloads for **Resume**, even after closing the app. **Cancel** discards the partial download. Use **Show folder** or **Move…** to manage storage. App upgrades normally reuse the model. [Model source on Hugging Face](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/tree/8d43d974efc48399cb58957ad49c8b26bf5a109c) · [Version, checksum and Apache-2.0 license information](models/manifest.json)
+**Pause** keeps partial downloads for **Resume**, even after closing the app. **Cancel** discards the partial download. Use **Show folder** or **Move…** to manage storage. The folder in the screenshot is an example. App upgrades normally reuse the model. [Model source on Hugging Face](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/tree/8d43d974efc48399cb58957ad49c8b26bf5a109c) · [Version, checksum and Apache-2.0 license information](models/manifest.json)
 
 > Online tests and play may incur charges and send conversations, game context and relevant memories to your provider. Keys are stored per provider and service URL in macOS Keychain or Windows Credential Manager. When upgrading from the source version, check the URL and enter your key again. If secure storage is unavailable, you may need to enter the key again next time.
 
 ## Set up Minecraft
 
-1. Sign in through your Minecraft launcher. Create a dedicated **Minecraft Java 26.1** instance with **Fabric Loader 0.20.1** and **Java 25**. [Prism Launcher](https://prismlauncher.org/) is one option. Launch the instance once, then quit the game.
+1. Sign in through your Minecraft launcher. Create a dedicated **Minecraft Java 26.1** instance with **Fabric Loader 0.20.1** and **Java 25**. [Prism Launcher](https://prismlauncher.org/) is one option. Launch the instance once, then quit the game and other Java applications.
 2. In MineCompanion, open **设置 → 客户端 Mod** (Client mod). Pick the detected instance or use **选择实例目录…** to locate it. Check the path carefully. Profiles sharing a game folder also share installed mods.
 3. Click **安装或修复** (Install or repair) if offered. MineCompanion backs up replaced files and checks the bundled client mod and Fabric API. Click **重新检查** to check again after changes.
 4. Start the same instance and enter a single-player world. On a trusted network, choose **Esc → Open to LAN → Start LAN World**. Repeat each time you reopen the world. Cheats are unnecessary.
-5. Check the detected player and model on the MineCompanion home screen. Click **启动伙伴** (Start). When you see **伙伴已加入世界** (Joined), return to Minecraft, close any menus and press **G**.
+5. Check the detected player and model. If the world requires authentication, select **设置 → 游戏连接 → 微软账号** and use a separate licensed Minecraft account for your companion. Click **启动伙伴** (Start) and follow any Microsoft sign-in prompts. Once the companion joins, close the Minecraft menus and press **G**.
 
-Your companion needs a distinct identity. The default offline LAN option works only where offline identities are allowed. For authenticated play, use a separate licensed account on a server that permits bots. Choose **设置 → 游戏连接 → 微软账号** and follow the Microsoft device sign-in prompt when starting the companion.
+Use the default offline LAN option only where the server allows offline identities and bots. Offline model inference does not change Minecraft's account requirements.
+
+> **Preview coverage.** On macOS, the mod loaded in Minecraft 26.1, opened both chat panels and reported the LAN port. The test world required authentication. A companion joining with a second account, live chat and in-world tasks remain unverified in this preview.
 
 ## Playing together
 
