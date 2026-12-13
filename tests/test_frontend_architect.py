@@ -152,3 +152,35 @@ def test_never_reattach_hidden_image(desktop, monkeypatch, tmp_path):
     wait(lambda: not work.future)
     click(work.photo)
     assert work.picture is None and not work.thumbnail.isVisible()
+
+
+def test_reference_comparison_rejects_same_file_and_preserves_blueprint(
+    desktop, monkeypatch, tmp_path
+):
+    from PySide6.QtWidgets import QFileDialog, QInputDialog
+
+    from companion.architect.blueprint import Blueprint
+    from companion.architect.formats import encode
+
+    work, wait, click = desktop
+    path = tmp_path / "candidate.nbt"
+    path.write_bytes(encode(Blueprint("mock", "mock", {(0, 0, 0): "stone"})))
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(path), ""))
+    monkeypatch.setattr(QInputDialog, "getInt", lambda *args: (0, True))
+    work.mode.setCurrentIndex(2)
+    click(work.create)
+    wait(lambda: work.future is None and work.view.frame is not None)
+    candidate = work.project.blueprint
+    work.compare()
+    wait(lambda: work.future is None)
+    assert "相同输入" in work.status.text()
+    assert "comparison" not in work.project.meta
+    path = tmp_path / "independent.nbt"
+    path.write_bytes(
+        encode(Blueprint("reference", "mock", {(0, 0, 0): "stone", (1, 0, 0): "stone"}))
+    )
+    work.compare()
+    wait(lambda: work.future is None)
+    assert work.project.meta["comparison"]["metrics"]["voxel_iou"] == 0.5
+    assert work.project.blueprint is candidate and not work.build.isEnabled()
+    assert "comparison" in work.agent.archive.summary(candidate.version)
