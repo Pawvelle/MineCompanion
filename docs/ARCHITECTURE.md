@@ -1,5 +1,8 @@
 # 架构
 
+[建筑工作台](architect/ARCHITECTURE.md)在现有 PySide6 窗口内运行。它与下图中的生存伙伴共享
+Controller 的调度槽。集成服务器负责受限建筑事务。资料查询、配方编译和预览不具备施工权限。
+
 ```mermaid
 flowchart TD
     CLI["源码 CLI"] --> Controller["Application Controller"]

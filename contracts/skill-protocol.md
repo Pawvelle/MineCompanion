@@ -52,3 +52,14 @@ registry.register(Skill(
 | `give_item` | `give.py` | `item`, `player`, `count` | 35s / 30s | `True` / `scheduler` | 接近目标玩家丢出物品并区分拾取确认 |
 | `eat_food` | `eat.py` | `food?` | 15s / 10s | `True` / `scheduler` | 选择安全食物进食并供 `SurvivalMonitor` 抢占调用 |
 | `explore_area` | `explore.py` | `target?`, `distance` | 35s / 30s | `True` / `scheduler` | 附近缺失目标时向周围探索移动 |
+
+## 仅限已授权建筑事务
+
+`companion/skills/architect.py` 将 `architect_batch` 注册到当前事务专用的 SkillRegistry。
+聊天与模型的 `create_registry()` 不包含该能力。它复用 ActionRuntime、TaskScheduler
+和 GameClient，走[集成服务器接口](../docs/architect/FABRIC.md)，不改变 Mineflayer 协议。
+
+输入为 64 位十六进制计划摘要、六整数闭区间和 1–256 个 `(x, y, z, before, after)`。
+仅允许空气与服务端白名单方块之间的单向变更。owner_only 为真，取消由 scheduler 处理，
+技能时限 12 秒，调度时限 10 秒。未确认全部坐标时停止，重新授权前核验实际状态。
+成功的批次回执只表示服务端确认，整体验收还须执行器逐格回读。
