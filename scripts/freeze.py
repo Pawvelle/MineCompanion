@@ -89,6 +89,8 @@ def freeze() -> None:
             "--hidden-import",
             "keyring.backends.macOS",
         ]
+        if identity := os.getenv("MAC_SIGN_IDENTITY"):
+            options.extend(["--codesign-identity", identity])
     else:
         from desktop.brand import render_icon
 
@@ -124,6 +126,8 @@ def freeze() -> None:
         "readline",
         "--exclude-module",
         "curses",
+        "--exclude-module",
+        "_curses",
         *options,
         ROOT / "scripts/desktop_entry.py",
     )
@@ -134,7 +138,7 @@ def freeze() -> None:
             CFBundleVersion=VERSION,
             CFBundleShortVersionString=VERSION,
             CFBundleDisplayName="MineCompanion",
-            LSMinimumSystemVersion="14.0",
+            LSMinimumSystemVersion="15.0",
             NSHighResolutionCapable=True,
         )
         info.write_bytes(plistlib.dumps(data))
@@ -183,10 +187,26 @@ def assemble(cache: Path, jar: Path | None = None) -> None:
     stage_runtime(RESOURCES, cache)
     if MAC:
         (RESOURCES / "runtime").rename(FRAMEWORKS / "runtime")
+        run(
+            "clang",
+            "-arch",
+            "arm64",
+            "-mmacosx-version-min=15.0",
+            "-Os",
+            "-Wall",
+            "-Werror",
+            ROOT / "scripts/process_guard.c",
+            "-o",
+            FRAMEWORKS / "runtime/process-guard",
+        )
     shutil.copyfile(jar, RESOURCES / "client-mod/build/libs" / jar.name)
     stage_bridge(RESOURCES / "bridge")
     copy_resources()
     generate(RESOURCES)
+    if not MAC:
+        from scripts.windows_runtime import prepare
+
+        prepare(APP)
     audit(APP)
     print(json.dumps({"app": str(APP), "version": VERSION}))
 

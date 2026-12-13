@@ -12,6 +12,7 @@ from pathlib import Path
 
 from companion.config import ROOT
 from companion.paths import engine_path, frozen, model_path, node_path, resource_root
+from companion.windows import pid_alive
 
 from .profiles import LauncherProfile, home_config_dir
 
@@ -41,6 +42,8 @@ def read_world(path: Path) -> World | None:
             return None
         if os.name == "posix":
             os.kill(pid, 0)
+        elif os.name == "nt" and not pid_alive(pid):
+            return None
         if not data["world"]:
             return World("请进入单人世界", reason="menu")
         if data["integrated"] is not True:

@@ -8,8 +8,9 @@ import re
 import secrets
 import shutil
 import socket
+import sys
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from pathlib import Path
 
 import httpx
@@ -17,21 +18,35 @@ import httpx
 from .client import HTTPGameClient
 from .config import ROOT, GameSettings, ModelSettings, Settings
 from .models import LocalProvider, ModelClient
-from .paths import engine_path, frozen, model_path, node_path, state_dir, user_paths
+from .paths import engine_path, frozen, model_path, node_path, runtime_dir, state_dir, user_paths
 from .providers import PROVIDER_KEY_ENV_VARS, async_online_model
+from .windows import CREATE_NO_WINDOW, CREATE_SUSPENDED, owned_job
 
 
 @asynccontextmanager
 async def managed_process(*args: str, **options) -> AsyncIterator[asyncio.subprocess.Process]:
+    if sys.platform == "darwin" and frozen():
+        args = (str(runtime_dir() / "process-guard"), str(os.getpid()), *args)
+    if sys.platform == "win32":
+        options["creationflags"] = (
+            options.get("creationflags", 0) | CREATE_NO_WINDOW | CREATE_SUSPENDED
+        )
+        for channel in ("stdin", "stdout", "stderr"):
+            options.setdefault(channel, asyncio.subprocess.DEVNULL)
     process = await asyncio.create_subprocess_exec(*args, **options)
+    assigned = False
     try:
-        yield process
+        # Closing the job also releases pipes held open by descendants.
+        with owned_job(process.pid) if sys.platform == "win32" else nullcontext():
+            assigned = sys.platform == "win32"
+            yield process
     finally:
         if process.returncode is None:
-            try:
-                process.terminate()
-            except ProcessLookupError:
-                pass
+            if not assigned:
+                try:
+                    process.terminate()
+                except ProcessLookupError:
+                    pass
             try:
                 await asyncio.wait_for(process.wait(), 5)
             except TimeoutError:
@@ -110,6 +125,13 @@ def child_env(key_env: str) -> dict[str, str]:
                 "LLAMA_API_KEY",
             }
         )
+    if sys.platform == "win32":
+        blocked = {key.upper() for key in strip_keys}
+        env = {key: value for key, value in os.environ.items() if key.upper() not in blocked}
+        if frozen():
+            # Helpers use absolute executable paths and app-local DLLs.
+            env["PATH"] = str(Path(env["SYSTEMROOT"]) / "System32")
+        return env
     return {key: value for key, value in os.environ.items() if key not in strip_keys}
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 from contextlib import contextmanager
 from typing import Any
 
@@ -18,10 +19,21 @@ def _keyring_backend() -> Any | None:
     if os.environ.get("MINECOMPANION_NO_KEYRING") == "1":
         return None
     try:
-        import keyring
-    except ImportError:
+        if sys.platform == "win32":
+            from keyring.backends.Windows import WinVaultKeyring
+
+            if WinVaultKeyring.priority <= 0:
+                return None
+            vault = WinVaultKeyring()
+            vault.persist = "local machine"
+            return vault
+        if sys.platform == "darwin":
+            from keyring.backends.macOS import Keyring
+
+            return Keyring()
+    except (ImportError, OSError, RuntimeError):
         return None
-    return keyring
+    return None
 
 
 def store_api_key(provider: str, value: str) -> bool:

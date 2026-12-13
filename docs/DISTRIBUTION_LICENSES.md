@@ -21,6 +21,15 @@ linked library or prove which code paths are reachable.
 - `python.txt` and `python-packages.txt` include the interpreter and package
   notices, including the [PyInstaller exception](https://pyinstaller.org/en/stable/license.html).
   `native-*.txt` documents extra shared libraries supplied by Conda where applicable.
+- Windows builds use unmodified Microsoft Visual C++ release libraries from
+  the [Shiboken 6.11.1 wheels](https://pypi.org/project/shiboken6/6.11.1/#files).
+  The app and inference service use app-local copies. The package inventory
+  records each file and version, and the SBOM includes SHA-256 hashes. The
+  x64 files are version 14.44.35211.0 and the ARM64 files are 14.41.34120.0.
+  These libraries remain subject to [Microsoft's redistribution terms](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution).
+  Verify Visual Studio licensing and the permitted list before distributing.
+  Monitor [supported redistributables](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
+  and rebuild the app when security updates require newer DLLs.
 - `node.txt` includes Node.js 22.23.5 and its embedded dependencies. `npm.txt`
   covers the installed production dependency tree, including nested versions.
   `llama.txt` covers [llama.cpp b13065](https://github.com/ggml-org/llama.cpp/releases/tag/b13065).
