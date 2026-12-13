@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -214,6 +215,13 @@ def smoke(installer_path: Path) -> None:
         finally:
             if (uninstaller := folder / "unins000.exe").is_file():
                 subprocess.run([uninstaller, *SILENT], cwd=root, check=True, timeout=600)
+                # Inno's detached cleanup helper removes the original executable
+                # after the parent exits. Wait for it, including under Arm emulation.
+                deadline = time.monotonic() + 45
+                while uninstaller.exists():
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError("Uninstaller failed to remove itself")
+                    time.sleep(0.2)
         if _installed() or any(folder.rglob("MineCompanion.exe")):
             raise RuntimeError("Uninstall left the client installed")
         if any(file.read_bytes() != data for file, data in sentinels.items()):

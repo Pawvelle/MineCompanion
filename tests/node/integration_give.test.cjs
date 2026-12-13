@@ -40,6 +40,19 @@ function createGiveBot({
   return { bot, items }
 }
 
+function runGive(bot, item, count) {
+  const controller = new AbortController()
+  let timer
+  return new Promise((resolve, reject) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      reject(new Error(`give_item did not complete for ${count} ${item} within 6500 ms`))
+    }, 6500)
+    give.start(bot, { item, player: 'Steve', count }, controller.signal,
+      (...result) => resolve(result), () => {})
+  }).finally(() => clearTimeout(timer))
+}
+
 test('give_item validates strict arguments', () => {
   assert.equal(give.validate({ item: 'stone_pickaxe', player: 'Steve', count: 1 }), true)
   assert.equal(give.validate({ item: 'stone_pickaxe', player: 'Bad Player!', count: 1 }), false)
@@ -58,19 +71,11 @@ test('give_item reports confirmed_picked_up when playerCollect fires for recipie
       }), 40)
     }
   })
-  const outcomes = []
-  give.start(
-    bot,
-    { item: 'stone_pickaxe', player: 'Steve', count: 1 },
-    new AbortController().signal,
-    (...res) => outcomes.push(res),
-    () => {}
-  )
-  await new Promise(resolve => setTimeout(resolve, 350))
-  assert.equal(outcomes[0][0], 'succeeded')
-  assert.equal(outcomes[0][2].dropped_count, 1)
-  assert.equal(outcomes[0][2].confirmed_received, true)
-  assert.equal(outcomes[0][2].delivery_status, 'confirmed_picked_up')
+  const [status, , data] = await runGive(bot, 'stone_pickaxe', 1)
+  assert.equal(status, 'succeeded')
+  assert.equal(data.dropped_count, 1)
+  assert.equal(data.confirmed_received, true)
+  assert.equal(data.delivery_status, 'confirmed_picked_up')
 })
 
 test('give_item distinguishes dropped_unconfirmed and rejects self-pickup', async () => {
@@ -83,19 +88,11 @@ test('give_item distinguishes dropped_unconfirmed and rejects self-pickup', asyn
       })
     }
   })
-  const res1 = []
-  give.start(
-    unconfirmedBot,
-    { item: 'cobblestone', player: 'Steve', count: 4 },
-    new AbortController().signal,
-    (...r) => res1.push(r),
-    () => {}
-  )
-  await new Promise(resolve => setTimeout(resolve, 3600))
-  assert.equal(res1[0][0], 'succeeded')
-  assert.equal(res1[0][2].dropped_count, 4)
-  assert.equal(res1[0][2].confirmed_received, false)
-  assert.equal(res1[0][2].delivery_status, 'dropped_unconfirmed')
+  const [unconfirmedStatus, , unconfirmedData] = await runGive(unconfirmedBot, 'cobblestone', 4)
+  assert.equal(unconfirmedStatus, 'succeeded')
+  assert.equal(unconfirmedData.dropped_count, 4)
+  assert.equal(unconfirmedData.confirmed_received, false)
+  assert.equal(unconfirmedData.delivery_status, 'dropped_unconfirmed')
 
   const { bot: selfPickupBot } = createGiveBot({
     inventory: [{ type: 924, name: 'stone_pickaxe', count: 1 }],
@@ -105,17 +102,9 @@ test('give_item distinguishes dropped_unconfirmed and rejects self-pickup', asyn
       setTimeout(() => { items[0].count = 1 }, 60)
     }
   })
-  const res2 = []
-  give.start(
-    selfPickupBot,
-    { item: 'stone_pickaxe', player: 'Steve', count: 1 },
-    new AbortController().signal,
-    (...r) => res2.push(r),
-    () => {}
-  )
-  await new Promise(resolve => setTimeout(resolve, 3600))
-  assert.equal(res2[0][0], 'failed')
-  assert.equal(res2[0][2].delivery_status, 'failed')
+  const [selfPickupStatus, , selfPickupData] = await runGive(selfPickupBot, 'stone_pickaxe', 1)
+  assert.equal(selfPickupStatus, 'failed')
+  assert.equal(selfPickupData.delivery_status, 'failed')
 })
 
 test('give_item fails immediately when player missing or inventory insufficient', async () => {
@@ -156,22 +145,14 @@ test('give_item uses aimed block_dig drop when _client.write and equip are avail
       }
     }
   }
-  const outcomes = []
-  give.start(
-    bot,
-    { item: 'stone_pickaxe', player: 'Steve', count: 1 },
-    new AbortController().signal,
-    (...r) => outcomes.push(r),
-    () => {}
-  )
-  await new Promise(resolve => setTimeout(resolve, 700))
+  const [status, , data] = await runGive(bot, 'stone_pickaxe', 1)
   assert.deepEqual(equipped, ['stone_pickaxe'])
   assert.equal(packets.length, 1)
   assert.equal(packets[0].name, 'block_dig')
   assert.equal(packets[0].body.status, 4)
-  assert.equal(outcomes[0][0], 'succeeded')
-  assert.equal(outcomes[0][2].confirmed_received, true)
-  assert.equal(outcomes[0][2].delivery_status, 'confirmed_picked_up')
+  assert.equal(status, 'succeeded')
+  assert.equal(data.confirmed_received, true)
+  assert.equal(data.delivery_status, 'confirmed_picked_up')
 })
 
 test('stack transfer submits once even when the server delays the slot update', async () => {
@@ -191,10 +172,7 @@ test('stack transfer submits once even when the server delays the slot update', 
   bot.registry.itemsByName.cobblestone.stackSize = 64
   bot._client = { write: () => calls.push('packet') }
   bot.equip = async () => {}
-  const [status, , data] = await new Promise(resolve => {
-    give.start(bot, { item: 'cobblestone', player: 'Steve', count: 2 },
-      new AbortController().signal, (...result) => resolve(result), () => {})
-  })
+  const [status, , data] = await runGive(bot, 'cobblestone', 2)
   assert.deepEqual(calls, [[9, 2]])
   assert.equal(status, 'succeeded')
   assert.equal(items[0].count, 4)
@@ -217,10 +195,7 @@ test('a worn unstackable tool is dropped once from its exact inventory slot', as
     items.splice(items.indexOf(item), 1)
     bot.emit('playerCollect', bot.players.Steve.entity, { getDroppedItem: () => item })
   }
-  const [status, , data] = await new Promise(resolve => {
-    give.start(bot, { item: 'stone_pickaxe', player: 'Steve', count: 1 },
-      new AbortController().signal, (...result) => resolve(result), () => {})
-  })
+  const [status, , data] = await runGive(bot, 'stone_pickaxe', 1)
   assert.deepEqual(slots, [36])
   assert.equal(status, 'succeeded')
   assert.equal(data.confirmed_received, true)

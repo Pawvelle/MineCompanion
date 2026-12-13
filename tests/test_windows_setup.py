@@ -109,6 +109,7 @@ def test_mock_install_sequence(tmp_path, monkeypatch, upgrade):
             assert "/VERYSILENT" in args
             for path in exe.parent.rglob("MineCompanion.exe"):
                 path.unlink()
+            exe.unlink()
             state.installed = False
         elif exe.name == "MineCompanion.exe":
             env = options["env"]
