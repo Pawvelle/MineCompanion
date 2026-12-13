@@ -430,3 +430,32 @@ def test_known_service_rates_cannot_undercut_local_floor(provider):
     assert "现代立面" in payload["instructions"]
     with pytest.raises(ModelError, match="预算"):
         meter.reserve(payload, None)
+
+
+async def test_repeated_failed_measurement_stops_without_another_request():
+    events = []
+    count = 0
+
+    def handle(request):
+        nonlocal count
+        if request.method == "GET":
+            return catalog()
+        body = json.loads(request.content)
+        assert json.loads(body["input"][0]["content"][1]["text"])["target_height_blocks"] == 18
+        count += 1
+        if count == 2:
+            last = json.loads(body["input"][-1]["output"])
+            assert last.get("error") and last.get("repair")
+        return completed([call("measure", '{"parts":[]}', f"c{count}")])
+
+    with pytest.raises(DesignError, match="重复") as error:
+        await generate(
+            CFG,
+            KEY,
+            "展台",
+            target_height=18,
+            emit=events.append,
+            transport=httpx.MockTransport(handle),
+        )
+    assert error.value.stats["calls"] == count == 2
+    assert [e["status"] for e in events] == ["started", "failed"] * 2

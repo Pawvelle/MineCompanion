@@ -2,9 +2,9 @@
 
 import asyncio
 import hashlib
-import math
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
+from uuid import uuid4
 
 from ..client import GameError
 from ..controller import ApplicationController
@@ -21,6 +21,7 @@ from .landmarks import Reference, identify, reconstruct
 from .precision import evaluate, recolour, study
 from .quality import review
 from .site import Plan, Survey, locate, survey
+from .terrain import candidates
 
 
 @dataclass(frozen=True)
@@ -88,69 +89,28 @@ def imported(path: Path, height: int, solid: bool) -> tuple[Blueprint, dict]:
 
 
 def fit(ref: Reference, height: int, site: Survey | None) -> Project:
+    """Build at the requested scale. Only the player can choose a lower resolution."""
     if ref.family == "cathedral" and ref.sources and height >= 120:
         if type(height) is not int or height > 192:
             raise ValueError("高精度教堂支持 120–192 格，建议使用 144 格")
-        attempts = []
-        first = None
-        # Keep fine features. Smaller versions must pass the same independent audit.
-        for h in (height, *(n for n in (168, 144, 132, 120) if n < height)):
-            bp, meta = study(ref, h)
-            meta.update(requested_height=height, attempts=attempts)
-            project = Project(bp, meta)
-            first = first or project
-            attempt = {"height": h, "blocks": len(bp.blocks), "review": meta["review"]["passed"]}
-            attempts.append(attempt)
-            if not site:
-                return project
-            if not attempt["review"]:
-                attempt["reason"] = meta["review"]["summary"]
-                continue
-            try:
-                return replace(project, plan=locate(bp, site))
-            except GameError as exc:
-                attempt["reason"] = str(exc)
-        return replace(first, message="未找到通过检查的高精度选址。保留原高度预览。")
-    limit = height
-    if site:
-        limit = min(
-            height,
-            site.world.ceiling - min(c.y for c in site.columns.values()),
-            math.floor(125 * ref.height_m / max(ref.width_m, ref.depth_m)),
+        bp, meta = study(ref, height)
+    else:
+        bp = Blueprint(ref.name, "参数化重建", reconstruct(ref, height))
+        meta = dict(
+            reference=asdict(ref),
+            review=review(ref, bp.blocks),
+            scale=height / ref.height_m,
         )
-    error = ""
-    result = None
-    # Only a short deterministic scale search. Never remove terrain to fit a design.
-    for h in dict.fromkeys([limit, int(limit * 0.82), int(limit * 0.64), int(limit * 0.5)]):
-        try:
-            bp = Blueprint(ref.name, "参数化重建", reconstruct(ref, h))
-        except ValueError:
-            if not site:
-                raise
-            continue
-        quality = review(ref, bp.blocks)
-        project = Project(
-            bp,
-            dict(
-                reference=asdict(ref),
-                review=quality,
-                requested_height=height,
-                scale=h / ref.height_m,
-            ),
-        )
-        result = result or project
-        if not site:
-            return project
-        if not quality["passed"]:
-            error = "比例过小或特征检查未通过，保留预览"
-            continue
-        try:
-            return replace(project, plan=locate(bp, site))
-        except GameError as exc:
-            error = str(exc)
-    if not result:
-        raise ValueError("场地或尺寸不足以保持关键特征，请更换位置或调整高度")
-    return replace(result, message=error)
+    meta["requested_height"] = height
+    project = Project(bp, meta, survey=site)
+    if not meta["review"]["passed"]:
+        return replace(project, message=meta["review"]["summary"])
+    if not site:
+        return project
+    try:
+        return replace(project, plan=locate(bp, site))
+    except GameError as exc:
+        return replace(project, message=f"{exc}。已保留原高度预览。")
 
 
 def _review(ref: Reference, bp: Blueprint, meta: dict) -> dict:
@@ -266,7 +226,8 @@ class Architect:
                 warning = str(exc)
         self.phase = "规划场地与编译蓝图"
         if ref:
-            project = await asyncio.to_thread(fit, ref, height, site)
+            # The placement stage evaluates the geometry once against the measured site.
+            project = await asyncio.to_thread(fit, ref, height, None)
         elif mode == "design":
             spec = recipe if recipe is not None else brief(text)
             bp, assembly = await asyncio.to_thread(compile_overview, text[:80], spec)
@@ -288,7 +249,7 @@ class Architect:
         project.meta["guides"] = guides(mode, Path(text).name if mode == "import" else text)
         if draft:
             return project
-        if site and (not ref or project.plan):
+        if site and project.meta.get("review", {}).get("passed", True):
             project = await self.place(project, site)
         if warning:
             project = replace(project, message=warning)
@@ -304,12 +265,15 @@ class Architect:
             site = site or await self.scan()
             project = replace(project, survey=site)
             async with connect() as game:
-                if (await game.info()).identity != site.world.identity:
+                live = await game.info()
+                if live.identity != site.world.identity:
                     raise GameError("勘测后世界已改变")
+                if not live.writable or not site.world.writable:
+                    raise GameError("当前世界没有施工权限，请检查服务端权限后重新勘测")
+                if live.materials != site.world.materials or live.terrain != site.world.terrain:
+                    raise GameError("游戏材料或地形接口已改变，请重新勘测")
                 for _ in range(4):
                     if site.world.terrain >= 2:
-                        from .terrain import candidates
-
                         plans = await asyncio.to_thread(
                             candidates, project.blueprint, site, **(preferences or {})
                         )
@@ -332,6 +296,7 @@ class Architect:
                     for x, _, z in occupied:
                         columns[x, z] = replace(columns[x, z], guarded=True)
                     site = replace(site, columns=columns)
+                    project = replace(project, survey=site)
                 raise GameError("候选场地有实体或障碍，请换位置重新勘测")
         except GameError as exc:
             return replace(project, plan=None, message=str(exc))
@@ -339,10 +304,18 @@ class Architect:
     async def select(self, project: Project, plan: Plan) -> Project:
         if (
             not any(plan is p for p in project.choices)
+            or not project.survey
+            or project.survey.world != plan.world
             or project.blueprint.version != plan.blueprint.version
             or project.activity
         ):
             raise GameError("候选与蓝图不匹配，须重新勘测")
+        if project.plan:
+            # Even switching A → B → A must not revive an earlier approval for A.
+            selected = replace(plan, nonce=uuid4().hex)
+            choices = tuple(selected if p is plan else p for p in project.choices)
+            project = replace(project, choices=choices)
+            plan = selected
         preview = await asyncio.to_thread(plan.preview)
         await asyncio.to_thread(lambda: (plan.key, plan.count, preview.materials, preview.version))
         return replace(project, plan=plan, preview=preview, message="")

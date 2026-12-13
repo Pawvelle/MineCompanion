@@ -297,3 +297,36 @@ async def test_tampering_breaks_delivery(tmp_path, suffix):
     await _rejected(service, "submit_blueprint", revision=service.revision, summary="校验")
     assert service.submission is None
     assert not list(tmp_path.glob("*.manifest.json"))
+
+
+async def test_single_render_replayed_only_for_exact_revision_and_verified_bytes(tmp_path):
+    service = ArchitectTools("task", tmp_path, request="廊架", max_calls=8)
+    assert (await _ok(service, "get_task_status"))["calls_left"] == 7
+    rev = (await _ok(service, "compile_program", name="拱廊", program=SOURCE))["revision"]
+    image = await _render(service)
+    assert image == await _render(service)
+    assert service.events[-1]["result"]["reused"]
+    assert len(list(tmp_path.glob("*.png"))) == 1
+    await _rejected(service, "compile_program", revision=rev, name="拱廊", program=SOURCE)
+    assert service.revision == rev
+    frame = next(tmp_path.glob("*.png"))
+    frame.write_bytes(b"!" + image[1:])
+    await _rejected(service, "render_blueprint", revision=rev)
+    await _ok(service, "patch_program", revision=rev, old="gold_block", new="glass")
+    response = await service.call("render_blueprint", {"revision": service.revision})
+    assert response["ok"] and not response["result"].get("reused") and response["calls_left"] == 0
+    assert await _rejected(service, "get_task_status") == "budget"
+
+
+async def test_pinned_contracts_and_prefetch_without_consuming_tools(tmp_path, monkeypatch):
+    from companion.architect.sdk import compile_program
+
+    bp = compile_program("拱廊", SOURCE).blueprint
+    prior = Project(bp, {"program": SOURCE})
+    service = ArchitectTools("task", tmp_path, request="廊架", prior=prior, max_calls=8)
+    await service.prepare_prior()
+    assert not service.events
+    monkeypatch.delitem(tools.CONTRACTS, "get_task_status")
+    assert "get_task_status" in {item["name"] for item in service.session_definitions()}
+    assert (await _ok(service, "get_task_status"))["calls_left"] == 7
+    assert len(list(tmp_path.glob("*.drawing.txt"))) == 1

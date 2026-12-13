@@ -24,6 +24,7 @@ from .knowledge import guides
 from .landmarks import Reference
 from .sdk import SDK_NOTES, Drawing, compile_drawing, compile_program
 from .site import Plan, Survey
+from .terrain import candidates
 from .tool_artifacts import Artifacts, render
 from .tool_schema import CONTRACTS
 from .tool_schema import TOOL_GUIDE as TOOL_GUIDE
@@ -45,6 +46,7 @@ class ToolSubmission:
     artifacts: dict
     revision: str
     assembly: dict
+    choices: tuple[Plan, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -258,12 +260,19 @@ class ArchitectTools:
         reference: Reference | None = None,
         prior: "Project | None" = None,
         on_event: Callable[[dict], None] | None = None,
+        max_calls: int = MAX_CALLS,
+        feedback: str = "",
     ):
         if not task_id or len(task_id) > 128:
             raise ValueError("任务标识无效")
+        if type(max_calls) is not int or not 1 <= max_calls <= MAX_CALLS:
+            raise ValueError("建筑工具调用上限无效")
+        self._max_calls = max_calls
+        self._contracts = CONTRACTS.copy()
         self.task_id = task_id
         self._artifacts = Artifacts(workspace)
         self._request = request[:8192]
+        self._topics = (feedback[:4096] + " " + self._request)[:8192]
         self._survey = survey
         self._reference = reference
         self._evidence = evidence(reference) if reference else {}
@@ -278,11 +287,16 @@ class ArchitectTools:
         self.events: list[dict] = []
 
     @staticmethod
-    def definitions() -> list[dict]:
+    def definitions(contracts: dict | None = None) -> list[dict]:
         return [
             dict(name=name, description=description, inputSchema=model.model_json_schema())
-            for name, (model, description) in CONTRACTS.items()
+            for name, (model, description) in (
+                CONTRACTS if contracts is None else contracts
+            ).items()
         ]
+
+    def session_definitions(self) -> list[dict]:
+        return self.definitions(self._contracts)
 
     @property
     def revision(self) -> str:
@@ -298,7 +312,7 @@ class ArchitectTools:
     def _event(self, name: str, status: str, start: float, **extra) -> None:
         event = dict(
             task_id=self.task_id,
-            tool=name if name in CONTRACTS else "unknown",
+            tool=name if name in self._contracts else "unknown",
             status=status,
             duration_ms=round((time.monotonic() - start) * 1000),
             revision=self.revision,
@@ -312,18 +326,18 @@ class ArchitectTools:
         async with self._lock:
             if self._stopped.is_set():
                 return dict(ok=False, code="cancelled", error="任务已取消", result={})
-            if self._calls >= MAX_CALLS:
+            if self._calls >= min(MAX_CALLS, self._max_calls):
                 return dict(ok=False, code="budget", error="工具次数已用尽", result={})
             self._calls += 1
             start = time.monotonic()
             name = name if type(name) is str else ""
             self._event(name, "started", start)
             try:
-                if name not in CONTRACTS:
+                if name not in self._contracts:
                     raise ValueError("未开放此工具")
                 if self.submission:
                     raise ValueError("该任务已提交，续改请开启新一轮")
-                schema = CONTRACTS[name][0]
+                schema = self._contracts[name][0]
                 args = schema.model_validate(arguments).model_dump()
                 async with asyncio.timeout(TIMEOUT):
                     reply = await asyncio.to_thread(self._run, name, args, self._board)
@@ -337,16 +351,20 @@ class ArchitectTools:
                             raise ValueError("任务已取消")
                 self._board = reply.board
                 self._prior = None
-                result = dict(ok=True, result=deepcopy(reply.result))
+                result = dict(
+                    ok=True, result=deepcopy(reply.result), calls_left=self._max_calls - self._calls
+                )
                 if reply.png:
                     result["_images"] = [
                         "data:image/png;base64," + base64.b64encode(reply.png).decode()
                     ]
                 summary = {
                     k: reply.result[k]
-                    for k in ("size", "blocks", "changed", "view", "site")
+                    for k in ("size", "blocks", "changed", "view", "site", "reused")
                     if k in reply.result
                 }
+                if "sites" in reply.result:
+                    summary["candidates"] = len(reply.result["sites"])
                 if name in {
                     "compile_program",
                     "compile_recipe",
@@ -354,6 +372,8 @@ class ArchitectTools:
                     "modify_components",
                 }:
                     summary["version"] = self._board.drawing.blueprint.version
+                    source = reply.writes[self._board.files["source"]]
+                    summary["source_sha256"] = hashlib.sha256(source).hexdigest()
                 self._event(name, "completed", start, result=summary)
                 return result
             except asyncio.CancelledError:
@@ -378,21 +398,46 @@ class ArchitectTools:
             except Exception:
                 code, message = "internal", "建筑工具内部错误，未接受本次操作"
             self._event(name, "failed", start, code=code)
-            return dict(ok=False, code=code, error=message, result={"revision": self.revision})
+            return dict(
+                ok=False,
+                code=code,
+                error=message,
+                result={"revision": self.revision},
+                calls_left=self._max_calls - self._calls,
+            )
+
+    def _restore(self) -> tuple[_Board, dict[str, bytes]]:
+        prior = self._prior
+        source = prior.meta.get("program")
+        drawing = (
+            compile_program(prior.blueprint.name, source, cancelled=self._stopped.is_set)
+            if source
+            else compile_drawing(prior.blueprint.name, prior.meta.get("recipe"))
+        )
+        if drawing.blueprint.version != prior.blueprint.version:
+            raise ValueError("旧程序或配方与所选蓝图不符，无法续改")
+        return self._new_board(drawing, None, 0)
+
+    async def prepare_prior(self) -> None:
+        """Validate historical inputs before opening a paid turn, without a tool request."""
+        async with self._lock:
+            if not self._prior:
+                return
+            async with asyncio.timeout(TIMEOUT):
+                board, writes = await asyncio.to_thread(self._restore)
+                for filename, data in writes.items():
+                    if self._stopped.is_set():
+                        raise asyncio.CancelledError
+                    await asyncio.to_thread(self._artifacts.save, filename, data)
+                if self._stopped.is_set():
+                    raise asyncio.CancelledError
+                self._board = board
+                self._prior = None
 
     def _run(self, name: str, args: dict, board: _Board) -> _Response:
         writes = {}
         if self._prior:
-            prior = self._prior
-            source = prior.meta.get("program")
-            drawing = (
-                compile_program(prior.blueprint.name, source, cancelled=self._stopped.is_set)
-                if source
-                else compile_drawing(prior.blueprint.name, prior.meta.get("recipe"))
-            )
-            if drawing.blueprint.version != prior.blueprint.version:
-                raise ValueError("旧程序或配方与所选蓝图不符，无法续改")
-            board, writes = self._new_board(drawing, None, 0)
+            board, writes = self._restore()
         if "revision" in args and args["revision"] != board.revision:
             raise ValueError("版本已过期，请调用 get_task_status 获取最新 revision")
         reply = self._dispatch(name, args, board)
@@ -434,6 +479,8 @@ class ArchitectTools:
                 source = old.program.replace(args["old"], args["new"], 1)
             else:
                 source = args["program"]
+            if old and old.blueprint.name == title and source == old.program:
+                raise ValueError("程序未改变，请直接检查当前版本或修改局部构件")
             drawing = compile_program(title, source, cancelled=self._stopped.is_set)
         else:
             if name == "modify_components":
@@ -442,6 +489,8 @@ class ArchitectTools:
                 recipe = patch_recipe(old.recipe, _json(args["changes"]))
             else:
                 recipe = _json(args["recipe"])
+            if old and not old.program and old.blueprint.name == title and recipe == old.recipe:
+                raise ValueError("配方未改变，请直接检查当前版本或修改局部构件")
             drawing = compile_drawing(title, recipe)
         current, writes = self._new_board(drawing, old.blueprint if old else None, self._calls)
         return _Response(current, self._inspection(current), writes=writes)
@@ -486,7 +535,7 @@ class ArchitectTools:
                     program=bool(drawing and drawing.program),
                     candidates=len(board.sites),
                     rendered=[r["view"] for r in board.renders],
-                    calls_left=MAX_CALLS - self._calls,
+                    calls_left=self._max_calls - self._calls,
                     can_authorize=False,
                 ),
             )
@@ -495,7 +544,7 @@ class ArchitectTools:
         if name == "get_building_reference":
             mode = "landmark" if self._reference else "design"
             return _Response(
-                board, dict(evidence=self._evidence, guides=guides(mode, self._request))
+                board, dict(evidence=self._evidence, guides=guides(mode, self._topics))
             )
         if name == "get_terrain_summary":
             info = terrain_summary(site, **args) if site else {"available": False}
@@ -525,8 +574,6 @@ class ArchitectTools:
         if name == "inspect_blueprint":
             return _Response(board, self._inspection(board, **args))
         if name == "find_candidate_sites":
-            from .terrain import candidates
-
             plans = board.sites or tuple(candidates(drawing.blueprint, site, limit=3))
             result = [site_summary(site, plan, i) for i, plan in enumerate(plans)]
             return _Response(
@@ -541,6 +588,25 @@ class ArchitectTools:
     def _render(
         self, board: _Board, *, view: str, focus: str, layer: int, site: int, revision: str
     ) -> _Response:
+        # A view is reusable only inside its immutable board revision. Re-read the
+        # verified artifact instead of retaining another copy of its image in RAM.
+        for item in board.renders:
+            if (
+                item["view"] == view
+                and item["layer"] == layer
+                and item["focus"] == focus
+                and (view != "site" or item.get("site") == site)
+            ):
+                png = self._artifacts.verified(item["file"])
+                result = dict(
+                    revision=revision,
+                    view=view,
+                    focus=focus,
+                    layer=layer,
+                    png_sha256=item["sha256"],
+                    reused=True,
+                )
+                return _Response(board, result, png)
         if len(board.renders) >= 16:
             raise ValueError("本版预览次数已达 16")
         plan = board.sites[site] if view == "site" and site < len(board.sites) else None
@@ -641,6 +707,7 @@ class ArchitectTools:
             files,
             board.revision,
             assembly,
+            board.sites,
         )
         manifest = dict(
             **files,
