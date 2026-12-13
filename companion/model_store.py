@@ -39,8 +39,8 @@ class ModelSpec:
 
     def __post_init__(self) -> None:
         if not (
-            re.fullmatch(r"[\w.-]+/[\w.-]+", self.repo)
-            and re.fullmatch(r"[\w.-]+\.gguf", self.filename)
+            re.fullmatch(r"[\w-][\w.-]*/[\w-][\w.-]*", self.repo)
+            and re.fullmatch(r"[\w-][\w.-]*\.gguf", self.filename)
             and re.fullmatch(r"[0-9a-f]{40}", self.revision)
             and re.fullmatch(r"[0-9a-f]{64}", self.sha256)
             and self.size > 0
@@ -123,11 +123,13 @@ def _regular(path: Path) -> bool:
 
 @contextmanager
 def _lock(directory: Path) -> Iterator[None]:
+    if not directory.is_absolute():
+        raise ValueError("unsafe")
     if frozen():
         install = Path(sys.executable).resolve().parent
-        if sys.platform == "darwin":
+        if sys.platform == "darwin" and install.name == "MacOS":
             install = install.parent.parent
-        if not directory.is_absolute() or directory.resolve().is_relative_to(install):
+        if directory.resolve().is_relative_to(install):
             raise ValueError("unsafe")
     elif directory.resolve().is_relative_to(resource_root()):
         raise ValueError("unsafe")
@@ -165,8 +167,22 @@ def _operation(method: Callable) -> Callable:
                     return self._set(State.PAUSED, self._size())
         except OSError as exc:
             return self._fail("disk" if exc.errno == errno.ENOSPC else "io")
+        except (httpx.InvalidURL, ImportError):
+            return self._fail("network")
         except ValueError as exc:
-            return self._fail(str(exc))
+            # Never surface signed CDN URLs or proxy credentials in snapshots.
+            allowed = {
+                "busy",
+                "disk",
+                "network",
+                "response",
+                "checksum",
+                "incompatible",
+                "unmanaged",
+                "unsafe",
+                "io",
+            }
+            return self._fail(str(exc) if str(exc) in allowed else "io")
         finally:
             self._stop.clear()
             self._cancel = False
@@ -352,12 +368,10 @@ class ModelStore:
         if self._identity(self.target) != verified:
             raise ValueError("unsafe")
         self._verified = verified
-        with NamedTemporaryFile(dir=self.directory, delete=False) as temp:
+        with NamedTemporaryFile(dir=self.directory, delete_on_close=False) as temp:
             temp.write(json.dumps(verified).encode())
-        try:
+            temp.close()
             Path(temp.name).replace(self._receipt)
-        finally:
-            Path(temp.name).unlink(missing_ok=True)
         return self._set(State.INSTALLED, self.spec.size, managed=True)
 
     @_operation
@@ -373,31 +387,43 @@ class ModelStore:
             raise ValueError("busy")
         new._stop = self._stop
         with _lock(destination):
-            if (
-                _regular(new.target)
-                or not _regular(self.target)
-                or self.snapshot.state in {State.CORRUPT, State.INCOMPATIBLE}
-            ):
+            if _regular(new.target) or not _regular(self.target):
                 result = new._inspect()
             else:
                 if _regular(new.partial):
                     raise ValueError("busy")
-                new._space(0)
-                self._set(State.VERIFYING)
-                with self.target.open("rb") as source, new.partial.open("xb") as target:
+                if self.snapshot.state in {State.CORRUPT, State.INCOMPATIBLE}:
+                    # An invalid destination from a previous migration must not
+                    # prevent a valid source from being copied on the next try.
                     try:
-                        while block := source.read(CHUNK):
-                            self._check_stop()
-                            target.write(block)
-                    except BaseException:
-                        target.close()
-                        new.partial.unlink()
-                        raise
-                result = new._publish()
+                        self._validate(self.target)
+                    except ValueError as exc:
+                        if str(exc) not in {"checksum", "incompatible"}:
+                            raise
+                        self.directory = destination
+                        self._verified = None
+                        return self._set(State.MISSING)
+                result = self._copy_to(new)
             self.directory = destination
             self.snapshot = result
             self._verified = new._verified
             return result
+
+    def _copy_to(self, other: ModelStore) -> Snapshot:
+        other._space(0)
+        self._set(State.VERIFYING)
+        with self.target.open("rb") as source, other.partial.open("xb") as target:
+            try:
+                while block := source.read(CHUNK):
+                    self._check_stop()
+                    target.write(block)
+                target.flush()
+                os.fsync(target.fileno())
+            except OSError:
+                target.close()
+                other.partial.unlink()
+                raise
+        return other._publish()
 
     @_operation
     def download(self) -> Snapshot:

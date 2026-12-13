@@ -350,3 +350,42 @@ def test_protect_source_and_packaged_dirs(tmp_path, monkeypatch):
     monkeypatch.setattr(model_store, "frozen", lambda: True)
     assert store(Path(sys.executable).parent / "models").scan().error == "unsafe"
     assert store(Path("relative")).scan().error == "unsafe"
+
+
+def test_migration_retries_after_invalid_destination(tmp_path):
+    m = store(tmp_path / "old", lambda r: reply())
+    assert m.download().state == State.INSTALLED
+    wrong = tmp_path / "wrong"
+    wrong.mkdir()
+    (wrong / m.spec.filename).write_bytes(b"private")
+    assert m.migrate(wrong).state == State.CORRUPT
+    assert m.migrate(tmp_path / "another").state == State.INSTALLED
+    assert m.is_verified() and m.target.read_bytes() == DATA
+    m.target.write_bytes(b"damaged")
+    assert m.scan().state == State.CORRUPT
+    assert m.migrate(tmp_path / "elsewhere").state == State.MISSING
+    assert (tmp_path / "another" / m.spec.filename).read_bytes() == b"damaged"
+
+
+def test_failed_transfer_snapshot_hides_proxy_details(tmp_path):
+    def handler(request):
+        raise ValueError("secret proxy credentials")
+
+    m = store(tmp_path, handler)
+    assert m.download().error == "io"
+    assert "secret" not in repr(m.snapshot)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"repo": "../repo"},
+        {"filename": "../../f.gguf"},
+        {"revision": "main"},
+        {"sha256": "bad"},
+        {"size": -1},
+    ],
+)
+def test_pin_and_location_validation(overrides):
+    with pytest.raises(ValueError, match="unsafe"):
+        replace(SPEC, **overrides)
