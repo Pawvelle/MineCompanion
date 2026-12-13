@@ -368,7 +368,7 @@ class Workbench(QWidget):
             widget.setEnabled(free and bool(p))
         self.feedback_btn.setEnabled(free and bool(p))
         self.sites_btn.setEnabled(free and bool(p and p.survey))
-        self.scan.setEnabled(free and bool(p) and not self.simulated)
+        self.scan.setEnabled(free and bool(p and not p.meta.get("draft")) and not self.simulated)
         self.build.setEnabled(free and bool(p and p.allowed and self.view.frame is not None))
         self.pause.setEnabled(bool(self.controls))
         self.cancel.setEnabled(not free and not self.saving)
@@ -517,17 +517,14 @@ class Workbench(QWidget):
         if not ok:
             return
         task = tasks[rows.index(row)]
-        self.backend.setCurrentIndex(self.backend.findData(task.backend))
         self.mode.setCurrentIndex(self.mode.findData(task.mode))
+        self.backend.setCurrentIndex(self.backend.findData(task.backend))
         self.prompt.setCurrentText(task.request)
         self.height_box.setValue(task.height)
         self.info.setPlainText("\n".join(e["summary"] for e in task.events))
-        if task.version:
+        if task.version or task.draft:
             self.start(self.harness.recover, task.id)
         elif task.backend == "codex" and task.thread:
-            if any("compile_" in e["summary"] and "completed" in e["summary"] for e in task.events):
-                self.start(self.harness.recover, task.id)
-                return
             text, ok = QInputDialog.getMultiLineText(
                 self, "继续设计", "本轮补充", "从上次中断处继续，重新检查可用工具和版本。"
             )
@@ -546,8 +543,11 @@ class Workbench(QWidget):
     def choose_site(self, image):
         dialog = SiteDialog(self, self.project, image)
         if dialog.exec():
-            plan = self.project.choices[dialog.choices.currentIndex()]
-            self.start(self.harness.select, self.project, plan)
+            if dialog.preferences() or not self.project.choices:
+                self.start(self.harness.select, self.project, None, dialog.preferences())
+            else:
+                plan = self.project.choices[dialog.choices.currentIndex()]
+                self.start(self.harness.select, self.project, plan)
 
     def generate(self):
         mode = self.mode.currentData()
@@ -659,6 +659,16 @@ class Workbench(QWidget):
         )
 
     def present(self, p: Project):
+        # Archive restoration should show the active requirement and provenance.
+        if p.meta.get("mode") and p.meta.get("request"):
+            mode = self.mode.findData(p.meta["mode"])
+            if mode >= 0 and self.mode.currentIndex() != mode:
+                self.mode.setCurrentIndex(mode)
+            if p.meta["mode"] != "import":
+                self.prompt.setCurrentText(p.meta["request"])
+            if p.meta.get("backend") in ("codex", "economy", "offline"):
+                self.backend.setCurrentIndex(self.backend.findData(p.meta["backend"]))
+            self.height_box.setValue(p.meta.get("requested_height", p.blueprint.size[1]))
         self.project = p
         self.photo_job = None
         self.thumbnail.hide()
@@ -672,6 +682,7 @@ class Workbench(QWidget):
         self.reset()
         if p.survey and p.plan:
             self.terrain.setChecked(True)
+            self.view.change(yaw=0.55 + p.plan.turns * math.pi / 2)
         self.build.setText("继续施工" if "intent" in p.activity and p.allowed else "授权施工")
         self.undo.setText("继续回滚" if p.reversible and "rollback_start" in p.activity else "回滚")
         self.subtitle.setText(f"{bp.name[:14]}  ·  {bp.version[:7]}")
@@ -682,7 +693,13 @@ class Workbench(QWidget):
                 f"{p.meta['backend']} · "
                 f"{p.meta.get('model') or p.meta.get('provider') or bp.method}",
             )
+        if p.meta.get("unverified_candidates"):
+            lines += [
+                "Wikidata 候选 · 尺寸未经核实",
+                json.dumps(p.meta["unverified_candidates"], ensure_ascii=False),
+            ]
         if p.meta.get("artifacts"):
+            lines.append("设计提交说明 · 场地以当前勘测为准")
             lines.append(p.meta["artifacts"].get("summary", ""))
         if ref := p.reference:
             lines += [
@@ -784,7 +801,12 @@ class Workbench(QWidget):
             7: (math.pi, 0),
         }.get(index, (0.55, 0.32))
         self.view.camera = Camera(
-            yaw=yaw,
+            yaw=yaw
+            + (
+                self.project.plan.turns * math.pi / 2
+                if self.project and self.project.plan and index != 6
+                else 0
+            ),
             pitch=pitch,
             cut=index == 5,
             relief=self.relief.isChecked(),

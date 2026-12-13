@@ -66,6 +66,7 @@ async def execute(
     *,
     rollback: bool = False,
     on_progress: Callable | None = None,
+    task_id: str = "",
 ) -> dict:
     """A pause/cancel takes effect at a transaction boundary. Retry requires renewed consent."""
     key = plan.key
@@ -85,7 +86,7 @@ async def execute(
         raise GameError("原始地形状态不可安全恢复")
     if unsupported := set(targets.values()) - world.materials - {"air"}:
         raise GameError("当前仅支持预览这些材料 " + ", ".join(sorted(unsupported)[:5]))
-    archive.stage(plan)
+    await asyncio.to_thread(archive.stage, plan, task_id)
     phases = archive.phases(key)
     if "reverted" in phases:
         raise GameError("已完成回滚，原计划已关闭")

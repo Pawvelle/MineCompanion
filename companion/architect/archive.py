@@ -33,7 +33,11 @@ class Archive:
         with closing(self.open()) as db, db:
             db.execute(
                 "INSERT INTO designs VALUES (?,?,?,?,?) ON CONFLICT(version) "
-                "DO UPDATE SET meta=excluded.meta,parent=excluded.parent",
+                + (
+                    "DO NOTHING"
+                    if meta.get("draft")
+                    else "DO UPDATE SET meta=excluded.meta,parent=excluded.parent"
+                ),
                 (
                     bp.version,
                     bp.name,
@@ -72,7 +76,19 @@ class Archive:
                 raise ValueError("档案摘要不匹配")
             return Blueprint.unpack(data), json.loads(row[1])
 
-    def stage(self, plan: Plan) -> None:
+    def source(self, version: str, task_id: str) -> dict:
+        """Identical geometry can come from different jobs. Preserve each receipt."""
+        with closing(self.open()) as db:
+            for (data,) in db.execute(
+                "SELECT evidence FROM events WHERE id=? AND phase='source' ORDER BY rowid DESC",
+                (version,),
+            ):
+                source = json.loads(zlib.decompress(data))
+                if source["meta"].get("task_id") == task_id:
+                    return source
+        raise ValueError("无法核对该任务的蓝图来源")
+
+    def stage(self, plan: Plan, task_id: str = "") -> None:
         with closing(self.open()) as db, db:
             row = db.execute(
                 "SELECT meta,parent,content FROM designs WHERE version=?", (plan.blueprint.version,)
@@ -80,7 +96,10 @@ class Archive:
             if not row or digest(json.loads(zlib.decompress(row[2]))) != plan.blueprint.version:
                 raise ValueError("施工档案不存在或已损坏，请重新生成并核对蓝图")
             data = plan.pack()
-            data.update(meta=json.loads(row[0]), parent=row[1])
+            if task_id:
+                data.update(self.source(plan.blueprint.version, task_id))
+            else:
+                data.update(meta=json.loads(row[0]), parent=row[1])
             db.execute(
                 "INSERT OR IGNORE INTO plans VALUES (?,?,?)",
                 (plan.key, plan.blueprint.version, zlib.compress(json.dumps(data).encode())),

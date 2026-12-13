@@ -361,6 +361,27 @@ def _payload(
             "Keep unrelated geometry. Every measure MUST include the latest revision. "
             "Return ONLY a revision, never a replacement recipe."
         )
+    if "terrain" in context:
+        instructions += (
+            " Optionally choose one measured candidate with select_site(revision,site)."
+            " Return that same revision. Player must still review it."
+        )
+        tools = [
+            *tools,
+            dict(
+                name="select_site",
+                description="Propose a measured site index.",
+                parameters={
+                    "type": "object",
+                    "properties": {
+                        "revision": {"type": "string", "pattern": "^[0-9a-f]{24}$"},
+                        "site": {"type": "integer", "minimum": 0, "maximum": 2},
+                    },
+                    "required": ["revision", "site"],
+                    "additionalProperties": False,
+                },
+            ),
+        ]
     if config.protocol == "responses":
         content = [{"type": "input_text", "text": prompt}]
         if context:
@@ -406,6 +427,7 @@ class _Meter:
         self.cfg = cfg
         self.draft = Draft()
         self.survey = self.emit = None
+        self.sites = []
         self.continuing = False
         self.context_stats = {}
         self.size_m = None
@@ -499,6 +521,16 @@ async def _tool(name: str, args: str, meter: _Meter) -> str:
     params = _json(args)
     if name == "palette" and params == {}:
         return json.dumps(PALETTE)
+    if name == "select_site" and meter.survey:
+        if (
+            set(params) != {"revision", "site"}
+            or params["revision"] != meter.draft.revision
+            or type(params["site"]) is not int
+            or not 0 <= params["site"] < len(meter.sites)
+        ):
+            raise ModelError("未批准该版本或场地索引")
+        meter.context_stats["site_index"] = params["site"]
+        return json.dumps(dict(selected=params["site"], authorized=False))
     if name == "measure":
         draft = meter.draft
         try:
@@ -512,12 +544,15 @@ async def _tool(name: str, args: str, meter: _Meter) -> str:
             if meter.size_m:
                 result["whole_if_full"] = proportions(result["size"], meter.size_m)
             if meter.survey and draft.plan:
+                meter.context_stats.pop("site_index", None)
+                meter.sites = []
                 from ..client import GameError
                 from .terrain import candidates
                 from .tools import site_summary
 
                 try:
                     plans = await asyncio.to_thread(candidates, draft.plan.blueprint, meter.survey)
+                    meter.sites = plans
                     result["sites"] = [
                         site_summary(meter.survey, p, i) for i, p in enumerate(plans)
                     ]
@@ -603,6 +638,8 @@ async def _turn(data: dict, payload: dict, meter: _Meter, seen: set[str]) -> str
         name, args = function["name"], function["arguments"]
         if not isinstance(args, str) or not isinstance(name, str):
             raise ModelError("工具参数无效")
+        if name not in {"measure", "palette", "select_site"}:
+            raise ModelError("拒绝未注册的建筑工具或非法参数")
         if meter.emit:
             meter.emit(dict(tool=name, status="started"))
         value = await _tool(name, args, meter)
@@ -630,6 +667,7 @@ async def generate(
     reference: Reference | None = None,
     prior: dict | None = None,
     survey=None,
+    research=None,
     emit=None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> tuple[dict, dict]:
@@ -648,6 +686,8 @@ async def generate(
         except (ValueError, TypeError, RecursionError):
             raise DesignError("参考资料或继续设计的配方无效，未发送", meter.stats()) from None
     meter.survey, meter.emit = survey, emit
+    if research:
+        context["unverified_candidates"] = research
     if survey:
         from .tools import terrain_summary
 
@@ -695,6 +735,8 @@ async def generate(
                     answer = _json(raw)
                     if meter.continuing and set(answer) != {"revision"}:
                         raise ModelError("续改结果必须引用当前草稿版本")
+                    if "site_index" in meter.context_stats and set(answer) != {"revision"}:
+                        raise ValueError("场地绑定需要已测量版本")
                     recipe = meter.draft.resolve(answer)
                     await asyncio.to_thread(compile_recipe, "建筑设计", recipe)
                     return recipe, meter.stats()

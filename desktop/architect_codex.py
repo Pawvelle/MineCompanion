@@ -1,6 +1,8 @@
 """Non-blocking official login and model catalogue, separate from API-key settings."""
 
+import asyncio
 import json
+import sys
 import tempfile
 from pathlib import Path
 
@@ -21,11 +23,12 @@ from PySide6.QtWidgets import (
 )
 
 from companion.architect.codex import CodexClient, CodexError, find_codex
+from companion.architect.codex_rpc import fingerprint, verify_trust
 from companion.paths import user_paths
 
 from .architect_settings import atomic_save
 
-DEFAULT = dict(path="", model="", effort="medium", timeout=600, max_tools=32)
+DEFAULT = dict(fingerprint="", path="", model="", effort="medium", timeout=600, max_tools=32)
 
 
 def preferences() -> dict:
@@ -60,10 +63,11 @@ def describe(status: dict) -> str:
     return text
 
 
-async def status_for(path: str, action: str, show) -> dict:
+async def status_for(path: str, action: str, show, expected: str = "") -> dict:
     binary = find_codex(path)
     if not binary:
         raise ValueError("未检测到官方 Codex，请选择可信的本机可执行文件")
+    await asyncio.to_thread(verify_trust, binary, expected)
     with tempfile.TemporaryDirectory(prefix="architect-connection-") as tmp:
         async with CodexClient(binary, Path(tmp)) as client:
             if action == "login":
@@ -82,6 +86,7 @@ class CodexDialog(QDialog):
         self.setWindowTitle("专业模式 · Codex")
         self.setMinimumWidth(495)
         self.worker, self.values = worker, settings
+        self.trust = settings.get("fingerprint", "")
         self.job = None
         self.catalog = {}
         self.url = None
@@ -145,19 +150,22 @@ class CodexDialog(QDialog):
 
     def choose(self):
         file, _ = QFileDialog.getOpenFileName(self, "选择可信的官方 Codex")
-        if (
-            file
-            and QMessageBox.question(
-                self,
-                "信任本机程序",
-                "该程序将处理官方账号登录。仅在已验证来自官方时继续。\n" + file,
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-                QMessageBox.StandardButton.No,
-            )
-            == QMessageBox.StandardButton.Yes
-        ):
-            self.path.setText(file)
+        if not file:
+            return
+        binary = find_codex(file)
+        if not binary:
+            self.note.setText("请选择本机原生可执行文件")
+            return
+        self.path.setText(binary)
+        if sys.platform == "darwin":
             self.connect_to("status")
+        else:
+            self.trust = ""
+            self.note.setText("正在计算所选程序的 SHA-256…")
+            for widget in [self.pick, self.save, *self.actions]:
+                widget.setEnabled(False)
+            self.job = self.worker.submit(asyncio.to_thread, fingerprint, binary)
+            self.poll.start(80)
 
     def connect_to(self, action):
         if self.job:
@@ -166,7 +174,7 @@ class CodexDialog(QDialog):
             w.setEnabled(False)
         self.note.setText("正在连接本机 Codex…")
         self.job = self.worker.submit(
-            status_for, self.path.text(), action, lambda url: setattr(self, "url", url)
+            status_for, self.path.text(), action, lambda url: setattr(self, "url", url), self.trust
         )
         self.poll.start(80)
 
@@ -191,6 +199,23 @@ class CodexDialog(QDialog):
         self.model.clear()
         try:
             status = job.result()
+            if isinstance(status, str):
+                if (
+                    QMessageBox.question(
+                        self,
+                        "核对官方程序",
+                        "请与官方发布的 SHA-256 核对。该程序将处理官方账号登录。\n"
+                        + self.path.text()
+                        + "\n"
+                        + status,
+                        QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                        QMessageBox.StandardButton.No,
+                    )
+                    == QMessageBox.StandardButton.Yes
+                ):
+                    self.trust = status
+                    self.connect_to("status")
+                return
             self.note.setText(describe(status))
             self.catalog = {item["id"]: item for item in status["models"]}
             self.model.addItems(list(self.catalog))
@@ -207,6 +232,7 @@ class CodexDialog(QDialog):
         root = user_paths().config
         values = dict(
             path=self.path.text(),
+            fingerprint=self.trust,
             model=self.model.currentText(),
             effort=self.effort.currentText(),
             timeout=self.seconds.value(),

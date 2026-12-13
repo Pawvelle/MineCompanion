@@ -385,3 +385,24 @@ async def test_stdio_multiplex_reverse_replies_and_disconnect():
     rpc.process.stdout.feed_eof()
     await rpc.reader
     assert errors[0].code == "closed" and not rpc.pending
+
+
+def test_dotenv_rejected_before_startup(tmp_path):
+    profile = private_dir(tmp_path / "profile")
+    config = private_dir(profile / "server")
+    (config / ".env").write_text("DUMMY=unexpected")
+    with pytest.raises(CodexError, match="额外配置"):
+        _environment(profile)
+
+
+def test_file_trust_requires_explicit_pin_outside_macos(tmp_path, monkeypatch):
+    from companion.architect import codex_rpc
+
+    monkeypatch.setattr(codex_rpc.sys, "platform", "win32")
+    file = tmp_path / "binary"
+    file.write_bytes(b"fixture")
+    pin = codex_rpc.fingerprint(str(file))
+    codex_rpc.verify_trust(str(file), pin)
+    file.write_bytes(b"other")
+    with pytest.raises(CodexError):
+        codex_rpc.verify_trust(str(file), pin)

@@ -2,7 +2,15 @@
 
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QComboBox, QDialog, QDialogButtonBox, QLabel, QVBoxLayout
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QHBoxLayout,
+    QLabel,
+    QVBoxLayout,
+)
 
 from companion.architect.agent import Project
 from companion.architect.site import Plan, Survey
@@ -10,9 +18,12 @@ from companion.architect.site import Plan, Survey
 
 def changes(plan: Plan) -> str:
     s = plan.stats
+    foundation = s.get("foundation", len(plan.foundation))
+    path = s.get("path", len(plan.approach))
+    removals = len(plan.foundation) + len(plan.approach) - foundation - path
     return (
-        f"朝向 {plan.turns * 90}° · 高差 {s.get('relief', 0)} 格 · 地基 {len(plan.foundation):,} 格"
-        f" · 入口 {len(plan.approach):,} 格\n"
+        f"朝向 {plan.turns * 90}° · 高差 {s.get('relief', 0)} 格 · 地基 {foundation:,} 格"
+        f" · 入口 {path:,} 格 · 额外清除 {removals:,} 格\n"
         f"替换原有状态 {len(plan.originals):,} 格，含浅挖 {s.get('cut', 0)} 格"
         f" · 区内保护柱 {s.get('protected', 0):,}"
     )
@@ -58,20 +69,40 @@ class SiteDialog(QDialog):
         layout.addWidget(QLabel("浅色高地   深绿树木   蓝色水域   红色禁建   黑色未知   白点玩家"))
         layout.addWidget(self.choices)
         layout.addWidget(self.details)
+        filters = QHBoxLayout()
+        self.rotation = QComboBox()
+        self.rotation.addItems(["沿用候选方向", "朝北 0°", "朝东 90°", "朝南 180°", "朝西 270°"])
+        self.level = QComboBox()
+        self.level.addItems(["默认起伏", "高差 ≤ 3", "高差 ≤ 8", "高差 ≤ 16"])
+        self.no_cut = QCheckBox("禁止浅挖")
+        for field in (self.rotation, self.level, self.no_cut):
+            filters.addWidget(field)
+        layout.addLayout(filters)
+        layout.addWidget(QLabel("更改条件会重新勘测和选址，施工前请核对新范围。"))
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
-        buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(
-            bool(project.choices) and not project.activity
-        )
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(not project.activity)
         layout.addWidget(buttons)
+        buttons.button(QDialogButtonBox.StandardButton.Ok).setText("选择或重算")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("关闭")
         self.choices.currentIndexChanged.connect(self.show_plan)
         self.choices.setCurrentIndex(
             next((i for i, p in enumerate(project.choices) if p is project.plan), 0)
         )
         self.show_plan(self.choices.currentIndex())
+
+    def preferences(self) -> dict:
+        result = {}
+        if rotation := self.rotation.currentIndex():
+            result["rotations"] = ((rotation - 1) * 90,)
+        if level := self.level.currentIndex():
+            result["max_relief"] = (0, 3, 8, 16)[level]
+        if self.no_cut.isChecked():
+            result["allow_cut"] = False
+        return result
 
     def show_plan(self, index):
         pic = self.base.copy()
@@ -99,7 +130,18 @@ class SiteDialog(QDialog):
                         round((entry[0] - left) * scale), round((entry[2] - top) * scale)
                     )
                 penalties = plan.stats.get("penalties", {})
-                self.details.setText(changes(plan) + "\n评分扣减 " + str(penalties))
+                names = dict(
+                    relief="起伏",
+                    slope="坡度",
+                    fill="填筑",
+                    cut="浅挖",
+                    cover="植被",
+                    path="通路",
+                    distance="距离",
+                    sightline="视线",
+                )
+                detail = "   ".join(f"{names.get(k, k)} {v:g}" for k, v in penalties.items())
+                self.details.setText(changes(plan) + "\n评分扣减  " + detail)
             else:
                 self.details.setText(self.project.message or "没有可用场地，请重新勘测。")
         self.map.setPixmap(pic)

@@ -58,6 +58,7 @@ class Task:
     problems: list[str] = field(default_factory=list)
     error: str = ""
     version: str = ""
+    draft: dict = field(default_factory=dict)
     thread: str = ""
     updated: float = 0
 

@@ -1,6 +1,7 @@
 """Private Codex App Server v2 stdio transport. Never persist wire frames or stderr."""
 
 import asyncio
+import hashlib
 import json
 import os
 import shutil
@@ -71,6 +72,17 @@ def find_codex(path: str = "") -> str | None:
     return None
 
 
+def fingerprint(binary: str) -> str:
+    """Pin the chosen executable on platforms without the Apple signer check."""
+    with Path(binary).open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def verify_trust(binary: str, expected: str) -> None:
+    if sys.platform != "darwin" and (not expected or fingerprint(binary) != expected):
+        raise CodexError("signature", "请在 Codex 设置中选择并核对官方可执行文件")
+
+
 def _mac_executables(cli: str) -> list[str]:
     # Mirror the upstream install-context layouts. Verify helpers as well as the CLI.
     directory = Path(cli).parent
@@ -88,7 +100,7 @@ def default_profile() -> Path:
 
 
 def private_dir(path: Path) -> Path:
-    if not path.is_absolute() or path.is_symlink() or path == Path.home():
+    if not path.is_absolute() or path.is_symlink() or path.is_junction() or path == Path.home():
         raise CodexError("workspace", "Codex 需要独立的本机绝对目录")
     path.mkdir(mode=0o700, parents=True, exist_ok=True)
     if os.name != "nt":
@@ -101,7 +113,7 @@ def private_dir(path: Path) -> Path:
 def _environment(profile: Path) -> dict[str, str]:
     home = private_dir(profile / "home")
     config = private_dir(profile / "server")
-    if any((config / f).exists() for f in ("config.toml", "hooks.json", "AGENTS.md")):
+    if any(os.path.lexists(config / f) for f in (".env", "config.toml", "hooks.json", "AGENTS.md")):
         raise CodexError("isolation", "独立 Codex 目录含额外配置，请使用干净的专用目录")
     temp = private_dir(profile / "tmp")
     env = {

@@ -126,7 +126,11 @@ class CodexClient:
         account = result.get("account") or {}
         # Bind restored threads to this authenticated user without saving identity data.
         ident = str((result.get("userId"), account.get("email"), account.get("workspaceName")))
-        self._owner = hashlib.sha256(ident.encode()).hexdigest()
+        self._owner = (
+            hashlib.sha256(ident.encode()).hexdigest()
+            if result.get("userId") or account.get("email")
+            else ""
+        )
         return account.get("type", "")
 
     async def _models(self) -> list[dict]:
@@ -287,6 +291,8 @@ class CodexClient:
         choice = next((item for item in status["models"] if model == item["id"]), None)
         if not choice or effort not in choice["efforts"]:
             raise CodexError("model", "所选模型或推理强度不可用，请刷新模型列表")
+        if thread_id and not self._owner:
+            raise CodexError("resume", "无法确认账号归属，禁止恢复会话")
         turn.images = choice["images"]
         await turn.open(self.workspace, self.profile, model, thread_id, self._owner)
         return await turn.start(prompt, model, effort, image)

@@ -137,7 +137,7 @@ class Turn:
             if exhausted(params.get("rateLimits", {})):
                 self.fail(CodexError("quota", "本轮已触及额度边界，已中断"))
         elif method == "account/updated":
-            if params.get("authMode") != "chatgpt":
+            if self.thread_id or params.get("authMode") != "chatgpt":
                 self.fail(CodexError("auth", "账号状态已变化"))
         elif method in {
             "item/tool/call",

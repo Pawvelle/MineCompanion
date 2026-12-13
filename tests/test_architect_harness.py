@@ -122,6 +122,7 @@ async def test_mock_native_round_recovery_and_submission(runner, monkeypatch):
             return {"thread_id": "example", "usage": {"totalTokens": 7}}
 
     monkeypatch.setattr(backends, "CodexClient", MockClient)
+    monkeypatch.setattr(backends, "verify_trust", lambda *_: None)
     monkeypatch.setattr(backends, "find_codex", lambda _: "mock")
     backend = CodexBackend(dict(model="Mock", effort="low", timeout=5, max_tools=10))
     req = Request("design", "设计拱廊", 15, survey=False)
@@ -143,3 +144,103 @@ async def test_mock_native_round_recovery_and_submission(runner, monkeypatch):
     )
     with pytest.raises(ValueError):
         await runner.design(backend, replace(req, prior=draft, resume=task.id, text="过期"))
+
+
+async def test_identical_versions_recover_their_own_receipts(runner):
+    req = Request("design", "现代博物馆", 64, False)
+    first = await runner.design(DeterministicBackend(), req)
+    second = await runner.design(DeterministicBackend(), req)
+    assert first.blueprint.version == second.blueprint.version
+    assert first.meta["task_id"] != second.meta["task_id"]
+    for project in (first, second):
+        key = project.meta["task_id"]
+        assert (await runner.recover(key)).meta["task_id"] == key
+    task = Task.read(runner.root, first.meta["task_id"])
+    task.version = "0" * 64
+    task.save(runner.root)
+    branched = await runner.select(first)
+    assert branched.meta["origin_task"] == task.id
+    assert branched.meta["task_id"] != task.id
+    assert (
+        await runner.recover(branched.meta["task_id"])
+    ).blueprint.version == first.blueprint.version
+
+
+async def test_interrupted_edit_recovers_exact_draft_after_log_rollover(runner):
+    from companion.architect.tools import ArchitectTools
+
+    task = Task("新建筑", "codex", "design", 24)
+    task.begin()
+    task.thread = "mock"
+    runner.active = task
+    service = ArchitectTools(
+        task.id,
+        task.directory(runner.root) / "workspace",
+        request=task.request,
+        on_event=lambda event: runner._event(task, 1, event),
+    )
+    assert (
+        await service.call("compile_program", dict(name="新建筑", program=SDK_NOTES["example"]))
+    )["ok"]
+    saved = Task.read(runner.root, task.id)
+    assert saved.draft["revision"] == service.revision
+    assert saved.status == "interrupted"
+    for _ in range(150):
+        saved.log("test", "other")
+    saved.save(runner.root)
+    workspace = task.directory(runner.root) / "workspace"
+    (workspace / ("a" * 24 + ".blueprint.json")).write_text("{}")
+    draft = await runner.recover(task.id)
+    assert draft.blueprint.version == saved.draft["version"]
+    assert not runner.agent.archive.history()
+    with pytest.raises(GameError):
+        await runner.select(draft)
+    restored = ArchitectTools(task.id, workspace, request=task.request, prior=draft)
+    assert (await restored.call("get_task_status", {}))["ok"]
+    assert (await restored.call("render_blueprint", dict(revision=restored.revision)))["ok"]
+    result = await restored.call(
+        "submit_blueprint", dict(revision=restored.revision, summary="确认草稿")
+    )
+    assert result["ok"] and not result["result"]["world_authorized"]
+
+
+async def test_economy_site_selection_is_revision_scoped():
+    from companion.architect.blueprint import PALETTE
+    from companion.architect.game import World
+    from companion.architect.model import ModelConfig, _Meter, _tool
+    from companion.architect.site import Surface, Survey
+    from companion.models import ModelError
+
+    world = World(
+        "hidden",
+        "save",
+        "overworld",
+        (1000, 65, 1000),
+        -64,
+        319,
+        True,
+        frozenset(PALETTE),
+        terrain=2,
+    )
+    site = Survey(
+        world,
+        {
+            (x, z): Surface(63, "stone", "plains", False)
+            for x in range(980, 1021)
+            for z in range(980, 1021)
+        },
+        20,
+    )
+    meter = _Meter(ModelConfig())
+    meter.survey = site
+    args = {"parts": [dict(id="base", shape="box", at=[0, 0, 0], size=[6, 2, 4], material="stone")]}
+    result = json.loads(await _tool("measure", json.dumps(args), meter))
+    assert len(result["sites"]) == 3 and "hidden" not in str(result)
+    chosen = json.dumps(dict(revision=result["revision"], site=1))
+    assert not json.loads(await _tool("select_site", chosen, meter))["authorized"]
+    assert meter.stats()["site_index"] == 1
+    args["parts"][0]["size"] = [5, 2, 4]
+    await _tool("measure", json.dumps(args), meter)
+    assert "site_index" not in meter.stats()
+    with pytest.raises(ModelError):
+        await _tool("select_site", chosen, meter)

@@ -294,7 +294,9 @@ class Architect:
             project = replace(project, message=warning)
         return await self.save(project)
 
-    async def place(self, project: Project, site: Survey | None = None) -> Project:
+    async def place(
+        self, project: Project, site: Survey | None = None, *, preferences: dict | None = None
+    ) -> Project:
         meta = project.meta.copy()
         meta.pop("last_result", None)
         project = replace(project, activity=set(), meta=meta, preview=None, choices=(), survey=None)
@@ -308,7 +310,9 @@ class Architect:
                     if site.world.terrain >= 2:
                         from .terrain import candidates
 
-                        plans = await asyncio.to_thread(candidates, project.blueprint, site)
+                        plans = await asyncio.to_thread(
+                            candidates, project.blueprint, site, **(preferences or {})
+                        )
                         plan = plans[0]
                     else:
                         plan = await asyncio.to_thread(locate, project.blueprint, site)
@@ -404,15 +408,25 @@ class Architect:
         )
 
     async def reopen(
-        self, version: str, parent: str | None = None, plan_id: str | None = None
+        self,
+        version: str,
+        parent: str | None = None,
+        plan_id: str | None = None,
+        *,
+        task_id: str = "",
     ) -> Project:
         bp, meta = await asyncio.to_thread(self.archive.load, version)
         previous_plan = await asyncio.to_thread(self.archive.latest, version, plan_id)
         if previous_plan:
             meta = previous_plan.get("meta", meta)
             parent = previous_plan.get("parent", parent)
+        elif task_id:
+            source = await asyncio.to_thread(self.archive.source, version, task_id)
+            meta, parent = source["meta"], source["parent"]
         elif not parent:
             parent = await asyncio.to_thread(self.archive.parent, version)
+        if task_id and meta.get("task_id") != task_id:
+            raise GameError("档案与当前设计任务不符")
         await asyncio.to_thread(_restore_recipe, bp, meta)
         previous = (await asyncio.to_thread(self.archive.load, parent))[0] if parent else None
         project = Project(bp, meta, previous=previous, message="本地档案 · 请勘测后重新审批")
@@ -461,6 +475,7 @@ class Architect:
                     controls,
                     rollback=rollback,
                     on_progress=on_progress,
+                    task_id=project.meta.get("task_id", ""),
                 )
         finally:
             # A lost response may leave an intent without a commit. Keep recovery accessible.

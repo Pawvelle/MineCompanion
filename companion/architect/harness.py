@@ -5,11 +5,13 @@ from dataclasses import replace
 from pathlib import Path
 
 from ..client import GameError
+from . import research
 from .agent import Architect, Project
 from .backends import ArchitectBackend, Design, Request
 from .blueprint import digest
 from .briefing import evidence
 from .executor import Controls
+from .inspection import inspect_build
 from .landmarks import identify
 from .site import Plan
 from .tasks import STAGES, Task
@@ -43,6 +45,13 @@ class Harness:
             task.events[-1]["revision"] = event.get("revision", "")
             if event.get("result"):
                 task.events[-1]["result"] = event["result"]
+                if event["result"].get("version") and event["status"] == "completed":
+                    task.draft = dict(
+                        generation=generation,
+                        revision=event["revision"],
+                        version=event["result"]["version"],
+                    )
+                    task.save(self.root)
         elif kind == "thread/ready":
             task.thread = event["thread_id"]
             summary = "Codex 会话已连接"
@@ -63,20 +72,20 @@ class Harness:
     async def recover(self, key: str) -> Project:
         """Recover only a compiled drawing. Never infer a submission, approval or placement."""
         task = Task.read(self.root, key)
-        if task.version:
-            project = await self.agent.reopen(task.version)
-            if project.meta.get("task_id") != key:
-                raise GameError("当前版本已有其他来源，请在档案中核对原始任务")
+        if task.draft and task.backend == "codex" and task.thread:
+            project = await asyncio.to_thread(self._recover_drawing, task)
+            project.meta["structure"] = await asyncio.to_thread(
+                inspect_build, project.blueprint.blocks
+            )
+            task.log("recover", "重编译最近完整草稿，仅供检查和续改")
+            task.status = "draft"
+            task.save(self.root)
             return project
-        if task.backend != "codex" or not task.thread:
+        if not task.version:
             raise ValueError("没有可恢复的设计")
-        project = await asyncio.to_thread(self._recover_drawing, task)
-        project = await self.agent.save(project)
-        task.version = project.blueprint.version
-        task.log("recover", "重编译最近完整草稿，仅供检查和续改")
-        task.status = "draft"
-        task.save(self.root)
-        return project
+        return await self.agent.reopen(
+            task.version, plan_id=task.context.get("plan", ""), task_id=task.id
+        )
 
     def _recover_drawing(self, task: Task) -> Project:
         import json
@@ -98,16 +107,13 @@ class Harness:
                 raise ValueError("草稿超限")
             return data
 
-        files = [
-            f
-            for f in workspace.glob("*.blueprint.json")
-            if re.fullmatch(r"[0-9a-f]{24}\.blueprint\.json", f.name)
-        ]
-        if not files:
-            raise ValueError("没有已编译草稿，请从任务记录继续")
-        latest = max(files, key=lambda f: f.lstat().st_mtime_ns)
+        revision = task.draft["revision"]
+        if not re.fullmatch("[a-f0-9]{24}", revision):
+            raise ValueError("无效草稿编号")
+        latest = workspace / (revision + ".blueprint.json")
         bp = Blueprint.unpack(json.loads(read(latest, 5 << 20)))
-        revision = latest.name.split(".")[0]
+        if bp.version != task.draft["version"]:
+            raise ValueError("草稿摘要已改变")
         path = workspace / (revision + ".drawing.txt")
         if path.exists():
             drawing = compile_program(bp.name, read(path, 128 << 10).decode("utf8"))
@@ -140,10 +146,15 @@ class Harness:
         async with self.agent._busy:
             if req.resume:
                 task = Task.read(self.root, req.resume)
+                if req.prior and req.prior.reversible and "verified" not in req.prior.activity:
+                    raise GameError("请先完成或回滚该施工计划，再续改")
                 if (
                     task.backend != backend.name
                     or task.mode != req.mode
-                    or task.version != (req.prior.blueprint.version if req.prior else "")
+                    or task.draft.get("version", task.version)
+                    != (req.prior.blueprint.version if req.prior else "")
+                    or req.prior
+                    and req.prior.meta.get("task_id") != task.id
                 ):
                     raise ValueError("任务或版本已变，请先打开最新设计")
                 task.begin(req.text)
@@ -178,6 +189,16 @@ class Harness:
                 pass
         if ref:
             task.context["evidence"] = evidence(ref)
+        if req.online and req.mode == "landmark" and backend.name != "offline":
+            try:
+                if ref and ref.photo and not req.image:
+                    req = replace(req, image=await asyncio.to_thread(research.fetch_photo, ref))
+                elif not ref:
+                    task.context["unverified_candidates"] = await asyncio.to_thread(
+                        research.lookup, task.request
+                    )
+            except (OSError, ValueError):
+                task.problems.append("联网资料未取得，仅使用本地证据")
         site = None
         if req.survey:
             self._stage(task, "survey")
@@ -217,9 +238,17 @@ class Harness:
             request=task.request[:1024],
             mode=task.mode,
         )
+        if "unverified_candidates" in task.context:
+            result.meta["unverified_candidates"] = task.context["unverified_candidates"]
         if site:
             self._stage(task, "selection")
-            if result.plan and backend.name == "codex":
+            choice = result.meta.get("usage", {}).get("site_index")
+            if backend.name == "economy" and choice is not None:
+                proposals = await asyncio.to_thread(candidates, result.blueprint, site)
+                result = await self.agent.select(
+                    replace(result, survey=site, choices=tuple(proposals)), proposals[choice]
+                )
+            elif result.plan and backend.name == "codex":
                 # Preserve the model's explicit choice. Never substitute another site silently.
 
                 plan = result.plan
@@ -250,6 +279,9 @@ class Harness:
         )
         self._stage(task, "review")
         task.guard(generation)
+        if req.prior and req.prior.meta.get("draft") and result.previous:
+            # Archive a draft only as a distinct parent of an approved design.
+            await asyncio.to_thread(self.agent.archive.save, req.prior.blueprint, req.prior.meta)
         result = await self.agent.save(result)
         task.guard(generation)
         task.done()
@@ -262,6 +294,7 @@ class Harness:
             task.advance("archive")
             task.done()
         task.version = bp.version
+        task.draft = {}
         task.status = "review" if result.allowed else "preview"
         task.save(self.root)
         return result
@@ -279,11 +312,43 @@ class Harness:
                 candidates=[site_summary(site, p, i) for i, p in enumerate(project.choices)],
             )
 
-    async def select(self, project: Project, plan: Plan | None = None) -> Project:
-        result = await (self.agent.select(project, plan) if plan else self.agent.place(project))
-        if key := project.meta.get("task_id"):
-            task = Task.read(self.root, key)
-            if task.version == project.blueprint.version:
+    async def select(
+        self, project: Project, plan: Plan | None = None, preferences: dict | None = None
+    ) -> Project:
+        if self.agent._busy.locked():
+            raise GameError("已有建筑任务正在执行")
+        if project.meta.get("draft"):
+            raise GameError("未提交草稿只可预览和续改")
+        if project.reversible and "verified" not in project.activity:
+            raise GameError("请先完成或回滚已有施工计划")
+        async with self.agent._busy:
+            result = await (
+                self.agent.select(project, plan)
+                if plan
+                else self.agent.place(project, preferences=preferences)
+            )
+            if key := project.meta.get("task_id"):
+                task = Task.read(self.root, key)
+                if task.version != project.blueprint.version or task.draft:
+                    # Branch a historical redeployment. Do not move the active model thread.
+                    task = Task(task.request, "offline", task.mode, project.blueprint.size[1])
+                    task.begin()
+                    task.version = project.blueprint.version
+                    result = replace(
+                        result,
+                        meta={
+                            **result.meta,
+                            "origin_task": key,
+                            "task_id": task.id,
+                            "generation": task.generation,
+                        },
+                    )
+                    await asyncio.to_thread(
+                        self.agent.archive.save,
+                        result.blueprint,
+                        result.meta,
+                        result.previous.version if result.previous else None,
+                    )
                 for k in ("plan", "candidates", "orientation", "world", "dimension", "survey"):
                     task.context.pop(k, None)
                 self._binding(task, result)
@@ -291,7 +356,7 @@ class Harness:
                 task.phase = "authorization" if result.allowed else "selection"
                 task.log("site", "重新选址，原审批失效")
                 task.save(self.root)
-        return result
+            return result
 
     async def execute(
         self, project: Project, approval: str, controls: Controls, rollback: bool

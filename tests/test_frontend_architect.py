@@ -222,3 +222,25 @@ async def test_no_change_after_mock_inference_preserves_usage(tmp_path, monkeypa
     with pytest.raises(model.DesignError) as err:
         await architect.Workbench.generate_revision(SimpleNamespace(agent=agent), p, "mock", {})
     assert err.value.stats == {"calls": 1}
+
+
+def test_backend_buttons_task_recovery_and_mock_guard(desktop, monkeypatch):
+    from PySide6.QtWidgets import QInputDialog
+
+    work, wait, click = desktop
+    assert [work.backend.itemData(i) for i in range(3)] == ["offline", "economy", "codex"]
+    work.backend.setCurrentIndex(2)
+    click(work.create)
+    assert work.future is None and "模拟模式" in work.status.text()
+    work.backend.setCurrentIndex(0)
+    work.prompt.setCurrentText("胡夫金字塔")
+    work.height_box.setValue(32)
+    click(work.create)
+    wait(lambda: work.project and work.view.frame is not None)
+    key = work.project.meta["task_id"]
+    work.prompt.setCurrentText("巴黎圣母院")
+    monkeypatch.setattr(QInputDialog, "getItem", lambda *args: (args[3][0], True))
+    click(work.tasks_btn)
+    wait(lambda: not work.future and work.project and work.view.frame is not None)
+    assert work.project.meta["task_id"] == key and work.prompt.currentText() == "胡夫金字塔"
+    assert not work.build.isEnabled() and not work.sites_btn.isEnabled()

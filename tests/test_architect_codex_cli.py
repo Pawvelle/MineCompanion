@@ -124,7 +124,7 @@ def _local_only(monkeypatch, port: int):
 
     async def request(self, method, params=None, timeout=30):
         if method == "account/read":
-            return {"account": {"type": "chatgpt"}}
+            return {"userId": "mock-user", "account": {"type": "chatgpt"}}
         if method == "account/rateLimits/read":
             return {
                 "ordinaryUsageAllowed": True,

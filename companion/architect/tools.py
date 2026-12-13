@@ -268,7 +268,7 @@ class ArchitectTools:
         self._reference = reference
         self._evidence = evidence(reference) if reference else {}
         self._prior = prior
-        self._baseline = prior.blueprint if prior else None
+        self._baseline = prior.blueprint if prior and not prior.meta.get("draft") else None
         self._on_event = on_event
         self._stopped = threading.Event()
         self._lock = asyncio.Lock()
@@ -347,6 +347,13 @@ class ArchitectTools:
                     for k in ("size", "blocks", "changed", "view", "site")
                     if k in reply.result
                 }
+                if name in {
+                    "compile_program",
+                    "compile_recipe",
+                    "patch_program",
+                    "modify_components",
+                }:
+                    summary["version"] = self._board.drawing.blueprint.version
                 self._event(name, "completed", start, result=summary)
                 return result
             except asyncio.CancelledError:
