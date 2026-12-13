@@ -37,3 +37,10 @@ companion-skin.json
 memory.json
 memory.json.d/
 world-*.json
+/build/
+/dist/
+*.dmg
+*-Setup.exe
+*.gguf.part.*
+*.pfx
+*.p12

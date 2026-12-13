@@ -1,0 +1,216 @@
+"""Build a native onedir desktop client. Run as python -m scripts.freeze."""
+
+import hashlib
+import json
+import os
+import platform
+import plistlib
+import shutil
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["version"]
+WORK = ROOT / "build/distribution"
+DIST = ROOT / "dist"
+MAC = sys.platform == "darwin"
+APP = DIST / ("MineCompanion.app" if MAC else "MineCompanion")
+RESOURCES = APP / ("Contents/Resources" if MAC else "_internal")
+FRAMEWORKS = APP / "Contents/Frameworks" if MAC else RESOURCES
+
+
+def run(*args: str | Path, cwd: Path = ROOT, **kwargs) -> None:
+    subprocess.run(args, cwd=cwd, check=True, timeout=1200, **kwargs)
+
+
+def stage_bridge(target: Path) -> None:
+    source = ROOT / "bridge"
+    target.mkdir(parents=True)
+    for name in ("package.json", "package-lock.json", "index.js", "perception.js"):
+        shutil.copyfile(source / name, target / name)
+    (target / "actions").mkdir()
+    for path in (source / "actions").glob("*.js"):
+        shutil.copyfile(path, target / "actions" / path.name)
+    npm = shutil.which("npm" if MAC else "npm.cmd")
+    if not npm:
+        raise RuntimeError("npm is required at build time")
+    run(
+        npm,
+        "ci",
+        "--omit=dev",
+        "--ignore-scripts",
+        "--no-bin-links",
+        "--no-audit",
+        "--no-fund",
+        cwd=target,
+    )
+
+
+def build_mod() -> Path:
+    project = ROOT / "client-mod"
+    run(
+        project / ("gradlew" if MAC else "gradlew.bat"),
+        "--no-daemon",
+        "build",
+        cwd=project,
+        env=dict(
+            os.environ,
+            MINECOMPANION_PYTHON=sys.executable,
+            MINECOMPANION_HOME=str(WORK / "gradle-home"),
+            PYTHONUTF8="1",
+        ),
+    )
+    properties = dict(
+        line.split("=", 1)
+        for line in (project / "gradle.properties").read_text("utf-8").splitlines()
+        if "=" in line
+    )
+    return project / "build/libs" / f"minecompanion-client-{properties['mod_version']}.jar"
+
+
+def freeze() -> None:
+    if (sys.platform, platform.machine().lower()) not in {
+        ("darwin", "arm64"),
+        ("win32", "amd64"),
+        ("win32", "arm64"),
+    }:
+        raise RuntimeError("Build on a supported native host")
+    WORK.mkdir(parents=True, exist_ok=True)
+    if MAC:
+        options = [
+            "--target-arch",
+            "arm64",
+            "--osx-bundle-identifier",
+            "com.minecompanion.desktop",
+            "--icon",
+            ROOT / "brand/Companion.icns",
+            "--hidden-import",
+            "keyring.backends.macOS",
+        ]
+    else:
+        from desktop.brand import render_icon
+
+        icon = WORK / "MineCompanion.ico"
+        if not render_icon(256).save(str(icon), "ICO"):
+            raise RuntimeError("ICO generation failed")
+        options = ["--icon", icon, "--hidden-import", "keyring.backends.Windows"]
+    run(
+        sys.executable,
+        "-m",
+        "PyInstaller",
+        "-y",
+        "--windowed",
+        "--onedir",
+        "--noupx",
+        "--name",
+        "MineCompanion",
+        "--paths",
+        ROOT,
+        "--specpath",
+        WORK,
+        "--workpath",
+        WORK,
+        "--distpath",
+        DIST,
+        "--copy-metadata",
+        "keyring",
+        "--exclude-module",
+        "pytest",
+        "--exclude-module",
+        "tkinter",
+        "--exclude-module",
+        "readline",
+        "--exclude-module",
+        "curses",
+        *options,
+        ROOT / "scripts/desktop_entry.py",
+    )
+    if MAC:
+        info = APP / "Contents/Info.plist"
+        data = plistlib.loads(info.read_bytes())
+        data.update(
+            CFBundleVersion=VERSION,
+            CFBundleShortVersionString=VERSION,
+            CFBundleDisplayName="MineCompanion",
+            LSMinimumSystemVersion="14.0",
+            NSHighResolutionCapable=True,
+        )
+        info.write_bytes(plistlib.dumps(data))
+
+
+def audit(app: Path) -> None:
+    for path in app.rglob("*"):
+        if path.is_symlink() and not path.resolve(strict=True).is_relative_to(app.resolve()):
+            raise ValueError(f"External symlink: {path}")
+        name = path.name.lower()
+        if (
+            name
+            in {
+                ".env",
+                ".local",
+                ".git",
+                "memory.json",
+                "launcher-config.json",
+                "active-client.json",
+                "skin-session.json",
+                "saves",
+                "worlds",
+            }
+            or name.endswith((".part", ".log", ".local.yaml", ".pfx", ".p12", "-sources.jar"))
+            or ".gguf" in name
+        ):
+            raise ValueError(f"Private or unexpected resource: {path}")
+        if path.is_file() and path.stat().st_size >= 512 * 1024**2:
+            raise ValueError(f"Oversized payload: {path}")
+
+
+def sha256(path: Path) -> str:
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def assemble(cache: Path, jar: Path | None = None) -> None:
+    from scripts.notices import generate
+    from scripts.stage_runtime import stage_runtime
+
+    jar = jar or build_mod()
+    from desktop.prism import mod_version
+
+    mod_version(jar)
+    freeze()
+    stage_runtime(RESOURCES, cache)
+    if MAC:
+        (RESOURCES / "runtime").rename(FRAMEWORKS / "runtime")
+    shutil.copyfile(jar, RESOURCES / "client-mod/build/libs" / jar.name)
+    stage_bridge(RESOURCES / "bridge")
+    copy_resources()
+    generate(RESOURCES)
+    audit(APP)
+    print(json.dumps({"app": str(APP), "version": VERSION}))
+
+
+def copy_resources() -> None:
+    for relative in (
+        "pyproject.toml",
+        "LICENSE",
+        "configs/default.yaml",
+        "models/manifest.json",
+        "brand/skins/companion_classic.png",
+        "brand/skins/companion_slim.png",
+        "desktop/down.svg",
+        "desktop/up.svg",
+        "desktop/check.svg",
+        "desktop/assets/companion.svg",
+        "desktop/assets/companion-small.svg",
+        "desktop/assets/app-tile.svg",
+    ):
+        target = RESOURCES / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / relative, target)
+    shutil.copyfile(ROOT / "runtime/manifest.json", RESOURCES / "runtime-manifest.json")
+
+
+if __name__ == "__main__":
+    assemble(WORK / "downloads")
