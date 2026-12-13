@@ -775,11 +775,7 @@ async def generate(
                     raise ModelError(f"建筑模型请求失败 (HTTP {status})")
                 if not isinstance(data.get("usage"), dict):
                     raise ModelError("服务未确认本次模型用量，已暂停，请核对账单")
-                if (
-                    config.official()
-                    and data.get("model") in _RATES
-                    and data["model"] != config.model
-                ):
+                if config.official() and "model" in data and data["model"] != config.model:
                     raise ModelError("服务返回的模型与所选模型不符，已停止并等待核对账单")
                 meter.charge(data["usage"], reserve)
                 raw = await _turn(data, payload, meter, seen)

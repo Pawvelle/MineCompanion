@@ -296,6 +296,24 @@ async def test_untrusted_output_never_triggers_redirects_or_extra_calls(bad):
     assert KEY not in str(error.value) and KEY not in str(error.value.stats)
 
 
+async def test_unpriced_model_substitution_stops_before_another_request():
+    seen = []
+
+    def handle(request):
+        seen.append(request.method)
+        if request.method == "GET":
+            return catalog()
+        if len(seen) == 2:
+            return completed([call()], model="unexpected-model")
+        return completed()
+
+    with pytest.raises(DesignError, match="模型与所选模型不符") as error:
+        await generate(CFG, KEY, "test", transport=httpx.MockTransport(handle))
+    assert seen == ["GET", "POST"]
+    assert error.value.stats["tool_calls"] == 0
+    assert error.value.stats["unconfirmed_reserve_usd"] > 0
+
+
 async def test_rate_limit_retry_reserves_unknown_charges(monkeypatch):
     seen = []
 

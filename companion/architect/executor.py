@@ -93,6 +93,8 @@ async def execute(
         raise GameError("已完成回滚，原计划已关闭")
     if not rollback and "rollback_start" in phases:
         raise GameError("已启动回滚，请重新勘测并审批新计划")
+    if not rollback and "verified" in phases:
+        raise GameError("已完成验收，请重新勘测并审批新计划")
     if rollback and "intent" not in phases:
         raise GameError("没有本次施工写入记录")
     attempted = set()

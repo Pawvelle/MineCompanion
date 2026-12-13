@@ -37,24 +37,38 @@ def _data_url(image: bytes) -> str:
 
 
 def allowed_usage(limits: dict | None) -> bool:
-    if not limits or limits.get("ordinaryUsageAllowed") is not True:
+    return (
+        isinstance(limits, dict)
+        and limits.get("ordinaryUsageAllowed") is True
+        and limits.get("extraCredits") is False
+        and _within_limits(limits)
+    )
+
+
+def _within_limits(limits: dict | None, *, update: bool = False) -> bool:
+    """Apply the same window checks at preflight and on live usage updates."""
+    if not isinstance(limits, dict):
         return False
+    if limits.get("rateLimitReachedType") or limits.get("spendControlReached"):
+        return False
+    # The App Server serializes unchanged fields as null on usage notifications.
+    if (credits := limits.get("credits")) is not None:
+        if not isinstance(credits, dict) or any(
+            credits.get(k) is not False for k in ("unlimited", "hasCredits")
+        ):
+            return False
     windows = [limits[k] for k in ("primary", "secondary") if limits.get(k) is not None]
-    if not windows or not all(
+    if not windows:
+        # CLI 0.177.x also sends a tagged snapshot without window data when a
+        # response carries no rate-limit headers. Never use it for preflight.
+        return (
+            update
+            and limits.get("limitId") == "codex"
+            and {"primary", "secondary", "credits"} <= limits.keys()
+        )
+    return all(
         isinstance(w, dict) and type(w.get("usedPercent")) is int and 0 <= w["usedPercent"] < 100
         for w in windows
-    ):
-        return False
-    return limits.get("extraCredits") is False and not exhausted(limits)
-
-
-def exhausted(data: dict) -> bool:
-    return bool(
-        data.get("rateLimitReachedType")
-        or data.get("spendControlReached")
-        or data.get("credits", {})
-        and (data["credits"].get("unlimited") or data["credits"].get("hasCredits"))
-        or any((data.get(k) or {}).get("usedPercent", 0) >= 100 for k in ("primary", "secondary"))
     )
 
 
@@ -144,10 +158,10 @@ class Turn:
             return
         method, params = frame["method"], frame.get("params") or {}
         if method == "account/rateLimits/updated":
-            if params.get("ordinaryUsageAllowed") is False or exhausted(
-                params.get("rateLimits", {})
+            if params.get("ordinaryUsageAllowed", True) is not True or not _within_limits(
+                params.get("rateLimits"), update=True
             ):
-                self.fail(CodexError("quota", "本轮已触及额度边界，已中断"))
+                self.fail(CodexError("quota", "无法确认仅使用订阅额度，请检查用量和额外付费设置"))
         elif method == "account/updated":
             if self.account_checked or params.get("authMode") != "chatgpt":
                 self.fail(CodexError("auth", "账号状态已变化"))

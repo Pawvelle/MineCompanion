@@ -446,6 +446,66 @@ async def test_mock_revoked_ordinary_usage_interrupts_without_tool(tmp_path):
         tool.assert_not_awaited()
 
 
+@pytest.mark.parametrize(
+    "update",
+    [
+        {"ordinaryUsageAllowed": None},
+        {"rateLimits": {"primary": {"usedPercent": -1}}},
+        {"rateLimits": {"primary": {"usedPercent": True}}},
+        {"rateLimits": {"primary": {}, "secondary": {"usedPercent": 5}}},
+        {"rateLimits": {"primary": None, "secondary": None}},
+        {"rateLimits": {"primary": {"usedPercent": 5}, "credits": {}}},
+        {
+            "rateLimits": {
+                "limitId": "codex",
+                "primary": None,
+                "secondary": None,
+                "credits": None,
+                "spendControlReached": True,
+            }
+        },
+    ],
+)
+async def test_mock_unknown_usage_update_stops_before_next_tool(tmp_path, update):
+    tool = AsyncMock(return_value={"ok": True})
+    async with _active(tmp_path, tool) as (job, _, rpc):
+        rpc.push("account/rateLimits/updated", update)
+        rpc.push("item/tool/call", _CALL, id=42)
+        rpc.push(
+            "turn/completed",
+            {"threadId": "thread1", "turn": {"id": "turn1", "status": "completed"}},
+        )
+        with pytest.raises(CodexError) as exc:
+            await job
+        assert exc.value.code == "quota"
+        tool.assert_not_awaited()
+        assert ("turn/interrupt", {"threadId": "thread1", "turnId": "turn1"}) in rpc.requests
+
+
+async def test_mock_valid_partial_usage_update_can_continue(tmp_path):
+    tool = AsyncMock(return_value={"ok": True})
+    async with _active(tmp_path, tool) as (job, _, rpc):
+        # Real CLI 0.177.x serializes this notification without rate-limit headers.
+        snapshot = {"limitId": "codex", "primary": None, "secondary": None, "credits": None}
+        assert not allowed_usage({**snapshot, "ordinaryUsageAllowed": True, "extraCredits": False})
+        rpc.push("account/rateLimits/updated", {"rateLimits": snapshot})
+        rpc.push(
+            "account/rateLimits/updated",
+            {"rateLimits": {**snapshot, "secondary": {"usedPercent": 5}}},
+        )
+        rpc.push(
+            "account/rateLimits/updated",
+            {"rateLimits": {"primary": {"usedPercent": 21}, "secondary": None}},
+        )
+        rpc.push("item/tool/call", _CALL, id=42)
+        rpc.push(
+            "turn/completed",
+            {"threadId": "thread1", "turn": {"id": "turn1", "status": "completed"}},
+        )
+        assert (await job)["tool_count"] == 1
+        tool.assert_awaited_once()
+
+
 async def test_bad_rpc_frame_cannot_alias_pending_integer(tmp_path):
     failed = []
     rpc = Stdio(lambda _: None, failed.append)

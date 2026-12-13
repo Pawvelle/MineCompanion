@@ -1,16 +1,20 @@
 """Local integrated-server transport is mocked here. This suite never discovers a game."""
 
+import asyncio
 import json
+from contextlib import asynccontextmanager
 from dataclasses import replace
 
 import httpx
 import pytest
 
+from companion.architect import agent
 from companion.architect.archive import Archive
 from companion.architect.blueprint import Blueprint
 from companion.architect.executor import Controls, execute
 from companion.architect.game import FabricGame, GameError
 from companion.architect.site import Plan, locate, survey
+from companion.config import load_settings
 from companion.controller import ApplicationController
 
 
@@ -192,10 +196,6 @@ async def test_unknown_or_water_excludes_site(setup):
 
 
 async def test_preapproval_selection_and_archive_actions(setup, monkeypatch):
-    from contextlib import asynccontextmanager
-
-    from companion.architect import agent
-
     server, game, plan, db, controller = setup
 
     @asynccontextmanager
@@ -246,3 +246,89 @@ async def test_missing_recovery_database_blocks_preflight(setup, tmp_path):
     with pytest.raises(ValueError, match="施工档案"):
         await execute(controller, game, plan, plan.approval(), empty, Controls())
     assert "/authorize" not in server.calls and not server.blocks
+
+
+async def test_verified_plan_rejects_replay_from_stale_snapshot(setup):
+    server, game, plan, db, controller = setup
+    approved = plan.approval()
+    await execute(controller, game, plan, approved, db, Controls())
+    server.calls.clear()
+    with pytest.raises(GameError, match="已完成验收"):
+        await execute(controller, game, plan, approved, db, Controls())
+    assert "/authorize" not in server.calls and "/apply" not in server.calls
+    result = await execute(
+        controller, game, plan, plan.approval(True), db, Controls(), rollback=True
+    )
+    assert result["phase"] == "reverted"
+
+
+@pytest.mark.parametrize("rollback", [False, True])
+async def test_project_version_cannot_drift_from_plan(setup, monkeypatch, rollback):
+    server, game, plan, db, controller = setup
+
+    @asynccontextmanager
+    async def connect():
+        yield game
+
+    monkeypatch.setattr(agent, "connect", connect)
+    if rollback:
+        await execute(controller, game, plan, plan.approval(), db, Controls())
+    project = agent.Project(
+        Blueprint("修订", "mock", {(0, 0, 0): "stone"}),
+        {},
+        plan=plan,
+        activity=db.phases(plan.key),
+    )
+    server.calls.clear()
+    with pytest.raises(GameError, match="蓝图"):
+        await agent.Architect(controller, db).run(
+            project, plan.approval(rollback), Controls(), rollback
+        )
+    assert not project.allowed and not project.reversible
+    assert not server.calls
+
+
+@pytest.mark.parametrize("rollback", [False, True])
+async def test_readback_divergence_never_issues_a_receipt(setup, rollback):
+    server, game, plan, db, controller = setup
+    if rollback:
+        await execute(controller, game, plan, plan.approval(), db, Controls())
+
+    def alter_world(phase, done, total):
+        if phase == "回读验收":
+            server.blocks[plan.origin] = "glass"
+
+    with pytest.raises(GameError, match="1 格与目标不同"):
+        await execute(
+            controller,
+            game,
+            plan,
+            plan.approval(rollback),
+            db,
+            Controls(),
+            rollback=rollback,
+            on_progress=alter_world,
+        )
+    phases = db.phases(plan.key)
+    assert {"mismatches", "failed"} <= phases
+    assert ("reverted" if rollback else "verified") not in phases
+    assert controller.scheduler is None
+
+
+async def test_survival_and_architect_exclude_each_other_during_start_and_cleanup(setup):
+    server, game, _, _, controller = setup
+    config = load_settings("lite", None, {})
+    controller.runner = asyncio.create_task(asyncio.sleep(0))
+    with pytest.raises(GameError, match="停止生存伙伴"):
+        async with controller.architect_session(game):
+            pytest.fail("Architect took over during Companion startup")
+    await controller.runner
+    async with controller.architect_session(game) as scheduler:
+        with pytest.raises(ValueError, match="建筑任务"):
+            await controller.start(config)
+        with pytest.raises(GameError):
+            async with controller.architect_session(game):
+                pytest.fail("A second build took over")
+        assert controller.scheduler is scheduler
+    assert controller.scheduler is None and not scheduler.is_current(0)
+    assert "/authorize" not in server.calls and "/apply" not in server.calls

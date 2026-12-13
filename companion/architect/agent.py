@@ -42,9 +42,13 @@ class Project:
         return Reference(**self.meta["reference"]) if self.meta.get("reference") else None
 
     @property
+    def matches_plan(self) -> bool:
+        return self.plan is not None and self.plan.blueprint.version == self.blueprint.version
+
+    @property
     def allowed(self) -> bool:
         return bool(
-            self.plan
+            self.matches_plan
             and not self.meta.get("draft")
             and self.plan.world.writable
             and not self.activity.intersection({"rollback_start", "verified", "reverted"})
@@ -57,7 +61,7 @@ class Project:
     @property
     def reversible(self) -> bool:
         return bool(
-            self.plan
+            self.matches_plan
             and self.plan.world.writable
             and "intent" in self.activity
             and "reverted" not in self.activity
@@ -435,6 +439,8 @@ class Architect:
     ) -> dict:
         if not project.plan or self.controller.get_status().simulated:
             raise GameError("没有可用的真实世界施工计划")
+        if not project.matches_plan:
+            raise GameError("世界或蓝图已变，请重新勘测")
         if not rollback and not project.allowed:
             raise GameError("无法施工，请检查权限、材料及几何报告")
         try:
