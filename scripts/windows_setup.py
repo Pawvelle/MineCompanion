@@ -1,5 +1,6 @@
 """Build with native Python, then exercise the installed Windows client on a clean runner."""
 
+import argparse
 import ctypes
 import json
 import os
@@ -15,6 +16,7 @@ from tempfile import TemporaryDirectory
 from companion.version import DISPLAY_VERSION, TAG
 from scripts.freeze import WORK, audit, validate_installed
 from scripts.stage_runtime import _verify_machine
+from scripts.windows_runtime import REDIST_HASHES, redist_url, reject_bundled_crt
 
 SCRIPT = Path(__file__).with_name("MineCompanion.iss").resolve()
 MACHINES = {"x64": ("AMD64", 0x8664, "x64os"), "arm64": ("ARM64", 0xAA64, "arm64")}
@@ -77,6 +79,10 @@ def installer(app: Path, version: str, arch: str, out: Path) -> Path:
     client = app / "MineCompanion.exe"
     _verify_machine(client, f"Windows-{MACHINES[arch][0]}")
     audit(app)
+    reject_bundled_crt(app)
+    terms = app / "_internal/licenses/python.txt"
+    if b"Additional Conditions for this Windows binary build" not in terms.read_bytes():
+        raise ValueError("Missing CPython Windows binary terms")
     name = f"MineCompanion-{version}-Windows-{arch}-Setup"
     out = out.resolve()
     if out.is_relative_to(app):
@@ -94,6 +100,8 @@ def installer(app: Path, version: str, arch: str, out: Path) -> Path:
                 f"--define=ReleaseTag={TAG}",
                 f"--define=PayloadVersion={DISPLAY_VERSION}",
                 f"--define=HostArchitecture={MACHINES[arch][2]}",
+                f"--define=RedistUrl={redist_url(arch)}",
+                f"--define=RedistHash={REDIST_HASHES[arch]}",
                 f"--define=PayloadRoot={app}",
                 f"--define=ProductIcon={icon}",
                 *_signing(client),
@@ -117,6 +125,46 @@ def _installed() -> bool:
             return True
     except FileNotFoundError:
         return False
+
+
+def verify_redist(installer_path: Path) -> None:
+    """Exercise the actual downloader without starting Microsoft's installer."""
+    setup = installer_path.resolve(strict=True)
+    match = PACKAGE.fullmatch(setup.name)
+    if not match:
+        raise ValueError("Unexpected Windows installer name")
+    arch = match[2]
+    _native(arch)
+    if _installed():
+        raise RuntimeError("Use a clean Windows account for the download test")
+    with TemporaryDirectory(prefix="MineCompanion 下载校验 ") as tmp:
+        root = Path(tmp)
+        log = root / "setup.log"
+        target = root / "unused"
+        result = subprocess.run(
+            [
+                setup,
+                *SILENT,
+                "/SP-",
+                "/NOICONS",
+                "/VerifyRedistOnly=1",
+                f"/DIR={target}",
+                f"/LOG={log}",
+            ],
+            cwd=root,
+            timeout=300,
+        )
+        # Inno exit code 7 is an intentional stop during PrepareToInstall.
+        marker = f"MineCompanion verified Microsoft download {REDIST_HASHES[arch]}"
+        if (
+            result.returncode != 7
+            or not log.is_file()
+            or marker.encode() not in log.read_bytes().replace(b"\0", b"")
+            or target.exists()
+            or _installed()
+        ):
+            raise RuntimeError(f"Microsoft download validation failed ({result.returncode})")
+        print(marker, flush=True)
 
 
 def _client_env(home: Path) -> dict[str, str]:
@@ -148,6 +196,7 @@ def _client_env(home: Path) -> dict[str, str]:
 def _launch(folder: Path, home: Path, version: str, arch: str, model: Path | None = None) -> None:
     client = folder / "versions" / DISPLAY_VERSION / "MineCompanion.exe"
     _verify_machine(client, f"Windows-{MACHINES[arch][0]}")
+    reject_bundled_crt(client.parent)
     env = _client_env(home)
     report = home / "cache/smoke.json"
     report.unlink(missing_ok=True)
@@ -266,3 +315,9 @@ def smoke(
             if sha256(checked) != ModelSpec.read().sha256:
                 raise RuntimeError("Uninstall changed verified weights")
         print("Windows uninstall and data retention passed", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify-redist", type=Path, required=True, metavar="SETUP.EXE")
+    verify_redist(parser.parse_args().verify_redist)
