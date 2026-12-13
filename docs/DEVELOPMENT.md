@@ -43,6 +43,10 @@ node --test --test-timeout=15000 tests/node/*.test.cjs
 (cd client-mod && ./gradlew --no-daemon build)
 ```
 
+源码测试中，如果游戏数据版本回退到 `fallback`，或提示「缺少游戏连接组件」，
+请确认 Node.js 22 可用，并检查 `bridge/node_modules` 下是否有 `minecraft-data` 和 `mineflayer`。
+缺少这些包时，在仓库根目录运行 `python scripts/setup.py` 安装锁定版本，再重跑测试。
+
 `python -m scripts.check_local_model` 需要本地权重和推理程序，游戏端使用 Mock Bridge。macOS 的 `python -m scripts.check_quick_launch` 使用真实本地进程和模拟游戏连接。运行 `python -m scripts.check_model_ui --download` 会通过 Qt 按钮实测暂停、恢复和取消。加 `--full` 会在独立临时目录下载完整模型、校验并立即测试推理，需先准备引擎。临时目录打印到控制台，供核对文件。这些命令运行源码，安装后的真实按钮测试请用[安装包验收入口](DISTRIBUTION.md#安装后测试选项)。
 
 ## 审查命令
