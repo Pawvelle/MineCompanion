@@ -1,0 +1,106 @@
+"""Small, synthetic distribution fixtures. No network and no installed Qt required."""
+
+import io
+import json
+import tarfile
+from pathlib import Path
+from zipfile import ZipFile
+
+import pytest
+
+from scripts import notices
+
+
+def _npm_fixture(bridge: Path, declared: str = "MIT") -> Path:
+    package = bridge / "node_modules/vec3"
+    package.mkdir(parents=True)
+    pin = {"version": "0.1.10", "license": declared}
+    (package / "package.json").write_text(json.dumps(dict(pin, name="vec3")), "utf-8")
+    lock = {
+        "packages": {
+            "": {},
+            "node_modules/vec3": pin,
+            "node_modules/mock-tool": {"dev": True},
+            "node_modules/mock-optional": {"optional": True},
+        }
+    }
+    (bridge / "package-lock.json").write_text(json.dumps(lock), "utf-8")
+    return package
+
+
+def test_includes_npm_license_and_notice_and_rejects_drift(tmp_path):
+    package = _npm_fixture(tmp_path)
+    (package / "LICENSE").write_text("Mock license", "utf-8")
+    (package / "NOTICE.md").write_text("Mock notice", "utf-8")
+    components = notices._npm_notices(tmp_path, tmp_path)
+    assert [entry["name"] for entry in components] == ["vec3"]
+    text = (tmp_path / "npm.txt").read_text("utf-8")
+    assert "Mock license" in text and "Mock notice" in text
+    (package / "package.json").write_text('{"name":"vec3","version":"9"}', "utf-8")
+    with pytest.raises(ValueError, match="metadata differs"):
+        notices._npm_notices(tmp_path, tmp_path)
+
+
+def test_unknown_bsd_terms_require_review(tmp_path):
+    _npm_fixture(tmp_path, "BSD")
+    notices._npm_notices(tmp_path, tmp_path)
+    assert "vec3@0.1.10" in (tmp_path / "REVIEW.txt").read_text("utf-8")
+    assert "BSD-3-Clause" not in (tmp_path / "npm.txt").read_text("utf-8")
+
+
+def test_qt_notices_read_selected_text_without_unpacking(tmp_path, monkeypatch):
+    archive = tmp_path / "mock.tar.xz"
+    with tarfile.open(archive, "w:xz") as files:
+        for name in (
+            "LICENSES/LGPL-3.0-only.txt",
+            "LICENSES/GPL-3.0-only.txt",
+            "LICENSES/CC0-1.0.txt",
+            "sub/qt_attribution.json",
+            "../../NOTICE",
+            "secret.txt",
+        ):
+            data = f"Mock {name}".encode()
+            entry = tarfile.TarInfo(name)
+            entry.size = len(data)
+            files.addfile(entry, io.BytesIO(data))
+    folder = tmp_path / "licenses"
+    folder.mkdir()
+    monkeypatch.setattr(notices, "_fetch", lambda *args: archive)
+    notices._qt_notices(folder)
+    text = (folder / "qtbase.txt").read_text("utf-8")
+    assert "sub/qt_attribution.json" in text and "secret" not in text
+    assert not (tmp_path / "NOTICE").exists()
+    assert (folder / "LGPL-3.0-only.txt").read_bytes().startswith(b"Mock")
+
+
+def test_inventory_excludes_weights_and_local_paths(tmp_path, monkeypatch):
+    folder = tmp_path / "licenses"
+    folder.mkdir()
+    for name in ("node.txt", "llama.txt", "fabric-api.txt"):
+        (folder / name).write_text("Mock license", "utf-8")
+    (tmp_path / "pyproject.toml").write_text('[project]\nversion="2.0.1"', "utf-8")
+    (tmp_path / "runtime-manifest.json").write_text('{"tag":"mock"}', "utf-8")
+    (tmp_path / "models").mkdir()
+    model = (notices.ROOT / "models/manifest.json").read_bytes()
+    (tmp_path / "models/manifest.json").write_bytes(model)
+    libs = tmp_path / "client-mod/build/libs"
+    libs.mkdir(parents=True)
+    for name, identifier in (
+        ("minecompanion-client-0.1.14", "minecompanion_client"),
+        (f"fabric-api-{notices.FABRIC_VERSION}", "fabric-api"),
+    ):
+        with ZipFile(libs / f"{name}.jar", "w") as archive:
+            metadata = {"id": identifier, "version": "fixture", "license": "Mock"}
+            archive.writestr("fabric.mod.json", json.dumps(metadata))
+    _npm_fixture(tmp_path / "bridge")
+    for method in ("_qt_notices", "_llama_notices", "_native_notices", "_python_notices"):
+        monkeypatch.setattr(notices, method, lambda *args: [])
+    notices.generate(tmp_path)
+    text = (tmp_path / "sbom.json").read_text("utf-8")
+    assert str(tmp_path) not in text
+    bom = json.loads(text)
+    assert bom["metadata"]["component"]["version"] == "2.0.1"
+    (optional,) = [entry for entry in bom["components"] if entry.get("scope") == "optional"]
+    assert optional["hashes"][0]["content"] == json.loads(model)["sha256"]
+    assert "vec3" in (folder / "inventory.tsv").read_text("utf-8")
+    assert not list(tmp_path.rglob("*.gguf"))
