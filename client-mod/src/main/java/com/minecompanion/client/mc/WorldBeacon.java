@@ -20,7 +20,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.world.level.storage.LevelResource;
 
-/** Only immutable public game state crosses from the client thread to the file writer. */
+/** The file worker publishes snapshots. World access always returns to the server thread. */
 final class WorldBeacon {
     private record State(long pid, String minecraft, String mod, String world, String player,
                          boolean integrated, boolean published, int port, String saveKey) {}
@@ -28,6 +28,7 @@ final class WorldBeacon {
     private final long pid = ProcessHandle.current().pid();
     private final Path file = CredentialFile.defaultActiveClientFile()
             .resolveSibling("world-" + pid + ".json");
+    private final Path architectFile = file.resolveSibling("architect-" + pid + ".json");
     private final String minecraft = version("minecraft");
     private final String mod = version(MineCompanionClientMod.MOD_ID);
     private final Gson gson = new Gson();
@@ -35,11 +36,12 @@ final class WorldBeacon {
             Executors.newSingleThreadExecutor(Thread.ofPlatform().daemon().factory());
     private final AtomicBoolean pending = new AtomicBoolean();
     private IntegratedServer previous;
-    private String world = "";
+    private volatile String world = "";
     private long next;
     // Accessed only on the serialized file writer. Never publish the path or seed.
     private String cachedWorld;
     private String cachedKey;
+    private ArchitectHttp architect;
 
     static String saveKey(Path directory) {
         if (directory == null) return null;
@@ -79,23 +81,62 @@ final class WorldBeacon {
         boolean published = server != null && server.isPublished();
         String session = world;
         String player = playing ? mc.player.getGameProfile().name() : "";
+        UUID localPlayer = playing ? mc.player.getUUID() : null;
         int port = published ? server.getPort() : 0;
         Path root = server == null ? null : server.getWorldPath(LevelResource.ROOT);
         writer.execute(() -> {
             try {
                 if (!session.equals(cachedWorld)) {
+                    closeArchitect();
                     cachedKey = saveKey(root);
                     cachedWorld = session;
                 }
                 var state = new State(pid, minecraft, mod, session, player, root != null,
                         published, port, cachedKey);
                 publish(file, gson.toJson(state));
+                if (server != null && cachedKey != null && "26.1".equals(minecraft)
+                        && session.equals(world)) {
+                    publishArchitect(server, localPlayer, session);
+                }
             } catch (IOException | SecurityException ignored) {
                 // The launcher expires old snapshots and offers manual setup.
             } finally {
                 pending.set(false);
             }
         });
+    }
+
+    private void publishArchitect(IntegratedServer server, UUID localPlayer, String session) {
+        try {
+            if (architect == null) {
+                var service = new ArchitectService(session, cachedKey);
+                architect = new ArchitectHttp((path, data) -> {
+                    long received = System.nanoTime();
+                    return server.submit(() -> {
+                        if (!session.equals(world) || System.nanoTime() - received > 4_000_000_000L) {
+                            throw new ArchitectService.ErrorResponse(409, "session_expired");
+                        }
+                        return service.request(path, data, new ArchitectWorld(server, localPlayer));
+                    });
+                });
+            }
+            publish(architectFile, architect.credential(pid, session, cachedKey));
+        } catch (IOException | RuntimeException | LinkageError unavailable) {
+            // A restricted runtime might omit jdk.httpserver. Keep the chat beacon alive.
+            closeArchitect();
+        }
+    }
+
+    private void closeArchitect() {
+        if (architect != null) {
+            architect.close();
+            architect = null;
+        }
+        try {
+            if (!Files.isSymbolicLink(architectFile.getParent())) Files.deleteIfExists(architectFile);
+        } catch (IOException | SecurityException ignored) {
+            // Old credentials are unusable once their world session ends.
+        }
     }
 
     static void publish(Path file, String json) throws IOException {
@@ -117,7 +158,9 @@ final class WorldBeacon {
     }
 
     void close() {
+        world = "";
         writer.execute(() -> {
+            closeArchitect();
             try {
                 Files.deleteIfExists(file);
             } catch (IOException ignored) {
