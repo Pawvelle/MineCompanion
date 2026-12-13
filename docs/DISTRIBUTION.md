@@ -21,7 +21,7 @@
 
 ## 本机构建
 
-在目标架构上使用干净的 Git 检出和独立测试账号，每次构建使用空的 `dist/release/`。Windows 测试实际安装、覆盖并卸载程序，检测到已有安装会中止。设置 `JAVA_HOME` 指向 JDK 25，确认可执行 Git 和 npm。运行 Mod 安装测试前退出游戏及其他 Java 进程。先安装构建依赖，再运行下列命令。
+在目标架构上使用干净的 Git 检出和独立测试账号，每次构建使用空的 `dist/release/`。Windows 测试实际安装、覆盖并卸载程序，检测到已有安装会中止。设置 `JAVA_HOME` 指向 JDK 25，确认可执行 Git 和 npm。运行 Mod 安装测试前退出游戏及其他 Java 进程。在 macOS 上执行下列命令。
 
 ```sh
 python -m venv .venv
@@ -47,7 +47,7 @@ python -m scripts.license_archive
 | 命令 | 作用 |
 | --- | --- |
 | `python -m scripts.release` | 构建并安装当前平台的客户端，无模型启动，检查版本、引擎、Bridge 和退出行为。 |
-| `python -m scripts.release --exercise-ui` | 额外在隔离实例中安装两个真实 JAR，验证更新、文件占用或只读失败后的回滚、修复和备份。 |
+| `python -m scripts.release --exercise-ui` | 额外在隔离实例中安装两个真实 JAR，验证更新、第二份 JAR 写入失败后的回滚、修复和备份。 |
 | `python -m scripts.release --download` | 包含上项。通过已安装的 Qt 界面取消下载、暂停、退出、重新启动并续传完整模型，校验后立即推理。再次安装或替换应用后检查复用，并在另一个配置中导入同一外部文件。每个平台会下载约 3.03 GB。 |
 | `python -m scripts.release --model "/absolute/path/to/model.gguf"` | 用已有外部模型在移动或覆盖安装后测试真实推理。模型不进入安装包。 |
 | `python -m scripts.freeze` | 只生成展开的应用，重建 `dist/MineCompanion` 或 Mac 应用。勿在这些目录保留个人文件。 |
@@ -79,11 +79,15 @@ python -m scripts.license_archive
 
 | 触发方式 | 范围 |
 | --- | --- |
-| 向 `main` 推送或提交 Pull Request | 运行代码回归，默认不下载模型。 |
-| 手动 `workflow_dispatch`、推送 `v*` 标签，或推送的末次提交消息明确含 `[preview-build]` | 对同一提交构建 macOS ARM64、Windows x64 和 Windows ARM64 三种安装包并进行安装验证。 |
+| 向 `main` 推送或向 `main` 提交 Pull Request | 运行代码回归，默认不下载模型。 |
+| 手动 `workflow_dispatch`、推送 `v*` 标签，或推送的末次提交消息明确含 `[preview-build]` | 对同一提交构建 macOS ARM64、Windows x64 和 Windows ARM64 三种安装包并进行安装验证。标签必须与版本模块生成的标识相同。 |
 | 手动构建勾选 `real_model`，或在 `[preview-build]` 旁加上 `[real-model]` | 在打包任务中另行执行安装后真实下载和推理。检查该步骤的结果，跳过时不得计为通过。 |
 
-`MC_PREVIEW_RECIPIENT` 只填写 age 收件人公钥。配置后，内部候选产物仅以 age 加密形式上传，保留 1 天。解密私钥留在受控本机，不能写入仓库、工作流或日志。未配置公钥时不上传候选安装包。模型、账号、存档、密钥和个人配置均不进入候选归档。工作流不会创建标签或发布 GitHub Release。
+打包时，Gradle 单独生成的项目 Mod JAR 通过 `fabric-client` 在任务间传递，保留 1 天。三种安装包均执行 `--exercise-ui` 对应检查。每个目标额外执行一次完整模型测试时，三个任务合计下载约 9.1 GB 模型数据。
+
+仓库变量 `MC_PREVIEW_RECIPIENT` 只填写 age 收件人公钥。配置后，[加密脚本](../scripts/seal_candidate.py) 核对归档文件清单、构建身份、大小和 SHA-256，安装包及配套资料仅以 `dist/private/*.zip.age` 上传，保留 1 天。未配置公钥时不上传候选安装包。受控本机解密后，先核对 `*.build.json` 中的 `tag`、`commit`、`clean` 与所有校验文件，再用于内部验收。
+
+解密私钥留在受控本机，不能写入仓库、工作流或日志。模型、账号、存档、密钥和个人配置均不进入候选归档。工作流不会创建标签或发布 GitHub Release。
 
 ## 签名与发布边界
 
