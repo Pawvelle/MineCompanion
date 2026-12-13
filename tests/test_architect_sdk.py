@@ -84,3 +84,20 @@ def test_published_example_and_surface_voxelization():
 def test_sdk_rejects_budget_overrun_unknown_state_and_id_conflicts(source):
     with pytest.raises(ValueError):
         compile_program("样例", source)
+
+
+def test_documented_arcade_revisions_are_replayable():
+    from pathlib import Path
+
+    path = Path(__file__).parents[1] / "docs" / "architect" / "BUILDING_SDK.md"
+    blocks = path.read_text(encoding="utf-8").split("```python\n")[1:]
+    program, upper = (part.partition("\n```")[0] for part in blocks)
+    first = compile_program("多开间柱廊", program).blueprint
+    assert first.size == (55, 29, 17) and len(first.blocks) == 7150
+    program = program.replace("28 - abs(z-8)", "35 - abs(z-8)")
+    final = compile_program("多开间柱廊", program.replace("for x in range(55):", upper))
+    assert final.blueprint.size == (55, 36, 17) and len(final.blueprint.blocks) == 8922
+    assert (
+        final.blueprint.version
+        == "12d86af18f4288f1c1ea7655556932ca9cf796220a0f8036947507dc35f8d039"
+    )
