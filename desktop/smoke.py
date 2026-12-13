@@ -101,6 +101,27 @@ def smoke(args: list[str]) -> int:
                     raise RuntimeError("installed import failed")
             result = asyncio.run(probe(args[0] if args else None))
             result["imported"] = imported
+            if not args:
+                window._navigate(9)
+                panel = window.workbench
+                panel.auto.setChecked(False)
+                panel.online.setChecked(False)
+                panel.prompt.setCurrentText("胡夫金字塔")
+                panel.height_box.setValue(32)
+                panel.create.click()
+                end = time.monotonic() + 30
+                while time.monotonic() < end and (panel.future or not panel.view.frame):
+                    app.processEvents()
+                    time.sleep(0.01)
+                if (
+                    not panel.project
+                    or not panel.project.meta["review"]["passed"]
+                    or not panel.view.frame
+                    or panel.build.isEnabled()
+                    or panel.undo.isEnabled()
+                ):
+                    raise RuntimeError("Installed offline Architect preview failed")
+                result["architect_preview"] = panel.project.blueprint.version
     finally:
         window.close()
         end = time.monotonic() + 12

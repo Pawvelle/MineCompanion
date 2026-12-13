@@ -138,6 +138,7 @@ class Window(QMainWindow):
         shell.setContentsMargins(0, 0, 0, 0)
         shell.setSpacing(0)
         self.pages = QStackedWidget()
+        self.workbench = None
         self.tabs = QStackedWidget()
         self.icon_buttons: dict[QPushButton, str] = {}
         self.field_icons: dict[QLabel, str] = {}
@@ -245,7 +246,14 @@ class Window(QMainWindow):
 
     def _navigate(self, index: int) -> None:
         self.opening.dismiss()
-        if index >= 2:
+        if index == 9:
+            if self.workbench is None:
+                from .architect import Workbench
+
+                self.workbench = Workbench(self.worker, lambda: self._navigate(0))
+                self.pages.addWidget(self.workbench)
+            self.pages.setCurrentWidget(self.workbench)
+        elif index >= 2:
             self.tabs.setCurrentIndex(index - 2)
             self.pages.setCurrentIndex(1)
         else:
@@ -254,7 +262,10 @@ class Window(QMainWindow):
     def _sync_navigation(self) -> None:
         section = self.tabs.currentIndex()
         page = self.pages.currentIndex()
-        self.sidebar.setVisible(page != 0)
+        self.sidebar.setVisible(page in (1, 2))
+        if page == 3:
+            self.column.setContentsMargins(22, 16, 22, 18)
+            return
         # The update badge is only visible in settings. Keep JAR inspection off the
         # normal home → launch → exit path, including very short launcher sessions.
         if page == 1 and not self.simulated and not self.prism_checked:
@@ -293,7 +304,11 @@ class Window(QMainWindow):
         if self.simulated:
             header.addWidget(label("  模拟模式", "caption"))
         header.addStretch()
-        for symbol, title, page in (("logs", "日志", 1), ("settings", "设置", 2)):
+        for symbol, title, page in (
+            ("cube", "建筑工作台", 9),
+            ("logs", "日志", 1),
+            ("settings", "设置", 2),
+        ):
             button = QPushButton(" " + title)
             button.setObjectName("quiet")
             button.setAccessibleName(title)
@@ -1228,7 +1243,9 @@ class Window(QMainWindow):
                 if not watcher.cancelled():
                     watcher.result()
 
-    async def _shutdown(self) -> None:
+    async def _shutdown(self, construction=None) -> None:
+        if construction is not None:
+            await asyncio.gather(asyncio.wrap_future(construction), return_exceptions=True)
         if self._probe:
             probe = self._probe
             probe.cancel()
@@ -1528,7 +1545,8 @@ class Window(QMainWindow):
         if self.closing is None:
             self.setEnabled(False)
             self.local_models.shutdown()
-            self.closing = self.worker.submit(self._shutdown)
+            construction = self.workbench.shutdown() if self.workbench else None
+            self.closing = self.worker.submit(self._shutdown, construction)
 
 
 def main() -> int:
