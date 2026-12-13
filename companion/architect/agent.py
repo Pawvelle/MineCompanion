@@ -11,12 +11,14 @@ from ..controller import ApplicationController
 from . import formats, geodata, research, voxelizer
 from .archive import Archive
 from .blueprint import Blueprint
-from .design import brief, compile_recipe
+from .briefing import evidence
+from .design import brief, compile_overview, patch_recipe
 from .executor import Controls, execute
 from .game import connect
 from .inspection import inspect_build
 from .knowledge import guides
 from .landmarks import Reference, identify, reconstruct
+from .precision import evaluate, recolour, study
 from .quality import review
 from .site import Plan, Survey, locate, survey
 
@@ -79,6 +81,29 @@ def imported(path: Path, height: int, solid: bool) -> tuple[Blueprint, dict]:
 
 
 def fit(ref: Reference, height: int, site: Survey | None) -> Project:
+    if ref.family == "cathedral" and ref.sources and height >= 120:
+        if type(height) is not int or height > 192:
+            raise ValueError("高精度教堂支持 120–192 格，建议使用 144 格")
+        attempts = []
+        first = None
+        # Keep fine features. Smaller versions must pass the same independent audit.
+        for h in (height, *(n for n in (168, 144, 132, 120) if n < height)):
+            bp, meta = study(ref, h)
+            meta.update(requested_height=height, attempts=attempts)
+            project = Project(bp, meta)
+            first = first or project
+            attempt = {"height": h, "blocks": len(bp.blocks), "review": meta["review"]["passed"]}
+            attempts.append(attempt)
+            if not site:
+                return project
+            if not attempt["review"]:
+                attempt["reason"] = meta["review"]["summary"]
+                continue
+            try:
+                return replace(project, plan=locate(bp, site))
+            except GameError as exc:
+                attempt["reason"] = str(exc)
+        return replace(first, message="未找到通过检查的高精度选址。保留原高度预览。")
     limit = height
     if site:
         limit = min(
@@ -121,6 +146,52 @@ def fit(ref: Reference, height: int, site: Survey | None) -> Project:
     return replace(result, message=error)
 
 
+def _review(ref: Reference, bp: Blueprint, meta: dict) -> dict:
+    if ref.family == "cathedral" and meta.get("route") in ("metric", "reference_recipe"):
+        return evaluate(bp)
+    if meta.get("route") == "reference_recipe":
+        if bp.size[1] < 12 or any(min(p[i] for p in bp.blocks) > 0 for i in range(3)):
+            return dict(
+                passed=False,
+                checks={"参考坐标": False},
+                metrics={"size": bp.size},
+                summary="需复核 · 整体需对齐原点，高度至少 12 格。",
+            )
+        try:
+            return review(ref, bp.blocks)
+        except (ValueError, KeyError, IndexError, ZeroDivisionError):
+            return dict(
+                passed=False,
+                checks={"可测量": False},
+                metrics={"size": bp.size},
+                summary="当前草稿缺少完整参照面，仅供预览和修订。",
+            )
+    return review(ref, bp.blocks)
+
+
+def _restore_recipe(bp: Blueprint, meta: dict) -> None:
+    """Old transformed archives can retain their pre-transform recipe."""
+    if "recipe" not in meta:
+        return
+    try:
+        rebuilt, overview = compile_overview(bp.name, meta["recipe"])
+        if rebuilt.version == bp.version:
+            meta["assembly"] = overview
+            return
+    except (ValueError, TypeError):
+        pass
+    meta.pop("recipe", None)
+    meta.pop("assembly", None)
+    meta["edit_warning"] = "原配方与蓝图不匹配，已停用该配方的续改。"
+
+
+def _revision(old: Project, operation: dict) -> dict:
+    meta = {**old.meta, "revision": operation}
+    for name in ("last_result", "comparison", "reviews", "attempts"):
+        meta.pop(name, None)
+    return meta
+
+
 class Architect:
     def __init__(self, controller: ApplicationController, archive: Archive | None = None):
         self.controller = controller
@@ -145,6 +216,7 @@ class Architect:
         solid: bool = False,
         recipe: dict | None = None,
         stats: dict | None = None,
+        reference: Reference | None = None,
     ) -> Project:
         if not text.strip() or len(text) > 8192:
             raise ValueError("请输入有效的建筑名称或需求")
@@ -178,8 +250,17 @@ class Architect:
             project = await asyncio.to_thread(fit, ref, height, site)
         elif mode == "design":
             spec = recipe if recipe is not None else brief(text)
-            bp = await asyncio.to_thread(compile_recipe, text[:80], spec)
-            project = Project(bp, dict(recipe=spec, usage=stats or {}, description=text[:512]))
+            bp, assembly = await asyncio.to_thread(compile_overview, text[:80], spec)
+            meta = dict(recipe=spec, assembly=assembly, usage=stats or {}, description=text[:512])
+            if reference:
+                meta.update(
+                    reference=asdict(reference),
+                    evidence=evidence(reference),
+                    route="reference_recipe",
+                    scale=bp.size[1] / reference.height_m,
+                )
+                meta["review"] = await asyncio.to_thread(_review, reference, bp, meta)
+            project = Project(bp, meta)
         elif mode == "import":
             bp, meta = await asyncio.to_thread(imported, Path(text), height, solid)
             project = Project(bp, meta)
@@ -232,9 +313,10 @@ class Architect:
         bp = await asyncio.to_thread(old.blueprint.transform, turns, mirror, materials)
         if bp.version == old.blueprint.version:
             raise ValueError("变换后蓝图没有变化，保留当前方案。")
-        meta = {**old.meta, "revision": dict(turns=turns, mirror=mirror, materials=materials)}
-        for field_name in ("last_result", "comparison", "reviews"):
-            meta.pop(field_name, None)
+        meta = _revision(old, dict(turns=turns, mirror=mirror, materials=materials))
+        # A global transform bakes the geometry. Never expose stale coordinates for editing.
+        for key in ("assembly", "parts", "spans", "layout", "recipe"):
+            meta.pop(key, None)
         if old.reference:
             before, flipped = meta.get("orientation", (0, False))
             rotation = (turns + (-before if mirror else before)) % 4
@@ -242,9 +324,39 @@ class Architect:
             normalized = await asyncio.to_thread(
                 lambda: bp.transform(-rotation).transform(mirror=flipped ^ mirror)
             )
-            meta["review"] = await asyncio.to_thread(review, old.reference, normalized.blocks)
+            meta["review"] = await asyncio.to_thread(_review, old.reference, normalized, meta)
         return await self.save(
             Project(bp, meta, previous=old.blueprint, message="方案已更新，请重新勘测并授权")
+        )
+
+    async def revise_part(self, old: Project, key: str, source: str, target: str) -> Project:
+        meta = _revision(old, dict(part=key, source=source, target=target))
+        bp = await asyncio.to_thread(recolour, old.blueprint, meta, key, source, target)
+        return await self.save(
+            Project(bp, meta, previous=old.blueprint, message="局部材料已调整，请重新勘测并授权")
+        )
+
+    async def patch(self, old: Project, changes: list[dict]) -> Project:
+        if not old.meta.get("recipe"):
+            raise ValueError("当前蓝图不含可编辑配方")
+        recipe = await asyncio.to_thread(patch_recipe, old.meta["recipe"], changes)
+        return await self.redesign(old, recipe)
+
+    async def redesign(self, old: Project, recipe: dict, usage: dict | None = None) -> Project:
+        if not old.meta.get("recipe"):
+            raise ValueError("需要可编辑的原始配方")
+        bp, assembly = await asyncio.to_thread(compile_overview, old.blueprint.name, recipe)
+        if bp.version == old.blueprint.version:
+            raise ValueError("修订没有改变蓝图")
+        meta = _revision(old, dict(parent=old.blueprint.version, model=usage is not None))
+        meta.update(recipe=recipe, assembly=assembly, usage=usage or {})
+        if old.reference:
+            meta["scale"] = bp.size[1] / old.reference.height_m
+            meta["review"] = await asyncio.to_thread(_review, old.reference, bp, meta)
+        return await self.save(
+            Project(
+                bp, meta, previous=old.blueprint, message="配方已调整，请检查版本差异并重新勘测"
+            )
         )
 
     async def reopen(
@@ -255,6 +367,9 @@ class Architect:
         if previous_plan:
             meta = previous_plan.get("meta", meta)
             parent = previous_plan.get("parent", parent)
+        elif not parent:
+            parent = await asyncio.to_thread(self.archive.parent, version)
+        await asyncio.to_thread(_restore_recipe, bp, meta)
         previous = (await asyncio.to_thread(self.archive.load, parent))[0] if parent else None
         project = Project(bp, meta, previous=previous, message="本地档案 · 请勘测后重新审批")
         if prior := await asyncio.to_thread(self.archive.summary, version):

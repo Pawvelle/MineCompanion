@@ -164,6 +164,22 @@ class Cathedral(Masonry):
                     self.column(self.inner, self.deck, self.shoulder, z, ASHLAR)
                     self.put(self.inner - 1, self.vault, z, MOULD)
 
+    def web(self, a: int, b: int) -> None:
+        """Intersect two pointed barrels above one bay, preserving the ribs below."""
+        heights = {}
+        for x in range(self.inner + 1, int(self.mid) + 1):
+            transverse = pointed((self.mid - x) / (self.mid - self.inner))
+            for z in range(a, b + 1):
+                along = pointed((2 * z - a - b) / (b - a))
+                rise = (self.vault - self.shoulder) * max(transverse, along)
+                heights[x, z] = self.shoulder + round(rise) + 1
+        for (x, z), y in heights.items():
+            # Fill only upward at stair steps to keep the soffit height.
+            upper = max(
+                y, *(heights.get(q, y) for q in ((x - 1, z), (x + 1, z), (x, z - 1), (x, z + 1)))
+            )
+            self.column(x, y, upper, z, ASHLAR)
+
     def ribs(self):
         self.begin("nave/ribs")
         mid = int(self.mid)
@@ -176,11 +192,18 @@ class Cathedral(Masonry):
                         if y <= self.m(6.5) or y in (self.sill, self.deck, self.shoulder):
                             for i, j in ((-1, 0), (1, 0), (0, -1), (0, 1)):
                                 self.put(x + i, y, z + j, MOULD if y in (1, self.m(6.5)) else SHADE)
+                # The outer supports divide side chapels. They are not a third
+                # continuous, freestanding arcade along each side of the nave.
+                if self.bell_depth < z < self.start or self.end < z < self.east:
+                    for x in range(self.wall + 1, self.aisle):
+                        self.column(x, 1, self.sill, z, ASHLAR)
+                        self.put(x, self.m(6.5), z, MOULD)
                 self.arc((self.inner, z), (self.outer, z), self.m(6.5), self.m(4))
                 self.arc((self.outer, z), (self.aisle, z), self.m(6.5), self.m(3.6))
             for a, b in zip(segments, segments[1:]):
                 if not a:
                     continue
+                self.web(a, b)
                 for x in (self.inner, self.outer, self.aisle):
                     self.arc((x, a), (x, b), self.m(6.5), self.sill - self.m(6.5))
                 self.arc((self.inner, a), (self.inner, b), self.m(14), self.m(4))
@@ -201,6 +224,24 @@ class Cathedral(Masonry):
                             self.line(last, p, MOULD)
                         last = p
                 self.put(mid, self.vault, m, GILT)
+        self.web(self.start, self.end)
+        for z in (self.start, self.end):
+            self.arc(
+                (self.inner, z),
+                (self.w - 1 - self.inner, z),
+                self.shoulder,
+                self.vault - self.shoulder,
+            )
+            # Mirror the two diagonal crossing ribs about the nave axis.
+            last = None
+            for x in range(self.inner, int(self.mid) + 1):
+                t = (x - self.inner) / (int(self.mid) - self.inner)
+                y = self.shoulder + round((self.vault - self.shoulder) * pointed(1 - t))
+                p = (x, y, round(z + (self.centre - z) * t))
+                if last:
+                    self.line(last, p, MOULD)
+                last = p
+        self.put(mid, self.vault, self.centre, GILT)
         for z in range(self.layout.bays[1], self.east + 1):
             if not self.start < z < self.end:
                 self.put(mid, self.vault, z, SHADE)

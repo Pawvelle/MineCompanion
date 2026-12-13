@@ -12,6 +12,10 @@ from .landmarks import Reference
 from .reference_audit import assess
 
 
+class EmptyDetail(ValueError):
+    """A subtractive DSL component may have no visible cells until edited."""
+
+
 def detail(bp: Blueprint, meta: dict, key: str) -> Blueprint:
     """Rebase the selected masonry or the assembled neighbourhood of one DSL instance."""
     if "parts" in meta:
@@ -27,7 +31,7 @@ def detail(bp: Blueprint, meta: dict, key: str) -> Blueprint:
             if all(a - 1 <= v <= b + 1 for a, v, b in zip(lo, p, hi, strict=True))
         }
     if not points:
-        raise ValueError("构件所在区域没有可见方块")
+        raise EmptyDetail("构件所在区域没有可见方块")
     ox, oy, oz = map(min, zip(*points, strict=True))
     return Blueprint(
         key, "局部检查", {(x - ox, y - oy, z - oz): bp.blocks[x, y, z] for x, y, z in points}

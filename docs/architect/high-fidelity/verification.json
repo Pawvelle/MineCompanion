@@ -1,0 +1,89 @@
+[
+  {
+    "trial": "A3",
+    "version": "a1b5005045f6efb08b0aedd03d6e1b7d401570527154a784baa4595efb066be3",
+    "size": [
+      72,
+      144,
+      190
+    ],
+    "count": 149678,
+    "survey": 66049,
+    "build": {
+      "ground_changes": 1126,
+      "light": "指定范围普查共 37878 点、95 层，方块光均值 1.76，天空光均值 6.29。",
+      "phase": "verified",
+      "checked": 149678,
+      "changed": 149678,
+      "seconds": 7.823,
+      "mismatches": 0
+    },
+    "undo": {
+      "ground_changes": 2157,
+      "light": null,
+      "phase": "reverted",
+      "checked": 149678,
+      "changed": 149678,
+      "seconds": 6.876,
+      "mismatches": 0
+    }
+  },
+  {
+    "trial": "B4",
+    "version": "85a0c18f94a8ca859ed19f0df0a9a916492d59feef97b97a9f78f85b12ebe866",
+    "size": [
+      72,
+      144,
+      190
+    ],
+    "count": 124326,
+    "survey": 66049,
+    "build": {
+      "ground_changes": 1147,
+      "light": "指定范围普查共 29296 点、98 层，方块光均值 0.00，天空光均值 7.81。",
+      "phase": "verified",
+      "checked": 124326,
+      "changed": 124326,
+      "seconds": 8.501,
+      "mismatches": 0
+    },
+    "undo": {
+      "ground_changes": 2203,
+      "light": null,
+      "phase": "reverted",
+      "checked": 124326,
+      "changed": 124326,
+      "seconds": 8.25,
+      "mismatches": 0
+    }
+  },
+  {
+    "trial": "B5",
+    "version": "916c2594d89fa82ebfc2fa98d1cb95d29cb90139e106fe4bc703c9c752fe9f72",
+    "size": [
+      72,
+      144,
+      190
+    ],
+    "count": 130722,
+    "survey": 66049,
+    "build": {
+      "ground_changes": 1433,
+      "light": "指定范围普查共 31282 点、99 层，方块光均值 0.00，天空光均值 7.35。",
+      "phase": "verified",
+      "checked": 130722,
+      "changed": 130722,
+      "seconds": 12.942,
+      "mismatches": 0
+    },
+    "undo": {
+      "ground_changes": 2361,
+      "light": null,
+      "phase": "reverted",
+      "checked": 130722,
+      "changed": 130722,
+      "seconds": 6.961,
+      "mismatches": 0
+    }
+  }
+]

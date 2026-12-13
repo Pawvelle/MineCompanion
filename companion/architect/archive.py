@@ -54,6 +54,12 @@ class Archive:
             return db.execute("""SELECT title,version,parent FROM designs
                 ORDER BY rowid DESC LIMIT 200""").fetchall()
 
+    def parent(self, version: str) -> str | None:
+        """Older plans may carry their own immutable parent. This is the design default."""
+        with closing(self.open()) as db:
+            row = db.execute("SELECT parent FROM designs WHERE version=?", (version,)).fetchone()
+            return row[0] if row else None
+
     def load(self, version: str) -> tuple[Blueprint, dict]:
         with closing(self.open()) as db:
             row = db.execute(
