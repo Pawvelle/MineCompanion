@@ -56,15 +56,15 @@ MineCompanion 以独立角色加入 **Minecraft Java 版**。说一句「帮我�
 
 ## 下载
 
-**[GitHub Releases](https://github.com/Pawvelle/MineCompanion/releases) 暂无 v0.2.0-preview.1 的公开安装包。** 部分内置组件的再分发授权仍待确认。详见[候选版说明](docs/release-0.2.0-preview.1.md#简体中文)和[发行许可说明](docs/DISTRIBUTION_LICENSES.md#unresolved-redistribution-rights)。
+**[下载 v0.2.0-preview.1](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1)** · [教师验收指南](docs/COURSE_ACCEPTANCE.md) · [发行说明](docs/release-0.2.0-preview.1.md#简体中文) · [SHA-256 校验值](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/SHA256SUMS)
 
 三个平台使用同一款独立桌面客户端，内置本地推理引擎、Minecraft 客户端 Mod 和 Fabric API。**安装包不含模型权重，可在客户端按需下载。** 即使没有模型或网络，也能打开客户端。无需安装 Conda、Python、Node.js，也无需打开终端。Minecraft 和游戏启动器需自行准备。
 
-| 电脑 | 内部测试安装包 |
+| 电脑 | 预览版安装包 |
 | --- | --- |
-| Apple 芯片的 Mac，macOS 15 或更高版本 | `MineCompanion-0.2.0-macOS-arm64.dmg` |
-| Windows 11，Intel 或 AMD 处理器，x64 | `MineCompanion-0.2.0-Windows-x64-Setup.exe` |
-| Windows 11，Arm 处理器，ARM64 | `MineCompanion-0.2.0-Windows-arm64-Setup.exe` |
+| Apple 芯片的 Mac，macOS 15 或更高版本 | [MineCompanion-0.2.0-macOS-arm64.dmg](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-macOS-arm64.dmg) |
+| Windows 11，Intel 或 AMD 处理器，x64 | [MineCompanion-0.2.0-Windows-x64-Setup.exe](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-Windows-x64-Setup.exe) |
+| Windows 11，Arm 处理器，ARM64 | [MineCompanion-0.2.0-Windows-arm64-Setup.exe](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-Windows-arm64-Setup.exe) |
 
 ### macOS
 
@@ -72,7 +72,7 @@ MineCompanion 以独立角色加入 **Minecraft Java 版**。说一句「帮我�
 
 ### Windows
 
-在 **设置 → 系统 → 系统信息 → 系统类型** 查看处理器架构。运行对应的安装向导，为当前用户安装，按需创建桌面快捷方式。安装后在开始菜单打开 **MineCompanion**。Arm 电脑通过 Windows 的 x64 仿真运行安装向导，客户端和内置运行环境按原生 ARM64 构建。
+在 **设置 → 系统 → 系统信息 → 系统类型** 查看处理器架构。运行对应的安装向导，为当前用户安装，按需创建桌面快捷方式。如果缺少 Microsoft Visual C++ 运行库，向导会提示从微软下载并校验。请阅读微软许可，按提示安装。此系统组件可能需要管理员批准或重启。安装后在开始菜单打开 **MineCompanion**。Arm 电脑通过 Windows 的 x64 仿真运行安装向导，客户端和内置运行环境按原生 ARM64 构建。
 
 安装包未签名，[Microsoft Defender SmartScreen](https://learn.microsoft.com/zh-cn/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen/) 可能提示应用未经识别，请保持防护开启。两种架构均已在托管运行器上测试，仍需在 Windows 11 个人电脑上验证。
 
@@ -104,9 +104,11 @@ MineCompanion 以独立角色加入 **Minecraft Java 版**。说一句「帮我�
 4. 启动同一实例，进入单人世界。仅在可信网络下按 **Esc → 对局域网开放 → 创造一个局域网世界**。无需开启作弊，每次重新进入存档后需再次开放。
 5. 在 MineCompanion 首页核对自动识别的玩家和所选模型。若世界要求认证，请在 **设置 → 游戏连接** 选择 **微软账号**，为伙伴准备另一个拥有游戏授权的账号。点 **启动伙伴**，按提示完成微软登录。伙伴加入后，回到游戏，关闭其他菜单，按 **G**。
 
+**第一次启动伙伴时请联网。** 客户端会直接从 npm 官方源获取并校验[三个连接组件](docs/BRIDGE_LICENSES.md)，下载约 27 MB，需预留 600 MB。之后可复用缓存，无需手动安装。
+
 默认的「离线局域网」仅适用于允许离线身份和机器人加入的环境。模型可离线推理，Minecraft 的账号认证要求仍然适用。
 
-> **候选版验证范围。** 已在 macOS 上的 Minecraft 26.1 中加载 Mod、打开 G 和 Y 聊天界面并识别局域网端口。测试世界要求账号认证，本版尚未验证伙伴使用第二个账号加入世界、实际对话及游戏内任务。
+> **预览版验证范围。** 已在 macOS 上的 Minecraft 26.1 中加载 Mod、打开 G 和 Y 聊天界面并识别局域网端口。测试世界要求账号认证，本版尚未验证伙伴使用第二个账号加入世界、实际对话及游戏内任务。
 
 ## 一起游玩
 
@@ -168,5 +170,7 @@ MineCompanion 以独立角色加入 **Minecraft Java 版**。说一句「帮我�
 **研究参考。** 交互与寻路参考了 [Numen AI](https://github.com/Dwinovo/minecraft-numen) 和 [Baritone](https://github.com/cabaletta/baritone)。运行时设计研究了 [LangChain](https://github.com/langchain-ai/langchain)、[LangGraph](https://github.com/langchain-ai/langgraph)、[OpenAI Agents SDK](https://github.com/openai/openai-agents-python)、[AutoGen](https://github.com/microsoft/autogen)、[CrewAI](https://github.com/crewAIInc/crewAI)、[Pydantic AI](https://github.com/pydantic/pydantic-ai) 与 [Google ADK](https://github.com/google/adk-python)。这些项目仅用于研究，无需安装。[相关论文与设计取舍](docs/agent-v3/situated-research.md)
 
 ## 许可证
+
+本版以 LGPLv3 使用 Qt、PySide6 与 Shiboken 6.11.1。你可以替换兼容的修改版动态库，也可以为调试这些修改而对应用进行逆向工程。
 
 MineCompanion 采用 [MIT 许可证](LICENSE)。第三方组件各自保留原授权，详见[发行许可与源码说明](docs/DISTRIBUTION_LICENSES.md)。本项目为非官方项目，与 Mojang 和 Microsoft 无隶属关系，未获其赞助或背书。

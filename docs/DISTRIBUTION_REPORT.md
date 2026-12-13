@@ -1,8 +1,24 @@
 # MineCompanion v0.2.0-preview.1 验证范围
 
-安装版本为 `0.2.0`。本页记录验证方法和已观察到的行为。不同构建的结果分别注明，最终候选须按同一 Git 提交、版本标识和各自的 SHA-256 核验。详细证据在构建机的 `dist/verification/preview/` 本地留存。本页记录首次发行前的候选构建。有关重新编译的推理引擎及独立获取的组件，请参阅[发行许可说明](DISTRIBUTION_LICENSES.md)。
+## 公开预览版
 
-## 客户端和模型
+[安装包与 SHA256SUMS](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1) 对应[构建提交 91f2a8c](https://github.com/Pawvelle/MineCompanion/commit/91f2a8cb05700aa4fa01525e001a303d01ff209e)。安装程序内部版本为 `0.2.0`。本次保留模型和 Agent 协议，调整首次连接依赖、Windows 系统运行库及同一版本推理引擎的编译选项。[再分发说明](DISTRIBUTION_LICENSES.md) · [教师验收指南](COURSE_ACCEPTANCE.md)
+
+| 安装包 | 字节 | 验证范围 |
+| --- | ---: | --- |
+| macOS ARM64 | 102,154,273 | 本机 M4。DMG 校验、挂载安装、移动、无模型启动、Mod 修复及回滚、真实 GGUF 推理，Metal 卸载 33/33 层。另在禁外网和源码访问的副本上测试推理与已缓存的 Bridge，并替换 Qt offscreen 平台插件，确认加载后可启动。 |
+| [Windows x64](https://github.com/Pawvelle/MineCompanion/actions/runs/49072524655/job/150949379378) | 64,226,544 | Windows Server 2025 托管运行器。安装、修复覆盖、卸载、用户数据保留、真实模型下载、CPU 推理与微软运行库下载校验。 |
+| [Windows ARM64](https://github.com/Pawvelle/MineCompanion/actions/runs/49072524655/job/150949379405) | 57,649,644 | Windows 11 Arm 托管运行器。同上，x64 向导使用仿真，客户端和引擎为 ARM64。 |
+
+两项 Windows 测试都在已装兼容运行库的机器上完成。另由实际 Setup 下载并校验微软安装程序，校验后退出，没有在运行器上执行第三方安装。缺少运行库的新机仍需[交互式验收](WINDOWS_LICENSES.md#verification-on-disposable-windows-accounts)。未完成个人 Windows 电脑和双账号游戏联机验收。Mac 仅有 ad hoc 签名，未经公证。Windows 安装包未签名。
+
+三个安装包使用同一提交，均不含权重。Mac 的发行 DMG 在本机使用带完整依赖声明的 CPython 构建。Windows EXE 来自上述作业。三份 CycloneDX 1.6 清单通过对应 JSON Schema 验证。各平台随附独立声明和共用的五份 Qt 源码。完整性校验只证明文件与此次发行一致，不能代替发行者签名。
+
+## 前期候选测试
+
+以下记录只对应当时的候选构建。本次未改变的游戏行为沿用这些验收结果。
+
+### 客户端和模型
 
 | 验证对象 | 已观察到的结果与边界 |
 | --- | --- |
@@ -14,7 +30,7 @@
 
 [构建手册](DISTRIBUTION.md#安装后测试选项)区分无模型启动、外部模型推理及安装后下载。完整下载须与[模型清单](../models/manifest.json)所列的固定版本、3,032,091,584 字节和 SHA-256 一致。续传起点须匹配暂停时的字节数，随后检查立即推理、覆盖安装后复用和外部文件导入。只有限制了外网访问的测试才能证明断网推理。
 
-## Minecraft Java 26.1
+### Minecraft Java 26.1
 
 在 macOS 的独立 Loom 实例中，Fabric Loader 0.20.1 加载了桌面应用内的伙伴 Mod 0.1.14 和 Fabric API 0.145.1+26.1。测试驱动通过正常游戏菜单及按键映射操作，仅开放本机回环连接，保留原有认证要求，关闭作弊。
 
