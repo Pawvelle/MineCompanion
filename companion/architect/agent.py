@@ -32,6 +32,10 @@ class Project:
     previous: Blueprint | None = None
     activity: set[str] = field(default_factory=set, compare=False)
 
+    survey: Survey | None = field(default=None, compare=False)
+    choices: tuple[Plan, ...] = field(default=(), compare=False)
+    preview: Blueprint | None = field(default=None, compare=False)
+
     @property
     def reference(self) -> Reference | None:
         return Reference(**self.meta["reference"]) if self.meta.get("reference") else None
@@ -40,9 +44,12 @@ class Project:
     def allowed(self) -> bool:
         return bool(
             self.plan
+            and not self.meta.get("draft")
             and self.plan.world.writable
             and not self.activity.intersection({"rollback_start", "verified", "reverted"})
-            and not self.blueprint.materials.keys() - self.plan.world.materials - {"air"}
+            and not (self.preview or self.blueprint).materials.keys()
+            - self.plan.world.materials
+            - {"air"}
             and self.meta.get("review", {}).get("passed", True)
         )
 
@@ -187,7 +194,16 @@ def _restore_recipe(bp: Blueprint, meta: dict) -> None:
 
 def _revision(old: Project, operation: dict) -> dict:
     meta = {**old.meta, "revision": operation}
-    for name in ("last_result", "comparison", "reviews", "attempts"):
+    for name in (
+        "last_result",
+        "comparison",
+        "reviews",
+        "attempts",
+        "program",
+        "artifacts",
+        "thread",
+        "task_id",
+    ):
         meta.pop(name, None)
     return meta
 
@@ -197,6 +213,7 @@ class Architect:
         self.controller = controller
         self.archive = archive or Archive()
         self.phase = "需求"
+        self._busy = asyncio.Lock()
 
     async def scan(self) -> Survey:
         if self.controller.get_status().simulated:
@@ -217,6 +234,8 @@ class Architect:
         recipe: dict | None = None,
         stats: dict | None = None,
         reference: Reference | None = None,
+        measured: Survey | None = None,
+        draft: bool = False,
     ) -> Project:
         if not text.strip() or len(text) > 8192:
             raise ValueError("请输入有效的建筑名称或需求")
@@ -238,9 +257,9 @@ class Architect:
                     + "\nWikidata CC0 · 候选尺寸未核实\n"
                     + ("\n".join(choices) or "没有可确认的候选")
                 ) from None
-        site = None
+        site = measured
         warning = ""
-        if use_site:
+        if use_site and not site:
             try:
                 site = await self.scan()
             except GameError as exc:
@@ -267,6 +286,8 @@ class Architect:
         else:
             raise ValueError("未知建筑模式")
         project.meta["guides"] = guides(mode, Path(text).name if mode == "import" else text)
+        if draft:
+            return project
         if site and (not ref or project.plan):
             project = await self.place(project, site)
         if warning:
@@ -276,21 +297,33 @@ class Architect:
     async def place(self, project: Project, site: Survey | None = None) -> Project:
         meta = project.meta.copy()
         meta.pop("last_result", None)
-        project = replace(project, activity=set(), meta=meta)
+        project = replace(project, activity=set(), meta=meta, preview=None, choices=(), survey=None)
         try:
             site = site or await self.scan()
+            project = replace(project, survey=site)
             async with connect() as game:
                 if (await game.info()).identity != site.world.identity:
                     raise GameError("勘测后世界已改变")
                 for _ in range(4):
-                    plan = await asyncio.to_thread(locate, project.blueprint, site)
+                    if site.world.terrain >= 2:
+                        from .terrain import candidates
+
+                        plans = await asyncio.to_thread(candidates, project.blueprint, site)
+                        plan = plans[0]
+                    else:
+                        plan = await asyncio.to_thread(locate, project.blueprint, site)
+                        plans = [plan]
                     # A heightmap alone cannot identify an entity standing on the surface.
-                    cells = await game.read(plan.targets())
+                    cells = await game.read(await asyncio.to_thread(plan.targets))
                     occupied = [
-                        p for p, b in cells.items() if b.protected or b.entity or b.state != "air"
+                        p
+                        for p, b in cells.items()
+                        if b.protected or b.entity or b.state != plan.original(p)
                     ]
                     if not occupied:
-                        return replace(project, plan=plan, message="")
+                        return await self.select(
+                            replace(project, choices=tuple(plans), survey=site), plan
+                        )
                     columns = site.columns.copy()
                     for x, _, z in occupied:
                         columns[x, z] = replace(columns[x, z], guarded=True)
@@ -298,6 +331,17 @@ class Architect:
                 raise GameError("候选场地有实体或障碍，请换位置重新勘测")
         except GameError as exc:
             return replace(project, plan=None, message=str(exc))
+
+    async def select(self, project: Project, plan: Plan) -> Project:
+        if (
+            not any(plan is p for p in project.choices)
+            or project.blueprint.version != plan.blueprint.version
+            or project.activity
+        ):
+            raise GameError("候选与蓝图不匹配，须重新勘测")
+        preview = await asyncio.to_thread(plan.preview)
+        await asyncio.to_thread(lambda: (plan.key, plan.count, preview.materials, preview.version))
+        return replace(project, plan=plan, preview=preview, message="")
 
     async def save(self, project: Project) -> Project:
         self.phase = "检查结构与资料"
@@ -383,13 +427,24 @@ class Architect:
             try:
                 async with connect() as game:
                     plan = Plan.restore(bp, await game.info(), previous_plan)
-                return replace(project, plan=plan, message="已恢复施工记录，执行前须重新审批")
+                return replace(
+                    project,
+                    plan=plan,
+                    preview=await asyncio.to_thread(plan.preview),
+                    message="已恢复施工记录，执行前须重新审批",
+                )
             except GameError as exc:
                 return replace(project, message=str(exc))
         return project
 
     async def run(
-        self, project: Project, approval: str, controls: Controls, rollback: bool
+        self,
+        project: Project,
+        approval: str,
+        controls: Controls,
+        rollback: bool,
+        *,
+        on_progress=None,
     ) -> dict:
         if not project.plan or self.controller.get_status().simulated:
             raise GameError("没有可用的真实世界施工计划")
@@ -405,6 +460,7 @@ class Architect:
                     self.archive,
                     controls,
                     rollback=rollback,
+                    on_progress=on_progress,
                 )
         finally:
             # A lost response may leave an intent without a commit. Keep recovery accessible.

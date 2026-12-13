@@ -330,6 +330,11 @@ def _payload(
             "Measure first, inspect a second view and focus on one weak component. "
             "Patch its id, compare changed cells, proportions and violations before returning."
         )
+    if "terrain" in context:
+        instructions += (
+            " Terrain is read-only. Use measure on the draft to compare actual site costs."
+            " Avoid water, trees and protected columns. Revise footprint if no site fits."
+        )
     if "reference" in context:
         instructions += (
             " Use the documented era and adopted dimensions. size_m is metric XYZ. Scale all "
@@ -400,6 +405,7 @@ class _Meter:
     def __init__(self, cfg: ModelConfig):
         self.cfg = cfg
         self.draft = Draft()
+        self.survey = self.emit = None
         self.continuing = False
         self.context_stats = {}
         self.size_m = None
@@ -505,6 +511,18 @@ async def _tool(name: str, args: str, meter: _Meter) -> str:
                 )
             if meter.size_m:
                 result["whole_if_full"] = proportions(result["size"], meter.size_m)
+            if meter.survey and draft.plan:
+                from ..client import GameError
+                from .terrain import candidates
+                from .tools import site_summary
+
+                try:
+                    plans = await asyncio.to_thread(candidates, draft.plan.blueprint, meter.survey)
+                    result["sites"] = [
+                        site_summary(meter.survey, p, i) for i, p in enumerate(plans)
+                    ]
+                except GameError:
+                    result["sites"] = []
             if meter.paris and draft.plan:
                 from .reference_audit import assess
 
@@ -585,7 +603,11 @@ async def _turn(data: dict, payload: dict, meter: _Meter, seen: set[str]) -> str
         name, args = function["name"], function["arguments"]
         if not isinstance(args, str) or not isinstance(name, str):
             raise ModelError("工具参数无效")
+        if meter.emit:
+            meter.emit(dict(tool=name, status="started"))
         value = await _tool(name, args, meter)
+        if meter.emit:
+            meter.emit(dict(tool=name, status="completed"))
         meter.tools += 1
         if responses:
             history.append(dict(type="function_call", name=name, call_id=call_id, arguments=args))
@@ -607,6 +629,8 @@ async def generate(
     *,
     reference: Reference | None = None,
     prior: dict | None = None,
+    survey=None,
+    emit=None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> tuple[dict, dict]:
     """Return a locally compiled recipe and cost report, never an executable action."""
@@ -623,6 +647,11 @@ async def generate(
             context = await asyncio.to_thread(meter.prepare, prompt, reference, prior)
         except (ValueError, TypeError, RecursionError):
             raise DesignError("参考资料或继续设计的配方无效，未发送", meter.stats()) from None
+    meter.survey, meter.emit = survey, emit
+    if survey:
+        from .tools import terrain_summary
+
+        context["terrain"] = await asyncio.to_thread(terrain_summary, survey)
     payload = _payload(config, prompt, url, context)
     endpoint = "responses" if config.protocol == "responses" else "chat/completions"
     seen = set()
