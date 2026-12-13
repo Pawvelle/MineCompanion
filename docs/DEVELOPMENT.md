@@ -1,25 +1,36 @@
 # 开发与验证
 
-Miniconda、Miniforge 或 Anaconda 都可以，团队新成员推荐 Miniconda。按系统架构安装，使用 Conda 环境 `minecompanion`，不要改锁定版本。macOS ARM64 与 Windows x64 使用通用安装命令。Windows ARM64 若 Miniforge 只启用 conda-forge，可在 Miniforge Prompt 中运行 `set CONDA_CHANNELS=conda-forge,defaults` 临时补充 defaults，锁定依赖曾在求解或下载环节验证；Windows 两种架构都待实机运行。
+安装和日常使用请看[中文首页](../README.zh-CN.md)。制作桌面安装包请看[构建和验收](DISTRIBUTION.md)。以下命令在仓库根目录执行，仅供源码开发。
+
+源码支持 CPython 3.12 和 3.13。可用现有 Conda 环境或独立 venv。Bridge 需要 Node 22.23.5 及 npm，Mod 构建使用 JDK 25 和 Gradle Wrapper。请按架构安装工具，不要混用 x64 与 ARM64 的 Python 和 wheel。
 
 ```text
 conda env create -f environment.yml
 conda activate minecompanion
-python scripts/setup.py --edition lite
+python scripts/setup.py
+python -m pip install -r desktop/requirements.txt
+python -m desktop.app
 ```
 
-桌面开发仅需 Python 3.12.16 和 requirements.txt。可在同名环境中安装核心 Python 依赖和可选 Qt 依赖，省去 Node 和游戏。
+仅调试桌面时可以用 Mock 模式，省去 Node 和游戏。Windows 使用 PowerShell 时以 `.venv\Scripts\Activate.ps1` 激活虚拟环境。
 
 ```text
-conda create -n minecompanion python=3.12.16 pip
-conda activate minecompanion
+python -m venv .venv
+source .venv/bin/activate
 python -m pip install -r requirements.txt -r desktop/requirements.txt
 python -m desktop.app --mock
 ```
 
-## v0.1.0 验证入口
+## 源码入口
 
-从根目录执行。完整回归先安装桌面与 Bridge 依赖，设置 JDK 25。首次构建 Gradle 需要下载依赖，缓存完备后可加 `--offline`。Java 联调可用 `MINECOMPANION_PYTHON` 指向当前环境。开发版应用、游戏安装、模型及 CLI 参数见[中文首页](../README.zh-CN.md)。
+- `python main.py --mode mock` 使用内存替身。运行 `python main.py --help` 查看 `--provider`、`--model`、`--llama-server`、`--base-url`、`--owner`、`--port`、`--client-port` 和 `--probe`。历史 `--edition full|lite` 只在源码 CLI 和 setup 兼容旧配置。
+- `python scripts/setup.py --runtime-only` 用开发机 curl 获取并校验引擎。`python scripts/download_model.py` 优先校验旧 `models/` 同名文件，否则下载 3.03 GB 到用户数据目录。`python scripts/setup.py --local` 依次准备 Bridge、引擎和模型。
+- `python scripts/build_app.py` 与 `scripts/QuickLaunch.swift` 只用于本机开发快捷启动，依赖原工作树和工具链。对外构建入口是 `python -m scripts.release`。
+- 调试可以将 `MINECOMPANION_HOME` 指向仓库外的临时目录，隔离配置、发现文件和模型。Java 客户端联调须使用相同目录。源码 Agent 的默认记忆仍位于 `.local/`。测试假密钥请设置 `MINECOMPANION_NO_KEYRING=1`，不要在仓库、日志或测试里放真实凭据。
+
+## 验证入口
+
+完整回归先安装桌面与 Bridge 依赖，设置 JDK 25。首次构建 Gradle 需要下载依赖，缓存完备后可加 `--offline`。Java 联调可用 `MINECOMPANION_PYTHON` 指向当前环境。
 
 ```sh
 python -m pip install -r desktop/requirements.txt
@@ -28,7 +39,7 @@ node --test --test-timeout=15000 tests/node/*.test.cjs
 (cd client-mod && ./gradlew --no-daemon build)
 ```
 
-`python -m scripts.check_local_model` 需要本地权重和推理程序，游戏端使用 Mock Bridge。`python -m scripts.check_quick_launch` 使用真实本地进程和模拟游戏连接。分开记录模型判断、真实游戏连接与人工验收，见[验收记录](release-0.1.0.md)。
+`python -m scripts.check_local_model` 需要本地权重和推理程序，游戏端使用 Mock Bridge。macOS 的 `python -m scripts.check_quick_launch` 使用真实本地进程和模拟游戏连接。运行 `python -m scripts.check_model_ui --download` 会通过 Qt 按钮实测暂停、恢复和取消。加 `--full` 会在独立临时目录下载完整模型、校验并立即测试推理，需先准备引擎。目录会打印到控制台，供验收后核对文件。
 
 ## 审查命令
 
