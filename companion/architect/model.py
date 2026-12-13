@@ -285,7 +285,8 @@ _GUIDE = (
     "with parent=id. Six levels max. Other shapes need material. Use relative_to for earlier "
     "siblings, socket=top/left/right/front/back/bottom for adjacent faces, center to align, "
     "at adds an offset. Mirror X, then turns quarter turns about Y, then repeat by offset. "
-    "line takes two local XYZ points, bezier three or four. ogive is an XY pointed arch, "
+    "Local XYZ points: line 2, bezier 3-4, surface 3 (triangle) or 4 (bilinear, perimeter "
+    "order). ogive is an XY pointed arch, "
     "vault a groin vault. tracery needs equal width and height >=5 and optional spokes. "
     "Check an uncertain design via measure with parts and optional max_size, max_blocks and "
     "max_components (face connectivity). To review or fix, send its revision, view, optional "
@@ -402,6 +403,7 @@ class _Meter:
         self.continuing = False
         self.context_stats = {}
         self.size_m = None
+        self.paris = False
         self.input_rate, self.output_rate, self.cached_rate = cfg.rates()
         self.spent = self.uncertain = Decimal(0)
         self.limit = Decimal(str(cfg.budget_usd))
@@ -413,6 +415,7 @@ class _Meter:
             record = evidence(reference)
             context["reference"] = record
             self.size_m = record["size_m"]
+            self.paris = record.get("name") == "巴黎圣母院"
             self.context_stats["reference_sha256"] = digest(record)
         if prior is not None:
             info = resume(self.draft, prior, prompt)
@@ -502,6 +505,15 @@ async def _tool(name: str, args: str, meter: _Meter) -> str:
                 )
             if meter.size_m:
                 result["whole_if_full"] = proportions(result["size"], meter.size_m)
+            if meter.paris and draft.plan:
+                from .reference_audit import assess
+
+                report = await asyncio.to_thread(assess, draft.plan.blueprint)
+                result["whole_if_full"]["unmet_probes"] = [
+                    name for name, ok in report["checks"].items() if not ok
+                ]
+                if "unmeasured" in report["metrics"]:
+                    result["whole_if_full"]["unmeasured"] = report["metrics"]["unmeasured"]
         except ValueError as exc:
             # Validation uses fixed messages, with no raw model input or host diagnostics.
             result = {"error": str(exc)[:100], "revision": draft.revision}

@@ -532,3 +532,47 @@ def voxelize(
         _fill(blocks, size)
     method = f"网格体素化 · {kind.upper()} · {up} 轴向上 · {'实心' if solid else '表面'}"
     return Blueprint(name, method, blocks, size)
+
+
+def surface_cells(points: list[list[int]]) -> set[Cell]:
+    """Rasterize a local triangle or a bilinear patch with corners in perimeter order.
+
+    Each bilinear patch is split along local diagonals. For twist vector T, the largest
+    departure from linear interpolation on a subquad is |T|/(4*n*n). Subdivide until
+    the deviation is at most one quarter of a voxel. Shared edges use the same endpoints.
+    """
+    _check(
+        len(points) in (3, 4)
+        and all(len(p) == 3 and all(type(t) is int and 0 <= t < 512 for t in p) for p in points),
+        "面片控制点无效",
+    )
+    a, b, c, *tail = map(tuple, points)
+    _check(any(_normal(a, b, c)), "面片前三点共线")
+    if not tail:
+        return set(_shell([(a, b, c, None)], (0, 0, 0), 1))
+    d = tail[0]
+    twist = tuple(x - y + z - w for x, y, z, w in zip(a, b, c, d, strict=True))
+    n = max(1, math.ceil(math.sqrt(math.hypot(*twist))))
+
+    def sample(i: int, j: int) -> Point:
+        u, v = i / n, j / n
+        return tuple(
+            (1 - u) * (1 - v) * x + u * (1 - v) * y + u * v * z + (1 - u) * v * w
+            for x, y, z, w in zip(a, b, c, d, strict=True)
+        )
+
+    # Require consistent winding on the dominant projection. A crossing control
+    # polygon would fold the shell back through itself.
+    corners = (a, b, c, d)
+    normals = [_normal(corners[i - 2], corners[i - 1], corners[i]) for i in range(4)]
+    axis = max(zip(*normals, strict=True), key=lambda values: sum(map(abs, values)))
+    _check(
+        all(t > 0 for t in axis) or all(t < 0 for t in axis),
+        "曲面角点需要按主要投影的凸轮廓顺序排列",
+    )
+    faces = []
+    for i in range(n):
+        for j in range(n):
+            q, r, s, t = sample(i, j), sample(i + 1, j), sample(i + 1, j + 1), sample(i, j + 1)
+            faces.extend(((q, r, s, None), (q, s, t, None)))
+    return set(_shell(faces, (0, 0, 0), 1))

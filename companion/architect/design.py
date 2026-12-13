@@ -14,6 +14,7 @@ from ..world import Cell
 from .blueprint import MAX_CELLS, PALETTE, Blueprint, check_size
 from .curves import bezier, ogive, tracery
 from .inspection import components as count_components
+from .voxelizer import surface_cells
 
 VIEWS = ("front", "back", "side", "top")
 
@@ -41,6 +42,7 @@ class Part(StrictModel):
         "ogive",
         "tracery",
         "vault",
+        "surface",
     ]
     at: _Vector
     size: _Vector
@@ -84,7 +86,7 @@ class Part(StrictModel):
                 raise ValueError("尖拱厚度超过半跨")
             if self.shape == "vault" and d < 3:
                 raise ValueError("交叉拱顶的进深至少为三格")
-        if self.shape in ("line", "bezier"):
+        if self.shape in ("line", "bezier", "surface"):
             counts = (2,) if self.shape == "line" else (3, 4)
             if len(self.points) not in counts or any(
                 not 0 <= n < bound
@@ -93,8 +95,16 @@ class Part(StrictModel):
             ):
                 raise ValueError("控制点数量或范围错误")
         elif self.points:
-            raise ValueError("只在线和曲线上指定控制点")
-        if self.hollow and self.shape in ("group", "line", "bezier", "ogive", "tracery", "vault"):
+            raise ValueError("只在线、曲线和面片上指定控制点")
+        if self.hollow and self.shape in (
+            "group",
+            "line",
+            "bezier",
+            "surface",
+            "ogive",
+            "tracery",
+            "vault",
+        ):
             raise ValueError("此构件不能使用空心选项")
         if self.shape != "tracery" and self.spokes != 12:
             raise ValueError("只有窗花有辐条")
@@ -110,6 +120,9 @@ class Recipe(StrictModel):
 def _shape(part: Part) -> Iterator[Cell]:
     w, h, d = part.size
 
+    if part.shape == "surface":
+        yield from surface_cells(part.points)
+        return
     if part.shape in ("line", "bezier"):
         yield from bezier(*(tuple(point) for point in part.points))
         return
@@ -271,6 +284,7 @@ def _arrange(recipe: Recipe) -> tuple[list[_Node], dict[str, _Node], int]:
     roots = []
     names = {}
     work = 0
+    mesh_work = 0
     for part in recipe.parts:
         if part.id and part.id in names:
             raise ValueError("构件名重复")
@@ -295,6 +309,11 @@ def _arrange(recipe: Recipe) -> tuple[list[_Node], dict[str, _Node], int]:
         if part.shape != "group":
             # Retain the previous conservative charge for skipped copies.
             work += math.prod(part.size) * part.repeat * (parent.instances if parent else 1)
+        if part.shape == "surface":
+            a, b, _ = sorted(part.size, reverse=True)
+            mesh_work += max(64, a * b) * max(1, instances)
+            if mesh_work > 250_000:
+                raise ValueError("面片投影工作量越界")
         if work > 2_000_000 or instances > 2_000_000:
             raise ValueError("配方计算量越界")
         if parent:
@@ -436,10 +455,8 @@ def projection(plan: Assembly, view: str, focus: str = "") -> dict:
         x, y = p[u] - lo[u], hi[v] - p[v]
         if view == "back":
             x = w - x - 1
-        elif view == "top":
-            y = h - y - 1
         x, y = x // stride, y // stride
-        z = -p[depth] if view in ("back", "top") else p[depth]
+        z = -p[depth] if view in ("back", "top", "side") else p[depth]
         if z < nearest[y][x]:
             nearest[y][x] = z
             if material == "glass":
