@@ -74,3 +74,14 @@ Minecraft Education has separate terms. Direct registry retrieval avoids hosting
 these archives ourselves. Integrity checks establish identity only. Before
 redistribution, document permissions or applicable exceptions for the exact
 material, or remove and replace any uncleared content.
+
+## UUID compatibility pin
+
+The [Bridge manifest](../bridge/package.json) selects [uuid 11.1.1](https://github.com/uuidjs/uuid/releases/tag/v11.1.1)
+for the two consumers affected by [GHSA-w5hq-g745-h8pq](https://github.com/advisories/GHSA-w5hq-g745-h8pq).
+The dependency previously resolved to 8.3.2 for `@azure/msal-node` 2.16.3 and 10.0.0 for
+`yggdrasil` 1.8.0. Both use the CommonJS `v4()` interface, outside the reported buffer issue.
+The [lockfile](../bridge/package-lock.json) pins the unmodified MIT package and integrity hash.
+Its license travels with the bundled Bridge notices. Recheck the scoped overrides when
+updating either parent. [Offline compatibility tests](../tests/node/auth_dependencies.test.cjs)
+exercise both ID generators without signing in.
