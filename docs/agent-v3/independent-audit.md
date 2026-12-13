@@ -96,7 +96,7 @@ JDK 25、Minecraft 26.1、Fabric Loader 0.20.1、Fabric API 0.145.1+26.1、Loom 
 
 核查 origin 为 Pawvelle/MineCompanion。首推前检查 38 个远端尚无的提交、359 个变更文件对象，最大 70703 字节。路径、文件大小及常见凭证模式扫描后复核命中项，发现运行时生成表达式、测试占位符和旧文档的机器路径。已将当前文档改为相对路径，未改写历史。未发现真实密钥、登录材料、客户端令牌、私有配置、模型、运行日志、存档或依赖和构建缓存。模式扫描不能证明绝无秘密。核对 npm 依赖及[第三方声明](../REFERENCES.md)，Gradle Wrapper 校验匹配，JAR 内保留许可证。未逐行比对全部上游，无法独立认证课程引用百分比。
 
-首次普通推送后 git ls-remote 确认[开发分支](https://github.com/Pawvelle/MineCompanion/tree/feature/agent-v3)为 61101e61b61e21984dd59238a43139c76be76b34。审计报告作为后续独立文档提交。无强推、合并或 Release。
+首次普通推送后 git ls-remote 确认[当时的开发提交](https://github.com/Pawvelle/MineCompanion/commit/61101e61b61e21984dd59238a43139c76be76b34)为 61101e61b61e21984dd59238a43139c76be76b34。审计报告作为后续独立文档提交。无强推、合并或 Release。
 
 ## v3.1 建议
 

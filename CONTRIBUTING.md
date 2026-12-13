@@ -1,17 +1,54 @@
-# 参与开发
+# Contributing · 参与开发
 
-1. 使用负责人确认的 develop 提交建立功能分支。先读根目录和子目录 AGENTS.md、相关接口及任务范围。
-2. 保持提交可审查。先运行对应测试，再检查暂存区、`git diff develop...HEAD` 与路径检查。
-3. 仅推送自己的功能分支，开向 develop 的 PR。写明复现命令、覆盖的场景和待验证项。由负责人审查及合并。
+Start with the [setup guide](README.md#quick-start), [development tests](docs/DEVELOPMENT.md)
+and [contracts](contracts/). Read [AGENTS.md](AGENTS.md) and the rules in the directories
+you plan to edit. Agree on scope with the maintainer before changing shared interfaces,
+dependencies, Bridge internals, CI or releases.
 
-| 模块 | 路径范围 |
-|---|---|
-| 桌面 | 获准的 `desktop/` 界面和资源、`tests/test_frontend*.py` |
-| 游戏集成 | 分配的 `bridge/actions/`、`companion/skills/` 模块及对应的 `tests/test_integration*.py` 或 `tests/node/integration_*.test.cjs` 测试 |
-| 核心 | Controller、Agent、调度器、Bridge 核心、显式注册表、共享协议、依赖及发布 |
+先看[中文安装指南](README.zh-CN.md#快速开始)、[开发测试](docs/DEVELOPMENT.md)和[接口约定](contracts/)。
+遵循根目录与目标目录的 AGENTS.md。共享接口、依赖、Bridge 核心、CI 和发布变更须先取得负责人许可。
 
-新增依赖先提供固定版本、许可证、平台检查和 Minecraft 26.1 的实际验证计划。共享接口需负责人明确许可并同步合同和回归测试。不要把课程交接材料或任何凭据、记录、存档加入提交。
+## Start from main · 从主分支开始
 
-执行 `python scripts/check_paths.py frontend --base develop --head HEAD` 或将角色改为 `integration`。脚本按合并基点检查完整提交差异，包括删除及重命名前后路径。它是审查提示，细到单个任务的文件边界仍由 PR 审查确认。
+Use a clean checkout. Replace `feature/my-change` with your own branch name.
+先确认工作区干净，将示例分支名替换成自己的名称。
 
-Codex 读取 AGENTS.md。使用 Cursor 或其他工具时，在任务开头明确让工具读相同文件和接口文档，检查工具是否实际读到了内容。共享规则以仓库文件为准。
+```sh
+git status --short
+git fetch origin
+git switch -c feature/my-change origin/main
+```
+
+| Area · 模块 | Scope · 分工 |
+| --- | --- |
+| Desktop · 桌面 | Assigned UI and resources under `desktop/`, plus `tests/test_frontend*.py` |
+| Integration · 游戏集成 | Assigned `bridge/actions/` and `companion/skills/` modules, matching `tests/test_integration*.py` or `tests/node/integration_*.test.cjs` |
+| Core · 核心 | Maintainer review for Controller, Agent, scheduler, Bridge core, registries, protocols, dependencies and releases |
+
+## Review · 提交前检查
+
+Run the [relevant suites](docs/DEVELOPMENT.md) before committing. Check staged files with
+`git diff --cached`. After committing, review the entire branch. The example checks
+desktop paths. Game integration contributors should substitute `integration`.
+
+提交前运行对应测试并检查暂存区。提交后检查与主分支的完整差异。示例检查桌面路径，
+游戏集成改用 `integration`。脚本会检查删除和重命名前后的路径，具体授权范围由 PR 审查确认。
+
+```sh
+git fetch origin
+git diff --check origin/main...HEAD
+git diff origin/main...HEAD
+python scripts/check_paths.py frontend --base origin/main --head HEAD
+```
+
+- Open a pull request from your branch to `main`. Include reproduction steps, test commands,
+  results and gaps. Label mocks, local model runs and live game checks separately.
+- For new dependencies, include version, license, platforms and the Minecraft 26.1 test plan.
+  Update contracts and tests with approved interface changes.
+- Keep keys, tokens, player data, saves, logs, internal briefs and model files local.
+  Leave merging to the maintainer. Never force-push.
+
+仅推送自己的功能分支，向 `main` 提交 PR 并由负责人合并。说明复现步骤、测试命令、结果和
+待验证项，区分模拟、真实模型和实际游戏。新增依赖注明版本、许可证、平台及 26.1 验证计划。
+接口变更同步更新契约和回归测试。凭据、玩家数据、存档、日志、内部任务书和模型文件留在本地。
+禁止强制推送。

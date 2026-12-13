@@ -78,7 +78,7 @@ def allowed(role: str, path: str) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("role", choices=["frontend", "integration", "lead"])
-    parser.add_argument("--base", default="develop")
+    parser.add_argument("--base", default="main")
     parser.add_argument("--head", default="HEAD")
     args = parser.parse_args()
     violations = sorted(
