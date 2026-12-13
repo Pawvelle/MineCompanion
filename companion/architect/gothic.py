@@ -474,6 +474,10 @@ class Cathedral(Masonry):
                     return MOULD if f > 0.9 else ASHLAR
 
                 for z in (4, z1 - 1):
+                    # The western vestibules must open into the aisles behind the towers.
+                    delta = abs(pos - (a + b) / 2)
+                    if delta < (b - a) * 0.29 and y < self.m(6.5):
+                        continue
                     block = tone(pos - a, b - a)
                     if y >= self.parapet or z == z1 - 1:
                         self.put(pos, y, z, block)
@@ -482,11 +486,18 @@ class Cathedral(Masonry):
             for z in range(4, z1):
                 block = tone(z - 4, z1 - 5)
                 for x in (a, b):
+                    if x == b and abs(z - (4 + z1) / 2) < self.m(2.7) and y < self.m(6.5):
+                        continue
                     self.put(x, y, z, block)
                     if y >= self.parapet and block not in (IRON, LEAD):
                         self.put(x + (-1 if x == a else 1), y, z, block)
                 if y in (self.sill, self.shoulder, self.m(35), self.parapet - 1, t - 4, t - 2):
                     self.put(a - 1, y, z, MOULD)
+        for wall_z in (z1 - 2, z1):
+            lo, hi = round(a + 0.21 * (b - a)), round(a + 0.79 * (b - a))
+            self.arc((lo, wall_z), (hi, wall_z), self.m(6.5), self.m(4))
+            for x in (lo, hi):
+                self.column(x, 1, self.m(6.5), wall_z, MOULD)
         for x in range(a, b + 1):
             for z in range(3, z1 + 1):
                 self.put(x, t - 3, z, LEAD)
@@ -562,6 +573,7 @@ class Cathedral(Masonry):
 
     def portals(self):
         self.begin("west/portals")
+        trim = []
         side = (self.front + self.pier) / 2
         for x in range(self.front, int(self.mid) + 1):
             centre = side if x < self.pier else self.mid
@@ -603,6 +615,8 @@ class Cathedral(Masonry):
                 peak = round(self.m(15.8) - (distance * 0.9))
                 self.put(x, peak, 0, MOULD)
                 self.put(x, peak, 1, SHADE)
+                trim.append((x, peak, 1))
+        self.anchor_trim(trim, 4, SHADE)
         for x in (self.front, self.pier):
             for y in range(1, self.m(16.5)):
                 self.put(x, y, 0, MOULD if y % 7 == 0 else ASHLAR)

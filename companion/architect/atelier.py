@@ -117,6 +117,7 @@ class Masonry:
         self.owner: dict[Cell, str] = {}
         self.current = ""
         self.done: set[str] = set()
+        self.adjustments: list[dict] = []
 
     def begin(self, task: str) -> None:
         if task not in self.layout.tasks or set(self.layout.tasks[task]["after"]) - self.done:
@@ -136,6 +137,24 @@ class Masonry:
     def line(self, a: Cell, b: Cell, block: str) -> None:
         for p in beam(a, b):
             self.put(*p, block)
+
+    def anchor_trim(self, trim: list[Cell], depth: int, material: str) -> None:
+        """Repair isolated single ornaments along +Z, only into an existing visible wall."""
+        cells = self.field.blocks
+        for x, y, z in trim:
+            if (x, y, z) not in cells or (x, y, z + 1) in cells:
+                continue
+            if any(
+                (x + i, y + j, k) in cells
+                for i, j in ((-1, 0), (1, 0), (0, -1), (0, 1))
+                for k in range(z + 1)
+            ):
+                continue
+            support = next((k for k in range(z + 2, z + depth + 1) if (x, y, k) in cells), None)
+            if support is not None:
+                for k in range(z + 1, support):
+                    self.put(x, y, k, material)
+                self.adjustments.append(dict(task=self.current, point=(x, y, z), support_z=support))
 
     def finish(self, name: str) -> tuple[Blueprint, dict]:
         if self.done != self.layout.tasks.keys():
@@ -162,7 +181,12 @@ class Masonry:
                 runs[-1][3] = y
             else:
                 runs.append([x, z, y, y, k])
-        return bp, dict(layout=asdict(self.layout), parts=parts, spans=encode_runs(runs))
+        return bp, dict(
+            layout=asdict(self.layout),
+            parts=parts,
+            spans=encode_runs(runs),
+            adjustments=self.adjustments,
+        )
 
 
 def encode_runs(runs: list[list[int]]) -> str:
