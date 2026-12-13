@@ -15,6 +15,7 @@ from typing import Any
 
 from .item_goal import ItemGoalPlan
 from .mcdata import GameData
+from .reflections import Impression, current_reading
 from .schemas import State
 
 BASE_SYSTEM_PROMPT = (
@@ -114,12 +115,39 @@ def _terms(text: str) -> set[str]:
     return terms - {"帮我", "帮忙", "能不", "不能", "一下", "请你", "我想", "一个", "一把", "制作"}
 
 
+def _impressions(impressions: list[Impression], query: str, terms: set[str]) -> list[str]:
+    def score(row: Impression) -> int:
+        overlap = len(terms & _terms(row.text))
+        if row.topic in query:
+            overlap += 3
+        if row.kind in {"偏好", "不喜欢"} and re.search(r"推荐|适合我|按我|偏好|喜好", query):
+            overlap += 1
+        if row.kind == "习惯" or row.times >= 3:
+            if re.search(r"平时|往常|习惯|照旧", query):
+                overlap += 2
+        if row.kind in {"共同往事", "委托", "同行"} and re.search(r"还记得|那次|一起|回忆", query):
+            overlap += 1
+        return overlap
+
+    ranked = [(score(r), r) for r in impressions]
+    ranked.sort(key=lambda pair: pair[0])
+    return [r.summary() for points, r in ranked[-2:] if points > 0]
+
+
 def select_memory(snapshot: Mapping, query: str, player: str, owner: bool) -> list[dict]:
     """Retrieve before truncating. Put the strongest evidence last for tight budgets."""
     terms = _terms(query)
     chats = [x for x in snapshot.get("chats", []) if x.get("player") == player]
     selected = [{"said": row["text"][:80], "answered": row["reply"][:100]} for row in chats[-2:]]
+    # Concurrent small talk uses read-only tools even for the authorized player.
+    personal = owner or snapshot.get("record_owner") == player
+    recalled = _impressions(snapshot.get("impressions", []), query, terms) if personal else []
+    if recalled:
+        # Don't recycle the model's own embellishments as a source for a memory.
+        selected = [{"said": row["text"][:80]} for row in chats[-2:]]
     if not owner:
+        if recalled:
+            selected.append({"过去的印象": recalled})
         return selected
 
     def best(rows, field):
@@ -137,6 +165,9 @@ def select_memory(snapshot: Mapping, query: str, player: str, owner: bool) -> li
         row = best(snapshot.get(section, []), "goal")
         if row and terms & _terms(row["goal"]):
             selected.append({section: row})
+
+    if recalled:
+        selected.append({"过去的印象": recalled})
     facts = list(snapshot.get("notes", {}).items())
     if favorite := snapshot.get("preferences", {}).get("favorite"):
         facts.append(("我喜欢", favorite))
@@ -376,6 +407,11 @@ class ContextBuilder:
             mem_list = [
                 m for m in mem_list if isinstance(m, dict) and ("said" in m or "player_notes" in m)
             ][-1:]
+        if any(isinstance(m, dict) and "过去的印象" in m for m in mem_list):
+            system_header += (
+                "\n印象中「你」是玩家。回忆只根据记录简短回答，玩家讲述用「你提过」，"
+                "不补充未记录的细节，不把建议说成习惯。"
+            )
         system_content = _render_system(obs_full)
         user_content = _render_user(list(step_history)[-6:], mem_list)
         if not _within_budget(system_content, user_content):
@@ -407,6 +443,8 @@ class ContextBuilder:
             if not _within_budget(system_content, user_content):
                 raise ValueError("上下文预算不足以容纳当前指令和必要状态。")
 
+        if reading := current_reading.get():
+            reading.room = _within_budget(system_content + "\n" + reading.guide, user_content)
         return [
             {"role": "system", "content": system_content},
             {"role": "user", "content": user_content},

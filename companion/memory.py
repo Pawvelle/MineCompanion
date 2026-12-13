@@ -14,20 +14,11 @@ import os
 import re
 import tempfile
 from collections.abc import Mapping
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-
-def sensitive(text: str) -> bool:
-    """Exclude common credentials from both explicit and passive recall."""
-    return bool(
-        re.search(
-            r"密码|密钥|验证码|口令|令牌|api[ _-]?key|password|"
-            r"bearer\s+|token[=: ]|sk-[A-Za-z0-9_-]{10,}",
-            text,
-            re.I,
-        )
-    )
+from .reflections import PERSONAL, Impression, Reading, sensitive
 
 
 class Memory:
@@ -54,6 +45,8 @@ class Memory:
         self.failure_lessons: list[dict[str, str]] = []
         self.notes: dict[str, dict[str, str]] = {}
         self._personal: Memory | None = None
+        self._impressions: dict[str, list[Impression]] = {}
+        self._automatic = True
         self._owner = ""
         self._session: str | None = None
         self.dimension = ""
@@ -87,6 +80,7 @@ class Memory:
     def observe_scope(self, session: str | None, dimension: str | None) -> None:
         """Never let an old/manual connection reuse unbound locations after reconnect."""
         if self._personal and self.path is None and self._session != session:
+            self._impressions.clear()
             self.entries.clear()
             self.notes.clear()
             self.landmarks.clear()
@@ -127,6 +121,15 @@ class Memory:
                     }
                     if cleaned:
                         self.preferences[player[:32]] = cleaned
+
+        self._automatic = raw.get("automatic", True) is True
+        impressions = raw.get("impressions")
+        if isinstance(impressions, dict):
+            for player, items in list(impressions.items())[-8:]:
+                if isinstance(items, list):
+                    self._impressions[player[:32]] = [
+                        row for x in items[-32:] if (row := Impression.load(x))
+                    ]
 
         notes = raw.get("notes", {})
         if isinstance(notes, dict):
@@ -196,6 +199,10 @@ class Memory:
         payload = {
             "version": 3,
             "notes": self.notes,
+            "automatic": self._automatic,
+            "impressions": {
+                name: [asdict(row) for row in rows] for name, rows in self._impressions.items()
+            },
             "conversations": self.entries[-self.limit :],
             "preferences": self.preferences,
             "landmarks": self.landmarks,
@@ -211,6 +218,86 @@ class Memory:
             os.replace(temporary.name, self.path)
         finally:
             Path(temporary.name).unlink(missing_ok=True)
+
+    @property
+    def automatic(self) -> bool:
+        return (self._personal or self)._automatic
+
+    def enable_automatic(self, enabled: bool) -> None:
+        profile = self._personal or self
+        profile._automatic = enabled
+        profile._save()
+
+    def impressions(self, player: str) -> list[Impression]:
+        if not self.automatic or (self._owner and self._owner != player):
+            return []
+        personal = self._personal._impressions.get(player, []) if self._personal else []
+        return [*personal, *self._impressions.get(player, [])]
+
+    def learn(self, player: str, row: Impression) -> None:
+        if not self.automatic or (self._owner and player != self._owner) or sensitive(row.text):
+            return
+        target = (self._personal or self) if row.kind in PERSONAL else self
+        rows = target._impressions.setdefault(player, [])
+        for old in rows.copy():
+            if old.topic.casefold() != row.topic.casefold():
+                continue
+            if old.kind == row.kind:
+                if row.event and old.event == row.event:
+                    return
+                row.times = min(old.times + 1, 999)
+            elif {old.kind, row.kind} != {"偏好", "不喜欢"}:
+                continue
+            rows.remove(old)
+            if old.kind != row.kind:
+                self._remove_echoes(player, [old.text])
+        rows.append(row)
+        del rows[:-32]
+        target._save()
+
+    def reflect(self, player: str, reading: Reading) -> None:
+        choice = reading.resolve()
+        if choice and self.automatic and (not self._owner or player == self._owner):
+            kind, topic = choice
+            favorite = self.get_preferences(player).get("favorite", "")
+            if topic.casefold() == favorite.casefold():
+                if kind == "偏好":
+                    return
+                if kind == "不喜欢":
+                    self.forget(player, "favorite", "preference")
+            self.learn(player, Impression(kind, topic, reading.text))
+
+    def forget_impressions(self, player: str, topic: str = "", *, tastes: bool = False) -> bool:
+        if self._owner and self._owner != player:
+            return False
+        removed = []
+        for target in (self, self._personal):
+            if not target:
+                continue
+            rows = target._impressions.get(player, [])
+            hits = [
+                row
+                for row in rows
+                if (not tastes or row.kind in {"偏好", "不喜欢"})
+                and (not topic or topic.casefold() == row.topic.casefold())
+            ]
+            if hits:
+                removed.extend(row.text for row in hits)
+                target._impressions[player] = [row for row in rows if row not in hits]
+                target._save()
+        if removed:
+            self._remove_echoes(player, removed)
+        return bool(removed)
+
+    def _remove_echoes(self, player: str, lines: list[str]) -> None:
+        remaining = [
+            row
+            for row in self.entries
+            if row["player"] != player or not any(line in row["text"] for line in lines)
+        ]
+        if len(remaining) != len(self.entries):
+            self.entries = remaining
+            self._save()
 
     def set_note(self, player: str, key: str, value: str) -> None:
         notes = self.notes.setdefault(player[:32], {})
@@ -256,13 +343,15 @@ class Memory:
         return [entry for entry in self.entries if entry["player"] == player][-4:]
 
     def remember(self, player: str, text: str, reply: str) -> None:
-        if sensitive(text) or sensitive(reply):
+        if sensitive(text) or sensitive(reply) or "别记" in text or "不要记" in text:
             return
         self.entries.append({"player": player, "text": text[:240], "reply": reply[:240]})
         self.entries = self.entries[-self.limit :]
         self._save()
 
     def set_preference(self, player: str, key: str, value: str) -> None:
+        if key == "favorite":
+            self.forget_impressions(player, value, tastes=True)
         if self._personal:
             self._personal.set_preference(player, key, value)
             return
@@ -343,6 +432,10 @@ class Memory:
             data["chats"] = chats[-48:]
         if self._owner and player != self._owner:
             return data
+        if rows := self.impressions(player):
+            data["impressions"] = rows
+            if self._owner == player:
+                data["record_owner"] = player
         prefs = self.get_preferences(player)
         if prefs:
             data["preferences"] = prefs

@@ -34,6 +34,7 @@ from .mcdata import GameData, load_game_data
 from .memory import Memory, sensitive
 from .models import ModelClient, ModelError
 from .planner import TaskPlan, TaskRunner, parse_goal_intent
+from .reflections import candidate, listen, personal_chat, verified_event
 from .registry import SkillContext, SkillRegistry
 from .scheduler import TaskScheduler
 from .schemas import Action, Event, SkillResult, State
@@ -285,6 +286,10 @@ class Agent:
         ):
             turn_kind = "chat"
         fast_stop = owner and (bool(STOP.match(stripped)) or turn_kind == "urgent_stop")
+        reading = candidate(text) if owner and not hypothetical else None
+        chat_only = owner and personal_chat(text)
+        if chat_only and turn_kind == "command":
+            turn_kind = "chat"
         concurrent_chat = turn_kind == "chat"
         if not fast_stop and self.help_needed and NEW_ACTION.match(stripped) and owner:
             concurrent_chat = False
@@ -403,15 +408,27 @@ class Agent:
                 if self.paused_task is not None and self.paused_task.plan is not None:
                     self.task_manager.push_paused(self.paused_task)
                 self.paused_task = None
-            completed = await self._react_plan(player, text, can_command, generation)
+            with listen(reading if self.memory.automatic else None, chat_only=chat_only):
+                completed = await self._react_plan(player, text, can_command, generation)
             if completed.final_reply:
-                await self._send_reply(
+                delivered = await self._send_reply(
                     player,
                     text,
                     task_reply(completed, self.data),
                     state.username,
                     expected_generation=completed.reply_generation,
                 )
+                if (
+                    delivered
+                    and reading
+                    and not completed.steps
+                    and completed.termination == "completed"
+                    and self.scheduler.is_current(generation)
+                ):
+                    try:
+                        self.memory.reflect(player, reading)
+                    except OSError:
+                        LOGGER.warning("无法保存本地自动记忆")
             if (
                 can_command
                 and completed.termination
@@ -866,6 +883,36 @@ class Agent:
         line = text.strip().rstrip("。！!？? ")
         prefs = memory.get_preferences(player)
         notes = memory.notes.get(player, {})
+        if line in {"关闭自动记忆", "开启自动记忆"}:
+            memory.enable_automatic(line.startswith("开启"))
+            if memory.automatic:
+                return "已开启自动记忆。"
+            return "已暂停学习和使用自动印象。手动笔记、对话历史和任务记录仍保留。"
+        if line in {"清空自动记忆", "忘记自动记忆"}:
+            memory.forget_impressions(player)
+            return "已清除个人和当前存档的自动印象。手动笔记和原始记录仍保留。"
+        impressions = memory.impressions(player)
+        habits = [
+            r
+            for r in impressions
+            if r.kind == "习惯" or (r.kind in {"委托", "同行"} and r.times >= 3)
+        ]
+        moments = [r for r in impressions if r.kind in {"共同往事", "委托", "同行"}]
+        if line in {"查看自动记忆", "你对我有什么印象"}:
+            if not memory.automatic:
+                return "自动记忆已暂停。可以说「开启自动记忆」。"
+            if impressions:
+                return "。".join(r.summary() for r in impressions[-4:])[:210] + "。"
+            return "我们还在慢慢熟悉，我会留意你平时的喜好和习惯。"
+        if re.fullmatch(r"(?:你还?记得)?我(?:平时|一般)?有(?:哪些|什么)(?:游戏)?习惯(?:吗)?", line):
+            if habits:
+                return "。".join(r.summary() for r in habits[-3:])[:210] + "。"
+            return "我还没发现稳定的习惯，偶尔做一次的事我不会当成习惯。"
+        if line in {"我们一起经历过什么", "我们有哪些回忆", "你还记得我们的经历吗"}:
+            if moments:
+                return "。".join(r.summary() for r in moments[-3:])[:210] + "。"
+            return "这个世界里还没有留下共同经历。"
+
         if line in {"你记得什么", "你还记得什么", "查看记忆", "我的记忆"}:
             items = []
             if title := prefs.get("owner_title"):
@@ -876,6 +923,8 @@ class Agent:
                 items.append("地点有" + "、".join(list(places)[-4:]))
             if notes:
                 items.append("笔记有" + "、".join(list(notes)[-4:]))
+            if impressions:
+                items.append(impressions[-1].summary())
             if items:
                 return "我记得" + "，".join(items)[:188] + "。"
             return "还没记下你的偏好或这里的地点。可以说「记住这里是基地」。"
@@ -885,19 +934,29 @@ class Agent:
                 return f"你让我叫你{title}。"
             return f"游戏里你叫{player}，还没告诉我别的称呼。"
         if re.fullmatch(r"(?:你还?记得)?我(?:最)?喜欢什么(?:吗)?", line):
+            likes = [r.summary() for r in impressions if r.kind == "偏好"]
             if favorite := prefs.get("favorite"):
-                return f"你告诉过我，你喜欢{favorite}。"
-            return "你还没让我记下喜好。可以说「记住我喜欢樱花木」。"
+                likes.append(f"你告诉过我，你喜欢{favorite}")
+            if likes:
+                return "。".join(likes[-3:])[:210] + "。"
+            return "我还不太确定你喜欢什么，等我们多聊聊吧。"
+        if line in {"我不喜欢什么", "我讨厌什么"}:
+            dislikes = [r.summary() for r in impressions if r.kind == "不喜欢"]
+            return "。".join(dislikes[-3:])[:210] + "。" if dislikes else "我还不太确定。"
         if match := re.fullmatch(r"(?:请)?忘(?:记|掉)(地点|笔记)?[ 「]*(.{1,32}?)[」 ]*", line):
             category, key = match.groups()
             pref = {"称呼": "owner_title", "喜好": "favorite", "偏好": "favorite"}.get(key)
             if not category and pref:
                 deleted = memory.forget(player, pref, "preference")
+                if pref == "favorite":
+                    deleted = memory.forget_impressions(player, tastes=True) or deleted
             else:
                 if not category and key in notes and key in memory.list_places():
                     return f"有同名记录，请说「忘记地点{key}」或「忘记笔记{key}」。"
                 is_note = category == "笔记" or (not category and key in notes)
                 deleted = memory.forget(player, key, "note" if is_note else "place")
+                if not deleted and not category:
+                    deleted = memory.forget_impressions(player, key)
             if deleted:
                 return f"我已忘记「{key}」。"
             return f"没有找到「{key}」这条记忆。"
@@ -1132,6 +1191,9 @@ class Agent:
         )
         if completed.owner and completed.steps and hasattr(self.memory, "record_task"):
             try:
+                if self.scheduler.is_current(completed.generation) and self.memory.automatic:
+                    if event := verified_event(completed, self.data):
+                        self.memory.learn(completed.player, event)
                 self.memory.record_task(
                     completed.goal,
                     completed.termination or "failed",

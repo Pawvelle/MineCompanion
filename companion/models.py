@@ -8,6 +8,7 @@ from typing import Any, Protocol
 import httpx
 from pydantic import ValidationError
 
+from .reflections import LABELS, current_reading
 from .schemas import Decision
 
 
@@ -70,8 +71,31 @@ class CompatibleModel:
             order = ("tool", "arguments", "reply", "continue_task")
             schema["properties"] = {key: fields[key] for key in order}
             schema["required"] = [key for key in order if key in schema["required"]]
-        if tools:
+        reading = current_reading.get() if self.local else None
+        if reading and reading.chat_only:
+            schema["properties"]["tool"] = {"type": "null"}
+        elif tools:
             schema["properties"]["tool"]["anyOf"][0]["enum"] = list(tools)
+        if (
+            reading
+            and reading.text
+            and reading.room
+            and not reading.used
+            and self.schema_mode
+            and self.max_tokens >= 96
+            and len(payload["messages"]) == 2
+        ):
+            # Private llama.cpp output only. Do not expand the shared Decision schema.
+            reading.used = True
+            schema["properties"] = {
+                "印象": {"type": "string", "enum": list(LABELS)},
+                **schema["properties"],
+            }
+            schema["required"].insert(0, "印象")
+            first = payload["messages"][0]
+            payload["messages"][0] = {**first, "content": first["content"] + "\n" + reading.guide}
+        else:
+            reading = None
         if self.schema_mode:
             payload["response_format"] = {
                 "type": "json_schema",
@@ -112,6 +136,13 @@ class CompatibleModel:
                 content = body["choices"][0]["message"]["content"].strip()
                 if content.startswith("```") and content.endswith("```"):
                     content = content.split("\n", 1)[1].rsplit("```", 1)[0]
+                if reading:
+                    raw = json.loads(content)
+                    label = raw.pop("印象", "") if isinstance(raw, dict) else ""
+                    result = Decision.model_validate(raw)
+                    if label in LABELS:
+                        reading.label = label
+                    return result
                 return Decision.model_validate_json(content)
             except (
                 KeyError,

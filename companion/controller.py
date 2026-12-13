@@ -16,6 +16,7 @@ from .memory import Memory
 from .models import ModelClient, ModelError
 from .processes import bridge, model_provider
 from .providers import resolve_provider_api_key
+from .reflections import Journey
 from .scheduler import TaskScheduler
 from .schemas import SkillResult, State
 from .skills.catalog import create_registry
@@ -296,13 +297,26 @@ class ApplicationController:
                 yield game, ObservedModel(model, self)
 
     async def _poll(self, game: GameClient) -> None:
+        journey = Journey()
         while True:
             try:
                 snapshot = await game.state()
             except GameError:
+                journey = Journey()
                 self.update(game=None, auth="connecting")
             else:
                 self.update(game=snapshot, auth="connected" if snapshot.connected else "connecting")
+                agent = self.agent
+                if not agent or not agent.memory.automatic or self.status.simulated:
+                    journey = Journey()
+                elif moment := journey.observe(
+                    snapshot, agent.owner, asyncio.get_running_loop().time()
+                ):
+                    try:
+                        agent.memory.observe_scope(snapshot.game_session, snapshot.dimension)
+                        agent.memory.learn(agent.owner, moment)
+                    except OSError:
+                        self.record("error", "无法保存本地同行记忆。")
             await asyncio.sleep(0.5)
 
     async def _run(self, config: Settings, timeout: float) -> None:
