@@ -62,7 +62,7 @@ def load_profile(path: Path | None = None) -> LauncherProfile:
         return LauncherProfile()
     try:
         raw = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return LauncherProfile()
     if not isinstance(raw, dict):
         return LauncherProfile()
@@ -76,6 +76,18 @@ def load_profile(path: Path | None = None) -> LauncherProfile:
         filtered.pop("client_port")
     if not 1 <= filtered.get("mc_port", 25565) <= 65535:
         filtered.pop("mc_port")
+    if not 1 <= filtered.get("max_steps", 28) <= 30:
+        filtered.pop("max_steps")
+    if not 1 <= filtered.get("eat_threshold", 12.0) <= 19:
+        filtered.pop("eat_threshold")
+    for name in ("gguf_path", "llama_server_path", "model_directory"):
+        value = filtered.get(name, "")
+        try:
+            if "\x00" in value:
+                raise ValueError("Invalid path")
+            Path(value).expanduser()
+        except (OSError, ValueError, RuntimeError):
+            filtered.pop(name, None)
     if "provider" in filtered:
         try:
             filtered["provider"] = normalize_provider(str(filtered["provider"]))

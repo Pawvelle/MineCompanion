@@ -325,10 +325,32 @@ class ModelStore:
         except OSError:
             raise ValueError("io") from None
 
+    def _interrupted_publish(self) -> bool:
+        """Only the two regular names created by _publish may share an inode."""
+        final = self.target.lstat()
+        if stat.S_ISREG(final.st_mode):
+            if final.st_nlink == 1:
+                return False
+            if os.name != "nt" and final.st_nlink == 2:
+                try:
+                    pending = self.partial.lstat()
+                except FileNotFoundError:
+                    pass
+                else:
+                    if os.path.samestat(final, pending):
+                        return True
+        raise ValueError("unsafe")
+
     def _inspect(self) -> Snapshot:
-        if _regular(self.target):
+        if self.target.exists(follow_symlinks=False):
+            interrupted = self._interrupted_publish()
             self._set(State.VERIFYING, self.spec.size)
             self._verified = self._validate(self.target)
+            # POSIX may have stopped between link and unlink. Drop the duplicate
+            # name only after hashing and rechecking both inodes under the lock.
+            # Never manufacture a deletion receipt for an unclaimed model.
+            if interrupted and self._interrupted_publish():
+                self.partial.unlink()
             return self._set(State.INSTALLED, self.spec.size, managed=self._owned())
         if _regular(self.partial):
             size = self._size()
@@ -465,7 +487,7 @@ class ModelStore:
     @_operation
     def download(self) -> Snapshot:
         self._set(State.QUEUED)
-        if _regular(self.target):
+        if self.target.exists(follow_symlinks=False):
             return self._inspect()
         if self._size() > self.spec.size:
             self.partial.unlink()

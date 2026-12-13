@@ -61,7 +61,7 @@ from .launch_view import brief, model_name, overview
 from .model_panel import ModelPanel, language
 from .prism import inventory, review
 from .profiles import LauncherProfile, build_settings, home_config_dir, load_profile, save_profile
-from .secrets import key_account, load_api_key, store_api_key
+from .secrets import key_account, load_api_key, pending_api_key, store_api_key
 from .skin_panel import SkinPanel
 from .skins import skin_session
 from .worker import ControllerWorker
@@ -510,6 +510,7 @@ class Window(QMainWindow):
 
         self._key_account: str | None = None
         self._key_pending = False
+        self._credential_saved = True
         self.saved_key = ""
         self.api_key_edit = QLineEdit()
         self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
@@ -785,7 +786,7 @@ class Window(QMainWindow):
         if self._save_current_profile():
             self.pages.setCurrentIndex(0)
             self.issue = ""
-            if self.profile.provider == "local" or self.api_key_edit.text() == self.saved_key:
+            if self._credential_saved:
                 self.statusBar().showMessage("配置已保存", 2500)
 
     def _build_logs_tab(self) -> None:
@@ -983,11 +984,13 @@ class Window(QMainWindow):
             self.tabs.setCurrentIndex(0)
             return None
         self._sync_api_key()
-        if (
-            profile.provider != "local"
-            and self.api_key_edit.text() != self.saved_key
-            and not store_api_key(profile.provider, self.api_key_edit.text(), profile.base_url)
-        ):
+        changed = self.api_key_edit.text() != self.saved_key
+        self._credential_saved = (
+            profile.provider == "local"
+            or not (changed or pending_api_key(profile.provider, profile.base_url))
+            or store_api_key(profile.provider, self.api_key_edit.text(), profile.base_url)
+        )
+        if not self._credential_saved:
             self.statusBar().showMessage("钥匙串不可用，密钥更改仅在本次运行中生效。", 9000)
         else:
             self.saved_key = self.api_key_edit.text()
@@ -1027,11 +1030,14 @@ class Window(QMainWindow):
             return True
         try:
             selected = model_path(profile.gguf_path)
-        except ValueError:
+            if selected == self.local_models.store.target:
+                ready = self.local_models.ready()
+            else:
+                ready = valid_file(profile.gguf_path)
+            return ready and valid_file(profile.llama_server_path, True)
+        except (OSError, ValueError, RuntimeError):
+            # An incomplete ~user prefix may be present while editing the engine field.
             return False
-        if selected == self.local_models.store.target:
-            return self.local_models.ready() and valid_file(profile.llama_server_path, True)
-        return valid_file(profile.gguf_path) and valid_file(profile.llama_server_path, True)
 
     def _browse_gguf(self) -> None:
         selected, _ = QFileDialog.getOpenFileName(

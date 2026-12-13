@@ -59,6 +59,12 @@ def _keyring_backend() -> Any | None:
     return None
 
 
+def pending_api_key(provider: str, base_url: str) -> bool:
+    """Retry a failed save or removal when the user next explicitly saves this account."""
+    account = key_account(provider, base_url)
+    return account in _MEMORY_FALLBACK and os.environ.get("MINECOMPANION_NO_KEYRING") != "1"
+
+
 def store_api_key(provider: str, value: str, base_url: str | None = None) -> bool:
     """Persist an API key to the system Keychain (or memory fallback in test mode).
 
@@ -70,10 +76,9 @@ def store_api_key(provider: str, value: str, base_url: str | None = None) -> boo
     cleaned = value.strip()
     backend = _keyring_backend()
     if backend is None:
-        if cleaned:
-            _MEMORY_FALLBACK[account] = cleaned
-        else:
-            _MEMORY_FALLBACK.pop(account, None)
+        # An empty entry suppresses the previous key if the vault becomes
+        # available again before the user retries the failed removal.
+        _MEMORY_FALLBACK[account] = cleaned
         return os.environ.get("MINECOMPANION_NO_KEYRING") == "1"
     try:
         if cleaned:
@@ -108,17 +113,7 @@ def load_api_key(provider: str, base_url: str | None = None) -> str:
 
 
 def delete_api_key(provider: str, base_url: str | None = None) -> None:
-    account = key_account(provider, base_url)
-    if account is None:
-        return
-    _MEMORY_FALLBACK.pop(account, None)
-    backend = _keyring_backend()
-    if backend is not None:
-        try:
-            if backend.get_password(SERVICE_NAME, account) is not None:
-                backend.delete_password(SERVICE_NAME, account)
-        except Exception:
-            pass
+    store_api_key(provider, "", base_url)
 
 
 @contextmanager

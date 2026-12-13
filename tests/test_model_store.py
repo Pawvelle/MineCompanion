@@ -435,3 +435,32 @@ def test_unavailable_source_can_switch_only_to_valid_directory(tmp_path):
     with model_store._lock(new.directory):
         assert m.migrate(tmp_path / "third").error == "busy"
         assert m.directory == new.directory.resolve()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="only POSIX publishing uses link + unlink")
+@pytest.mark.parametrize("method", ["scan", "download"])
+def test_interrupted_link_publication_recovers_without_network(tmp_path, method):
+    m = store(tmp_path)
+    m.partial.write_bytes(DATA)
+    os.link(m.partial, m.target)
+    assert getattr(m, method)().state == State.INSTALLED
+    assert m.is_verified() and not m.partial.exists()
+    assert m.remove().error == "unmanaged"
+    assert m.target.read_bytes() == DATA
+
+
+@pytest.mark.skipif(os.name == "nt", reason="only POSIX publishing uses link + unlink")
+def test_reject_linked_external_or_corrupt_target_without_unlink(tmp_path):
+    m = store(tmp_path)
+    other = tmp_path / "external.gguf"
+    other.write_bytes(DATA)
+    os.link(other, m.target)
+    assert m.scan().error == "unsafe"
+    assert m.target.read_bytes() == other.read_bytes() == DATA
+    os.link(other, m.partial)
+    assert m.download().error == "unsafe"
+    assert other.read_bytes() == DATA
+    other.unlink()
+    m.target.write_bytes(b"damaged")
+    assert m.scan().state == State.CORRUPT
+    assert m.target.exists() and m.partial.exists()
