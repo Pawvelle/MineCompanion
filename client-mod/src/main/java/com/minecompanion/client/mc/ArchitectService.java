@@ -3,6 +3,8 @@ package com.minecompanion.client.mc;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.minecompanion.client.mc.ArchitectJournal.Receipt;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -54,14 +56,18 @@ final class ArchitectService {
     }
 
     private static final class Plan {
+        final String id;
         final String dimension;
         final Bounds bounds;
         final int count;
         final Map<Pos, String> placed = new HashMap<>();
         final Set<Pos> removed = new HashSet<>();
         boolean undo;
+        boolean restored;
+        boolean authorized;
 
-        Plan(String dimension, Bounds bounds, int count) {
+        Plan(String id, String dimension, Bounds bounds, int count) {
+            this.id = id;
             this.dimension = dimension;
             this.bounds = bounds;
             this.count = count;
@@ -84,11 +90,48 @@ final class ArchitectService {
     private final Map<String, Map<Pos, Plan>> ownership = new HashMap<>();
     private final String world;
     private final String saveKey;
+    private final ArchitectJournal journal;
+    private boolean journalReady = true;
     private int recorded;
 
-    ArchitectService(String world, String saveKey) {
+    ArchitectService(String world, String saveKey, ArchitectJournal journal) {
         this.world = world;
         this.saveKey = saveKey;
+        this.journal = journal;
+        try {
+            journal.replay(this::restore);
+        } catch (IOException | RuntimeException broken) {
+            journalReady = false;
+            plans.clear();
+            ownership.clear();
+        }
+    }
+
+    private void restore(Receipt receipt) {
+        String id = receipt.plan();
+        check(DIGEST.matcher(id).matches() && receipt.count() > 0 && receipt.count() <= 250000,
+                409, "invalid_journal");
+        var plan = plans.computeIfAbsent(id, ignored ->
+                new Plan(id, receipt.dimension(), receipt.bounds(), receipt.count()));
+        check(plans.size() <= 128 && plan.count == receipt.count()
+                        && plan.dimension.equals(receipt.dimension())
+                        && plan.bounds.equals(receipt.bounds()), 409, "invalid_journal");
+        plan.restored = true;
+        for (var change : receipt.changes()) {
+            String block = receipt.rollback() ? change.before : change.after;
+            check(plan.bounds.contains(change.pos) && MATERIALS.contains(block),
+                    409, "invalid_journal");
+            if (receipt.rollback()) {
+                check(block.equals(plan.placed.get(change.pos)) && !plan.removed.contains(change.pos)
+                                && ownership.get(plan.dimension).get(change.pos) == plan,
+                        409, "invalid_journal");
+            } else {
+                check(!plan.undo && !plan.placed.containsKey(change.pos)
+                                && plan.placed.size() < plan.count && recorded < 500000,
+                        409, "invalid_journal");
+            }
+            remember(plan, change, receipt.rollback());
+        }
     }
 
     private static Set<String> materials() {
@@ -150,10 +193,13 @@ final class ArchitectService {
         check(world.equals(text(data.get("world"))), 409, "world_changed");
         if (path.equals("/info")) {
             fields(data, "world");
+            var restored = plans.values().stream().filter(plan -> plan.restored
+                            && plan.dimension.equals(view.dimension()))
+                    .map(plan -> plan.id).sorted().toList();
             return Map.of("world", world, "saveKey", saveKey, "dimension", view.dimension(),
                     "player", view.player().vector(), "min_y", view.minY(), "max_y", view.maxY(),
-                    "can_write", view.canWrite(), "data_version", view.dataVersion(),
-                    "materials", new TreeSet<>(MATERIALS));
+                    "can_write", view.canWrite() && journalReady, "data_version", view.dataVersion(),
+                    "materials", new TreeSet<>(MATERIALS), "resumed_plans", restored);
         }
         check(view.dimension().equals(text(data.get("dimension"))), 409, "dimension_changed");
         return switch (path) {
@@ -200,8 +246,18 @@ final class ArchitectService {
 
     private Map<String, ?> edit(String path, JsonObject data, World view) {
         check(view.canWrite(), 403, "permission_denied");
+        check(journalReady, 409, "journal_unavailable");
         boolean approve = path.equals("/authorize");
-        fields(data, "world", "dimension", "plan", "bounds", approve ? "count" : "changes");
+        boolean resume = false;
+        if (approve && data.has("resume")) {
+            fields(data, "world", "dimension", "plan", "bounds", "count", "resume");
+            var flag = data.get("resume");
+            check(flag.isJsonPrimitive() && flag.getAsJsonPrimitive().isBoolean(),
+                    400, "invalid_resume");
+            resume = flag.getAsBoolean();
+        } else {
+            fields(data, "world", "dimension", "plan", "bounds", approve ? "count" : "changes");
+        }
         String id = text(data.get("plan"));
         check(DIGEST.matcher(id).matches(), 400, "invalid_plan");
         JsonArray range = array(data.get("bounds"), 6, 6);
@@ -217,15 +273,24 @@ final class ArchitectService {
         if (approve) {
             int count = number(data.get("count"));
             check(count > 0 && count <= 250000, 400, "invalid_count");
+            check(resume == (plan != null && plan.restored), 409, "resume_mismatch");
             if (plan == null) {
                 check(plans.size() < 128, 409, "too_many_plans");
-                plans.put(id, new Plan(view.dimension(), bounds, count));
+                plan = new Plan(id, view.dimension(), bounds, count);
+                plans.put(id, plan);
             } else {
                 check(plan.count == count, 409, "plan_changed");
             }
+            try {
+                journal.prepare();
+            } catch (IOException | SecurityException unavailable) {
+                journalReady = false;
+                throw new ErrorResponse(409, "journal_unavailable");
+            }
+            plan.authorized = true;
             return Map.of("authorized", true);
         }
-        check(plan != null, 403, "approval_required");
+        check(plan != null && plan.authorized, 403, "approval_required");
         var items = array(data.get("changes"), 1, 256);
         var seen = new HashSet<Pos>();
         var edits = new ArrayList<Change>();
@@ -267,6 +332,16 @@ final class ArchitectService {
         }
     }
 
+    private void persist(Plan plan, List<Change> edits, boolean undo) {
+        if (edits.isEmpty()) return;
+        try {
+            journal.append(new Receipt(plan.id, plan.dimension, plan.bounds, plan.count, undo, edits));
+        } catch (IOException | SecurityException unavailable) {
+            journalReady = false;
+            throw new ErrorResponse(409, "journal_unavailable");
+        }
+    }
+
     private void commit(World view, Plan plan, List<Change> edits, boolean undo) {
         // Preflight of the whole batch above and conditional writes execute in one server task.
         // If a hook rejects a write, restore only our own intact writes, in reverse order.
@@ -276,6 +351,7 @@ final class ArchitectService {
                 attempted.add(change);
                 check(view.replace(change), 409, "write_failed");
             }
+            persist(plan, edits, undo);
         } catch (RuntimeException failure) {
             boolean partial = false;
             for (Change change : attempted.reversed()) {
@@ -284,6 +360,7 @@ final class ArchitectService {
                     if (current != null && current.state.equals(change.before)) continue;
                     if (current != null && current.state.equals(change.after)) {
                         if (view.replace(new Change(change.pos, change.after, change.before))) continue;
+                        if (journalReady) persist(plan, List.of(change), undo);
                         remember(plan, change, undo);
                     }
                 } catch (RuntimeException ignored) {

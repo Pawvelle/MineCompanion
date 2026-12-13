@@ -85,7 +85,7 @@ final class ArchitectHttp implements AutoCloseable {
         }
     }
 
-    // Only a flat object of strings, integers and arrays at most two deep is needed.
+    // Flat object of strings, integers, an optional resume flag and arrays at most two deep.
     private static JsonElement value(JsonReader reader, int depth) throws IOException {
         switch (reader.peek()) {
             case STRING:
@@ -126,7 +126,11 @@ final class ArchitectHttp implements AutoCloseable {
             while (reader.hasNext()) {
                 var key = reader.nextName();
                 if (data.has(key) || data.size() >= 8) throw new IOException();
-                data.add(key, value(reader, 0));
+                if (key.equals("resume") && reader.peek() == JsonToken.BOOLEAN) {
+                    data.addProperty(key, reader.nextBoolean());
+                } else {
+                    data.add(key, value(reader, 0));
+                }
             }
             reader.endObject();
             if (reader.peek() != JsonToken.END_DOCUMENT) throw new IOException();

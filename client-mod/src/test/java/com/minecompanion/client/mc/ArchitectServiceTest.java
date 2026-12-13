@@ -11,11 +11,17 @@ import com.minecompanion.client.mc.ArchitectService.Change;
 import com.minecompanion.client.mc.ArchitectService.Column;
 import com.minecompanion.client.mc.ArchitectService.ErrorResponse;
 import com.minecompanion.client.mc.ArchitectService.Pos;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** In-memory world double. The HTTP transport and actual game are tested separately. */
 class ArchitectServiceTest {
@@ -28,8 +34,22 @@ class ArchitectServiceTest {
     private static final String REMOVE = "[0,64,0,\"blue_concrete\",\"air\"]";
     private static final Pos A = new Pos(0, 64, 0);
     private static final Pos B = new Pos(1, 64, 0);
-    private final ArchitectService service = new ArchitectService(WORLD, "test-save");
+    private static final String SAVE = "b".repeat(64);
+    private final UUID owner = UUID.randomUUID();
+    @TempDir Path root;
+    private ArchitectService service;
     private final MockWorld mock = new MockWorld();
+
+    private ArchitectService open(String session, UUID local, String save) {
+        return new ArchitectService(session, save,
+                new ArchitectJournal(root, root.resolve("save"), save, local));
+    }
+
+    @BeforeEach
+    void setup() throws IOException {
+        Files.createDirectory(root.resolve("save"));
+        service = open(WORLD, owner, SAVE);
+    }
 
     private static final class MockWorld implements ArchitectService.World {
         boolean writable = true;
@@ -215,5 +235,88 @@ class ArchitectServiceTest {
         assertEquals("air", mock.read(B).state());
         apply(REMOVE);
         assertTrue(mock.blocks.values().stream().allMatch("air"::equals));
+    }
+
+    private Map<String, ?> info(ArchitectService server, String session) {
+        var args = new JsonObject();
+        args.addProperty("world", session);
+        return server.request("/info", args, mock);
+    }
+
+    @Test
+    void openingAndPlanningNeverCreateMetadataOrGrantAccess() throws IOException {
+        assertEquals(List.of(), info(service, WORLD).get("resumed_plans"));
+        var resume = request("count", "1");
+        resume.addProperty("resume", true);
+        denied("resume_mismatch", () -> service.request("/authorize", resume, mock));
+        try (var files = Files.walk(root)) {
+            assertEquals(0, files.filter(Files::isRegularFile).count());
+        }
+    }
+
+    @Test
+    void gameRestartRequiresNewWorldIdAndExplicitReapprovalToUndo() {
+        approve(1);
+        apply(FIRST);
+        var restarted = open("next", owner, SAVE);
+        assertEquals(List.of(PLAN), info(restarted, "next").get("resumed_plans"));
+        var approve = request("count", "1");
+        var undo = request("changes", "[" + REMOVE + "]");
+        denied("world_changed", () -> restarted.request("/authorize", approve, mock));
+        undo.addProperty("world", "next");
+        approve.addProperty("world", "next");
+        denied("approval_required", () -> restarted.request("/apply", undo, mock));
+        denied("resume_mismatch", () -> restarted.request("/authorize", approve, mock));
+        approve.addProperty("resume", true);
+        restarted.request("/authorize", approve, mock);
+        restarted.request("/apply", undo, mock);
+        assertEquals("air", mock.read(A).state());
+        service = open(WORLD, owner, SAVE);
+        approve.addProperty("world", WORLD);
+        service.request("/authorize", approve, mock);
+        apply(REMOVE);
+        assertEquals(2, mock.writes);
+    }
+
+    @Test
+    void foreignOwnerMovedWorldOrTamperedRecordCannotConferOwnership() throws IOException {
+        approve(1);
+        apply(FIRST);
+        for (var changed : List.of(open(WORLD, UUID.randomUUID(), SAVE),
+                open(WORLD, owner, "c".repeat(64)))) {
+            assertEquals(false, info(changed, WORLD).get("can_write"));
+            assertEquals(List.of(), info(changed, WORLD).get("resumed_plans"));
+        }
+        Path ledger = root.resolve("architect-v1-" + SAVE + ".ledger");
+        byte[] bytes = Files.readAllBytes(ledger);
+        bytes[bytes.length - 1] ^= 1;
+        Files.write(ledger, bytes);
+        service = open(WORLD, owner, SAVE);
+        denied("journal_unavailable", () -> approve(1));
+        assertEquals(List.of(), info(service, WORLD).get("resumed_plans"));
+    }
+
+    @Test
+    void changedDirectoryContentsOrMissingLocalKeyNeverRegenerateProof() throws IOException {
+        approve(1);
+        apply(FIRST);
+        Path marker = root.resolve("save/.minecompanion-architect-v1");
+        byte[] original = Files.readAllBytes(marker);
+        Files.write(marker, new byte[32]);
+        assertEquals(false, info(open(WORLD, owner, SAVE), WORLD).get("can_write"));
+        Files.write(marker, original);
+        Files.delete(root.resolve("architect-v1.key"));
+        service = open(WORLD, owner, SAVE);
+        denied("journal_unavailable", () -> approve(1));
+        assertTrue(Files.notExists(root.resolve("architect-v1.key")));
+    }
+
+    @Test
+    void persistenceFailureCompensatesBeforeReportingAnError() throws IOException {
+        approve(1);
+        Files.delete(root.resolve("architect-v1-" + SAVE + ".ledger"));
+        denied("journal_unavailable", () -> apply(FIRST));
+        assertEquals("air", mock.read(A).state());
+        assertEquals(false, info(service, WORLD).get("can_write"));
     }
 }

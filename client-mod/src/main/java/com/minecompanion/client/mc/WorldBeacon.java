@@ -96,7 +96,7 @@ final class WorldBeacon {
                 publish(file, gson.toJson(state));
                 if (server != null && cachedKey != null && "26.1".equals(minecraft)
                         && session.equals(world)) {
-                    publishArchitect(server, localPlayer, session);
+                    publishArchitect(server, localPlayer, session, root);
                 }
             } catch (IOException | SecurityException ignored) {
                 // The launcher expires old snapshots and offers manual setup.
@@ -106,10 +106,12 @@ final class WorldBeacon {
         });
     }
 
-    private void publishArchitect(IntegratedServer server, UUID localPlayer, String session) {
+    private void publishArchitect(IntegratedServer server, UUID localPlayer, String session, Path root) {
         try {
             if (architect == null) {
-                var service = new ArchitectService(session, cachedKey);
+                var journal = new ArchitectJournal(architectFile.getParent(), root.toRealPath(),
+                        cachedKey, localPlayer);
+                var service = new ArchitectService(session, cachedKey, journal);
                 architect = new ArchitectHttp((path, data) -> {
                     long received = System.nanoTime();
                     return server.submit(() -> {
