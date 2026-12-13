@@ -6,6 +6,7 @@ import hashlib
 import json
 import re
 from collections.abc import Awaitable, Callable
+from copy import deepcopy
 from pathlib import Path
 
 from .codex_rpc import CodexError, Stdio, private_dir, server_error
@@ -38,6 +39,12 @@ def _data_url(image: bytes) -> str:
 def allowed_usage(limits: dict | None) -> bool:
     if not limits or limits.get("ordinaryUsageAllowed") is not True:
         return False
+    windows = [limits[k] for k in ("primary", "secondary") if limits.get(k) is not None]
+    if not windows or not all(
+        isinstance(w, dict) and type(w.get("usedPercent")) is int and 0 <= w["usedPercent"] < 100
+        for w in windows
+    ):
+        return False
     return limits.get("extraCredits") is False and not exhausted(limits)
 
 
@@ -64,7 +71,7 @@ def _definitions(tools: list[dict]) -> list[dict]:
                 "type": "function",
                 "name": name,
                 "description": tool["description"],
-                "inputSchema": tool["inputSchema"],
+                "inputSchema": deepcopy(tool["inputSchema"]),
                 "deferLoading": False,
             }
         )
@@ -113,6 +120,7 @@ class Turn:
         self.images = False
         self.finished = False
         self.start_sent = False
+        self.account_checked = False
 
     def emit(self, method: str, text: str) -> None:
         if self.callback:
@@ -132,12 +140,16 @@ class Turn:
                 self.worker.cancel()
 
     def receive(self, frame: dict) -> None:
+        if self.finished or self.failure:
+            return
         method, params = frame["method"], frame.get("params") or {}
         if method == "account/rateLimits/updated":
-            if exhausted(params.get("rateLimits", {})):
+            if params.get("ordinaryUsageAllowed") is False or exhausted(
+                params.get("rateLimits", {})
+            ):
                 self.fail(CodexError("quota", "本轮已触及额度边界，已中断"))
         elif method == "account/updated":
-            if self.thread_id or params.get("authMode") != "chatgpt":
+            if self.account_checked or params.get("authMode") != "chatgpt":
                 self.fail(CodexError("auth", "账号状态已变化"))
         elif method in {
             "item/tool/call",
@@ -152,6 +164,10 @@ class Turn:
             "error",
             "thread/compacted",
         }:
+            if not self.start_sent:
+                if method == "item/tool/call":
+                    self.fail(CodexError("tools", "已拒绝回合开始前的工具请求"))
+                return
             if method in {"item/started", "item/completed"}:
                 item = params["item"]
                 if item["type"] not in {
@@ -182,6 +198,7 @@ class Turn:
         thread_id: str | None,
         account: str,
     ) -> None:
+        self.account_checked = True
         args = {
             "model": model,
             "modelProvider": "openai",
@@ -216,7 +233,8 @@ class Turn:
             )
         tid = data["thread"]["id"]
         if (
-            not tid
+            not isinstance(tid, str)
+            or not tid
             or (thread_id and thread_id != tid)
             or any(
                 data.get(k) != args[k]
@@ -250,11 +268,13 @@ class Turn:
             raise CodexError("budget", "已达到本轮建筑工具调用上限")
         if (
             not valid
+            or type(frame.get("id")) not in {int, str}
             or params.get("namespace")
             or not isinstance(call_id, str)
             or not call_id
             or call_id in self.calls
             or not isinstance(args, dict)
+            or not isinstance(name, str)
             or name not in {tool["name"] for tool in self.tools}
         ):
             raise CodexError("tools", "已拒绝无效、重复或跨任务的工具请求")
@@ -268,6 +288,20 @@ class Turn:
             raise CodexError("timeout", "建筑工具调用超时") from None
         except Exception:
             result = _tool_result({"ok": False, "error": "工具未完成，需检查参数和范围"}, False)
+        else:
+            # Domain validation errors can be corrected inside the turn. A stopped
+            # service, incompatible implementation or broken workspace cannot.
+            if not result["success"] and response.get("code") in {
+                "timeout",
+                "cancelled",
+                "workspace",
+                "internal",
+                "budget",
+            }:
+                raise CodexError(
+                    response["code"],
+                    "建筑工具已停止，本轮已中断。请从任务记录检查最近成功编译的草稿。",
+                )
         if self.failure:
             raise self.failure
         await self.rpc.send({"id": frame["id"], "result": result})
@@ -293,6 +327,9 @@ class Turn:
             },
         )
         self.turn_id = reply["turn"]["id"]
+        if not isinstance(self.turn_id, str) or not self.turn_id:
+            self.turn_id = ""
+            raise CodexError("protocol", "Codex 返回了无效回合编号，已关闭连接")
         while not self.failure:
             frame = await self.queue.get()
             method, params = frame["method"], frame["params"]

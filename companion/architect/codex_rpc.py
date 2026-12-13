@@ -177,6 +177,11 @@ def server_error(error: dict, method: str) -> CodexError:
     """Only expose known protocol categories. Raw server errors may contain secrets."""
     detail = str(error).lower()
     for keywords, code, message in (
+        (
+            ("keychain", "keyring", "persist_failed"),
+            "keyring",
+            "无法使用系统钥匙串，请先检查默认钥匙串并解锁",
+        ),
         (("429", "usagelimit", "rate limit", "quota"), "quota", "Codex 额度或速率已达上限"),
         (("401", "unauthorized", "expired"), "auth", "Codex 登录已过期，请重新授权"),
         (("403", "forbidden", "permission"), "denied", "当前账号没有访问权限"),
@@ -222,9 +227,12 @@ class Stdio:
             try:
                 if await asyncio.wait_for(verifier.wait(), 15):
                     raise CodexError("signature", "请选择具有 OpenAI 签名的官方原生 Codex 程序")
+            except TimeoutError:
+                raise CodexError("signature", "Codex 签名校验超时，请检查安装后重试") from None
             finally:
                 if verifier.returncode is None:
-                    verifier.kill()
+                    with suppress(ProcessLookupError):
+                        verifier.kill()
                     await verifier.wait()
         options = [f"{key}={json.dumps(value)}" for key, value in _CONFIG.items()]
         options.append("mcp_servers={}")
@@ -251,7 +259,15 @@ class Stdio:
         try:
             while line := await self.process.stdout.readline():
                 frame = json.loads(line)
+                if not isinstance(frame, dict) or (
+                    "id" in frame and type(frame["id"]) not in {int, str}
+                ):
+                    raise ValueError
                 if "method" in frame:
+                    if not isinstance(frame["method"], str) or not isinstance(
+                        frame.get("params") or {}, dict
+                    ):
+                        raise ValueError
                     self.dispatch(frame)
                 elif future := self.pending.get(frame.get("id")):
                     if not future.done():
@@ -304,7 +320,9 @@ class Stdio:
                 with suppress(TimeoutError):
                     await asyncio.wait_for(p.wait(), 2)
             finally:
-                await self._lifetime.aclose()
-                self.reader.cancel()
-                await asyncio.gather(self.reader, return_exceptions=True)
-                self.process = None
+                try:
+                    await self._lifetime.aclose()
+                finally:
+                    self.reader.cancel()
+                    await asyncio.gather(self.reader, return_exceptions=True)
+                    self.process = None

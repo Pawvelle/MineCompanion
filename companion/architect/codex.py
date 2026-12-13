@@ -16,10 +16,18 @@ __all__ = ["CodexClient", "CodexError", "find_codex"]
 
 
 def _limits(data: dict) -> dict:
-    raw = data["rateLimits"]
+    raw = data.get("rateLimits")
+    if not isinstance(raw, dict):
+        raise CodexError("protocol", "无法读取本次订阅窗口，已暂停设计")
     result = {"ordinaryUsageAllowed": data.get("ordinaryUsageAllowed")}
     for key in ("primary", "secondary"):
-        if window := raw.get(key):
+        if (window := raw.get(key)) is not None:
+            if (
+                not isinstance(window, dict)
+                or type(window.get("usedPercent")) is not int
+                or window["usedPercent"] < 0
+            ):
+                raise CodexError("protocol", "订阅窗口数据异常，已暂停设计")
             result[key] = {
                 k: window[k]
                 for k in ("usedPercent", "windowDurationMins", "resetsAt")
@@ -27,7 +35,9 @@ def _limits(data: dict) -> dict:
             }
     for key in ("rateLimitReachedType", "spendControlReached"):
         result[key] = raw.get(key)
-    credits = raw.get("credits") or {}
+    credits = raw.get("credits")
+    if not isinstance(credits, dict):
+        credits = {}
     flags = (credits.get("hasCredits"), credits.get("unlimited"))
     result["extraCredits"] = any(flags) if all(type(f) is bool for f in flags) else None
     return result
@@ -98,7 +108,7 @@ class CodexClient:
                 },
             )
             match = re.match(
-                r"minecompanion_architect/(\d+\.\d+\.\d+) ", hello.get("userAgent", "")
+                r"minecompanion_architect/(\d+\.\d+\.\d+) ", str(hello.get("userAgent", ""))
             )
             if not match or not match[1].startswith("0.177."):
                 raise CodexError("version", "请使用 Codex CLI 0.177.x，本机验证版本为 0.177.4")
@@ -113,17 +123,23 @@ class CodexClient:
             raise
 
     async def __aexit__(self, *_exc: object) -> None:
-        await self.interrupt()
-        with suppress(CodexError):
-            await self.cancel_login()
-        for task in self._handlers:
-            task.cancel()
-        await asyncio.gather(*self._handlers, return_exceptions=True)
-        await self._rpc.close()
+        try:
+            await self.interrupt()
+            with suppress(CodexError):
+                await self.cancel_login()
+        finally:
+            try:
+                await self._rpc.close()
+            finally:
+                for task in self._handlers:
+                    task.cancel()
+                await asyncio.gather(*self._handlers, return_exceptions=True)
 
     async def _account(self) -> str:
         result = await self._rpc.request("account/read", {"refreshToken": False})
         account = result.get("account") or {}
+        if not isinstance(account, dict):
+            raise CodexError("protocol", "账号状态无法识别，请重新检测连接")
         # Bind restored threads to this authenticated user without saving identity data.
         ident = str((result.get("userId"), account.get("email"), account.get("workspaceName")))
         self._owner = (
@@ -136,22 +152,51 @@ class CodexClient:
     async def _models(self) -> list[dict]:
         models = []
         cursor = None
+        seen = set()
         for _ in range(8):
             result = await self._rpc.request("model/list", {"limit": 100, "cursor": cursor})
-            for item in result["data"]:
-                if not item.get("hidden"):
-                    models.append(
-                        {
-                            "id": item["model"],
-                            "efforts": [
-                                e["reasoningEffort"] for e in item["supportedReasoningEfforts"]
-                            ],
-                            "images": "image" in item["inputModalities"],
-                            "default": item["defaultReasoningEffort"],
-                        }
+            items = result.get("data")
+            if not isinstance(items, list) or len(items) > 100:
+                raise CodexError("protocol", "Codex 模型目录格式不兼容，请核对程序版本")
+            for item in items:
+                if not isinstance(item, dict) or item.get("hidden"):
+                    continue
+                name = item.get("model")
+                levels = item.get("supportedReasoningEfforts")
+                modes = item.get("inputModalities")
+                if (
+                    not isinstance(name, str)
+                    or not name
+                    or name in seen
+                    or not isinstance(levels, list)
+                    or not isinstance(modes, list)
+                ):
+                    continue
+                efforts = [
+                    e["reasoningEffort"]
+                    for e in levels
+                    if isinstance(e, dict)
+                    and isinstance(e.get("reasoningEffort"), str)
+                    and e["reasoningEffort"]
+                ]
+                if not efforts:
+                    continue
+                seen.add(name)
+                default = item.get("defaultReasoningEffort")
+                models.append(
+                    dict(
+                        id=name,
+                        efforts=efforts,
+                        images="image" in modes,
+                        default=default if default in efforts else efforts[0],
                     )
-            if not (cursor := result.get("nextCursor")):
+                )
+            next_page = result.get("nextCursor")
+            if not next_page:
                 return models
+            if not isinstance(next_page, str) or cursor == next_page:
+                raise CodexError("protocol", "模型目录分页异常，请重新检测连接")
+            cursor = next_page
         raise CodexError("protocol", "Codex 模型目录超出范围")
 
     async def status(self) -> dict:
@@ -216,10 +261,10 @@ class CodexClient:
 
     async def cancel_login(self) -> None:
         if self._login:
-            if not self._login.done():
-                self._login.set_result(False)
+            pending, self._login = self._login, None
+            if not pending.done():
+                pending.set_result(False)
                 await self._rpc.request("account/login/cancel", {"loginId": self._login_id}, 3)
-            self._login = None
 
     async def logout(self) -> None:
         await self.interrupt()
@@ -291,8 +336,9 @@ class CodexClient:
         choice = next((item for item in status["models"] if model == item["id"]), None)
         if not choice or effort not in choice["efforts"]:
             raise CodexError("model", "所选模型或推理强度不可用，请刷新模型列表")
-        if thread_id and not self._owner:
-            raise CodexError("resume", "无法确认账号归属，禁止恢复会话")
+        owner = self._owner
+        if not owner or await self._account() != "chatgpt" or self._owner != owner:
+            raise CodexError("auth", "账号已变化或无法核对，请确认登录状态后重新授权")
         turn.images = choice["images"]
         await turn.open(self.workspace, self.profile, model, thread_id, self._owner)
         return await turn.start(prompt, model, effort, image)
@@ -328,6 +374,8 @@ class CodexClient:
             raise
         except TimeoutError:
             raise CodexError("timeout", "Codex 建筑设计超时，已中断") from None
+        except (AttributeError, TypeError, KeyError, IndexError):
+            raise CodexError("protocol", "Codex 返回的回合数据不兼容，请检查程序版本") from None
         finally:
             self._turn = None
             await turn.interrupt()

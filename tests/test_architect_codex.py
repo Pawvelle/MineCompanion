@@ -406,3 +406,86 @@ def test_file_trust_requires_explicit_pin_outside_macos(tmp_path, monkeypatch):
     file.write_bytes(b"other")
     with pytest.raises(CodexError):
         codex_rpc.verify_trust(str(file), pin)
+
+
+@pytest.mark.parametrize("window", [None, {}, {"usedPercent": True}, {"usedPercent": -1}])
+async def test_mock_unknown_subscription_window_never_starts_turn(tmp_path, window):
+    async with _client(tmp_path) as c:
+        rpc = c._rpc
+        rpc.usage["rateLimits"]["primary"] = window
+        with pytest.raises(CodexError):
+            await c.run("mock", **_OPTIONS, call_tool=AsyncMock())
+        assert not rpc.start.is_set()
+
+
+async def test_mock_detect_account_change_before_creating_thread(tmp_path):
+    async with _client(tmp_path) as c:
+        rpc = c._rpc
+        original = rpc.request
+
+        async def switched(method, *args, **kwargs):
+            if method == "account/read" and any(m == "model/list" for m, _ in rpc.requests):
+                return {"userId": "new-user", "account": {"type": "chatgpt"}}
+            return await original(method, *args, **kwargs)
+
+        rpc.request = switched
+        with pytest.raises(CodexError, match="账号") as error:
+            await c.run("mock", **_OPTIONS, call_tool=AsyncMock())
+        assert error.value.code == "auth" and not rpc.start.is_set()
+        assert all(m != "thread/start" for m, _ in rpc.requests)
+
+
+async def test_mock_revoked_ordinary_usage_interrupts_without_tool(tmp_path):
+    tool = AsyncMock()
+    async with _active(tmp_path, tool) as (job, _, rpc):
+        rpc.push("account/rateLimits/updated", {"ordinaryUsageAllowed": False})
+        rpc.push("item/tool/call", _CALL, id=42)
+        with pytest.raises(CodexError) as exc:
+            await job
+        assert exc.value.code == "quota"
+        tool.assert_not_awaited()
+
+
+async def test_bad_rpc_frame_cannot_alias_pending_integer(tmp_path):
+    failed = []
+    rpc = Stdio(lambda _: None, failed.append)
+    rpc.send = AsyncMock()
+    rpc.process = AsyncMock()
+    rpc.process.stdout = asyncio.StreamReader()
+    rpc.reader = asyncio.create_task(rpc._read())
+    task = asyncio.create_task(rpc.request("first"))
+    await asyncio.sleep(0)
+    rpc.process.stdout.feed_data(b'{"id":true,"result":{"accepted":true}}\n')
+    rpc.process.stdout.feed_eof()
+    with pytest.raises(CodexError) as exc:
+        await task
+    await rpc.reader
+    assert exc.value.code == "protocol" and failed and not rpc.pending
+    assert server_error({"message": "keychain secret"}, "account/read").code == "keyring"
+
+
+async def test_mock_model_catalog_ignores_unusable_or_duplicates(tmp_path):
+    async with _client(tmp_path) as c:
+        rpc = c._rpc
+        original = rpc.request
+
+        async def repeated(method, *args, **kwargs):
+            if method == "model/list":
+                return {"data": [_MODEL, {"hidden": True}, None, _MODEL, {"model": "b"}]}
+            return await original(method, *args, **kwargs)
+
+        rpc.request = repeated
+        assert [item["id"] for item in (await c.status())["models"]] == ["fixture"]
+
+
+@pytest.mark.parametrize("code", ["workspace", "internal", "timeout", "cancelled", "budget"])
+async def test_mock_irrecoverable_tool_failure_ends_turn_without_retries(tmp_path, code):
+    tool = AsyncMock(return_value={"ok": False, "code": code, "error": "mock"})
+    async with _active(tmp_path, tool) as (job, _, rpc):
+        rpc.push("item/tool/call", _CALL, id=41)
+        rpc.push("item/tool/call", {**_CALL, "callId": "next"}, id=42)
+        with pytest.raises(CodexError, match="任务记录") as failure:
+            await job
+        assert failure.value.code == code
+        assert tool.await_count == 1
+        assert ("turn/interrupt", {"threadId": "thread1", "turnId": "turn1"}) in rpc.requests
