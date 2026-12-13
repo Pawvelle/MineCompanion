@@ -71,3 +71,10 @@ Python 启动 Bridge 后从 stdout 的 `BRIDGE_READY <port>` 读到临时端口�
 `hunt_food` 限 cow、pig、sheep、chicken、rabbit，可省略 target，count 为 1–8，
 max_distance 为 4–24，按实际库存增量核验。探索可选 category 为 food、wood、ore、any，
 返回 discovered 数组（kind、name、position）。矿石类别禁止 stairs。
+
+## 本机设备登录
+
+用户选择微软认证并发起会话后，Mineflayer 的 onMsaCode 回调只将一次性用户代码以
+`MC_DEVICE <code>` 写入父进程私有管道。父进程验证格式，仅交给本机交互终端或启动器。
+验证网址固定为 https://www.microsoft.com/link 。禁止持久化代码或向 HTTP、聊天、事件、
+诊断和模型转发。身份与授权仍由 Microsoft、Minecraft 和用户完成。

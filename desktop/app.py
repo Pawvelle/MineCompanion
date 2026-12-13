@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from PySide6.QtCore import QEvent, QLockFile, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QLockFile, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -83,6 +83,8 @@ def divider() -> QWidget:
 class Window(QMainWindow):
     """Lightweight external launcher for configuring, probing, and running MineCompanion."""
 
+    device_login = Signal(str)
+
     def __init__(self, controller: ApplicationController, config: Settings | None = None):
         super().__init__()
         self.parent_pid = 0 if frozen() else int(os.getenv("MINECOMPANION_WRAPPER", "0"))
@@ -144,6 +146,8 @@ class Window(QMainWindow):
         column.addWidget(self.dirty_banner)
         column.addWidget(self.pages, 1)
         self._build_home()
+        self.device_login.connect(self._display_device_code, Qt.ConnectionType.QueuedConnection)
+        controller.device_prompt = self.device_login.emit
         self._build_settings()
         self._build_logs_tab()
         self.pages.currentChanged.connect(self._sync_navigation)
@@ -263,6 +267,15 @@ class Window(QMainWindow):
         self.settings_title.setText(self.navigation.button(2 + section).accessibleName())
         self.save_profile_button.setVisible(section not in (2, 5, 6))
 
+    def _display_device_code(self, code: str) -> None:
+        if self.worker.controller.get_status().auth != "device_login" or self.closing:
+            return
+        self.sign_in.setText(
+            '<a href="https://www.microsoft.com/link">Microsoft · 设备登录</a>'
+            f"　{code}　仅用于你发起的登录"
+        )
+        self.sign_in.show()
+
     def _build_home(self) -> None:
         self.home = QWidget()
         self.pages.addWidget(self.home)
@@ -297,6 +310,10 @@ class Window(QMainWindow):
             item.setMinimumHeight(39 if item == self.status else 24)
             layout.addWidget(item, alignment=center)
             layout.addSpacing(5 if item == self.status else 22)
+        self.sign_in = QLabel()
+        self.sign_in.setOpenExternalLinks(True)
+        self.sign_in.hide()
+        layout.addWidget(self.sign_in, alignment=center)
         self.connect_button = QPushButton("  启动伙伴")
         self.disconnect_button = QPushButton("  停止伙伴")
         self.resolve = QPushButton()
@@ -1277,6 +1294,9 @@ class Window(QMainWindow):
                 ),
                 fix=language("配置模型", "Model settings"),
             )
+        if status.auth != "device_login":
+            self.sign_in.clear()
+            self.sign_in.hide()
         self.status.setText(view.title)
         self.details.setText(view.hint)
         self.resolution = view.page

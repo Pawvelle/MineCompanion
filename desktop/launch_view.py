@@ -61,7 +61,7 @@ def overview(
     if status.lifecycle in {"starting", "running"}:
         if status.auth == "device_login":
             return Overview(
-                "需要微软账号验证", "首次登录需通过命令行完成微软设备验证。", "等待登录"
+                "需要微软账号验证", "打开 Microsoft 登录页面，输入下方一次性代码。", "等待登录"
             )
         if status.lifecycle == "starting":
             if status.model == "loading":

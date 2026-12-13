@@ -4,10 +4,10 @@ import asyncio
 import json
 import os
 import platform
+import re
 import secrets
 import shutil
 import socket
-import sys
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -43,20 +43,18 @@ async def managed_process(*args: str, **options) -> AsyncIterator[asyncio.subpro
 
 
 async def drain(
-    process: asyncio.subprocess.Process, on_device_login: Callable[[], None] | None
+    process: asyncio.subprocess.Process, on_device_login: Callable[[str], None] | None
 ) -> None:
     while line := await process.stdout.readline():
-        # Mineflayer's Microsoft device-flow instructions appear on the user's console.
-        message = line.decode(errors="replace").rstrip()
-        if on_device_login and "microsoft.com/link" in message.lower():
-            on_device_login()
-        if not frozen():
-            print(message, file=sys.stderr, flush=True)
+        match = re.fullmatch(rb"MC_DEVICE ([A-Za-z0-9-]{6,16})", line.rstrip())
+        if match and on_device_login:
+            on_device_login(match[1].decode("ascii"))
+        # No arbitrary Bridge output in desktop, logs or shell redirections.
 
 
 @asynccontextmanager
 async def bridge(
-    settings: GameSettings, key_env: str, *, on_device_login: Callable[[], None] | None = None
+    settings: GameSettings, key_env: str, *, on_device_login: Callable[[str], None] | None = None
 ) -> AsyncIterator[HTTPGameClient]:
     node = node_path()
     if not node or not (ROOT / "bridge/node_modules/mineflayer").is_dir():

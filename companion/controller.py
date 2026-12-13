@@ -1,8 +1,9 @@
 """Async application boundary shared by the CLI and the desktop worker."""
 
 import asyncio
+import sys
 from collections import deque
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -81,6 +82,7 @@ class ObservedModel:
 class ApplicationController:
     def __init__(self, *, simulated: bool = False):
         self.status = ControllerStatus(simulated=simulated)
+        self.device_prompt: Callable[[str], None] | None = None
         self.logs: deque[LogEntry] = deque(maxlen=200)
         self.registry = create_registry()
         self.scheduler: TaskScheduler | None = None
@@ -279,9 +281,13 @@ class ApplicationController:
     def get_skills(self) -> list[dict]:
         return self.registry.catalog()
 
-    def _device_login(self) -> None:
+    def _device_login(self, code: str = "") -> None:
         self.update(auth="device_login")
-        self.record("system", "请在启动终端完成 Microsoft 设备登录。")
+        self.record("system", "请完成 Microsoft 设备登录。")
+        if code and self.device_prompt:
+            self.device_prompt(code)
+        elif code and sys.stderr and sys.stderr.isatty():
+            print(f"https://www.microsoft.com/link  {code}", file=sys.stderr, flush=True)
 
     @asynccontextmanager
     async def _session(
