@@ -1,4 +1,4 @@
-"""Bounded structured agent memory persisted atomically as JSON (v2).
+"""Bounded structured agent memory persisted atomically as JSON (v3).
 
 Ported and adapted from Mindcraft `src/agent/memory_bank.js`
 (`rememberPlace`/`recallPlace`) and `src/agent/history.js`
@@ -8,10 +8,26 @@ Maintains full backward compatibility with legacy v1 list JSON files.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
+import re
+import tempfile
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+
+
+def sensitive(text: str) -> bool:
+    """Exclude common credentials from both explicit and passive recall."""
+    return bool(
+        re.search(
+            r"密码|密钥|验证码|口令|令牌|api[ _-]?key|password|"
+            r"bearer\s+|token[=: ]|sk-[A-Za-z0-9_-]{10,}",
+            text,
+            re.I,
+        )
+    )
 
 
 class Memory:
@@ -36,14 +52,57 @@ class Memory:
         self.landmarks: dict[str, dict[str, Any]] = {}
         self.task_summaries: list[dict[str, str]] = []
         self.failure_lessons: list[dict[str, str]] = []
+        self.notes: dict[str, dict[str, str]] = {}
+        self._personal: Memory | None = None
+        self._owner = ""
+        self._session: str | None = None
+        self.dimension = ""
         self._load()
+
+    @classmethod
+    def for_session(cls, path: Path | None, owner: str, bot: str, save_key: str) -> Memory:
+        """Keep personal preferences separate from a save's places, notes and history."""
+        if path is None or not owner:
+            return cls(None)
+        identity = hashlib.sha256(f"{owner}\0{bot}".encode()).hexdigest()
+        folder = path.parent / (path.name + ".d") / identity
+        personal = cls(folder / "profile.json")
+        if not personal.path.exists() and path.is_file():
+            # Legacy chat, locations and outcomes have no trustworthy world binding.
+            title = cls(path).get_preferences(owner).get("owner_title", "")
+            if re.fullmatch(r"[\w]{1,12}", title):
+                personal.preferences[owner] = {"owner_title": title}
+        bound = bool(re.fullmatch(r"[a-f0-9]{64}", save_key))
+        memory = cls(
+            folder / f"{save_key}.json" if bound else None,
+            limit=48,
+            landmark_limit=48,
+            task_limit=96,
+            lesson_limit=32,
+        )
+        memory._personal = personal
+        memory._owner = owner
+        return memory
+
+    def observe_scope(self, session: str | None, dimension: str | None) -> None:
+        """Never let an old/manual connection reuse unbound locations after reconnect."""
+        if self._personal and self.path is None and self._session != session:
+            self.entries.clear()
+            self.notes.clear()
+            self.landmarks.clear()
+            self.failure_lessons.clear()
+            self.task_summaries.clear()
+        self._session = session
+        self.dimension = dimension or ""
 
     def _load(self) -> None:
         if not self.path:
             return
         try:
+            if self.path.stat().st_size > 1_048_576:
+                return
             raw = json.loads(self.path.read_text(encoding="utf-8"))
-        except (FileNotFoundError, ValueError, TypeError, UnicodeError):
+        except (OSError, ValueError, TypeError, RecursionError):
             return
 
         if isinstance(raw, list):
@@ -69,12 +128,25 @@ class Memory:
                     if cleaned:
                         self.preferences[player[:32]] = cleaned
 
+        notes = raw.get("notes", {})
+        if isinstance(notes, dict):
+            for player, rows in list(notes.items())[-16:]:
+                if isinstance(rows, dict):
+                    self.notes[player[:32]] = {
+                        key[:32]: value[:96]
+                        for key, value in list(rows.items())[-48:]
+                        if key and isinstance(value, str) and value
+                    }
+
         landmarks = raw.get("landmarks", {})
         if isinstance(landmarks, dict):
             for name, info in list(landmarks.items())[-self.landmark_limit :]:
                 if isinstance(name, str) and isinstance(info, dict):
-                    if all(isinstance(info.get(ax), (int, float)) for ax in ("x", "y", "z")):
-                        self.landmarks[name[:40]] = {
+                    if all(
+                        type(info.get(ax)) in (int, float) and abs(info[ax]) <= 30_000_000
+                        for ax in ("x", "y", "z")
+                    ):
+                        self.landmarks[name[:180]] = {
                             "x": round(float(info["x"]), 1),
                             "y": round(float(info["y"]), 1),
                             "z": round(float(info["z"]), 1),
@@ -109,8 +181,8 @@ class Memory:
         return [
             {
                 "player": entry["player"],
-                "text": entry["text"],
-                "reply": entry["reply"],
+                "text": entry["text"][:240],
+                "reply": entry["reply"][:240],
             }
             for entry in entries
             if isinstance(entry, dict)
@@ -120,31 +192,80 @@ class Memory:
     def _save(self) -> None:
         if not self.path:
             return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         payload = {
-            "version": 2,
+            "version": 3,
+            "notes": self.notes,
             "conversations": self.entries[-self.limit :],
             "preferences": self.preferences,
             "landmarks": self.landmarks,
             "task_summaries": self.task_summaries[-self.task_limit :],
             "failure_lessons": self.failure_lessons[-self.lesson_limit :],
         }
-        temporary = self.path.with_suffix(".tmp")
-        temporary.write_text(
-            json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
-            encoding="utf-8",
+        temporary = tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=self.path.parent, delete=False
         )
-        temporary.replace(self.path)
+        try:
+            with temporary:
+                json.dump(payload, temporary, ensure_ascii=False, separators=(",", ":"))
+            os.replace(temporary.name, self.path)
+        finally:
+            Path(temporary.name).unlink(missing_ok=True)
+
+    def set_note(self, player: str, key: str, value: str) -> None:
+        notes = self.notes.setdefault(player[:32], {})
+        notes.pop(key[:32], None)
+        notes[key[:32]] = value[:96]
+        if len(notes) > 48:
+            notes.pop(next(iter(notes)))
+        self._save()
+
+    def forget(self, player: str, key: str, kind: str) -> bool:
+        """Forget a named fact and its direct echoes in the conversation window."""
+        if self._owner and self._owner != player:
+            return False
+        profile = self._personal or self
+        prefs = profile.preferences.get(player, {})
+        if kind == "preference":
+            removed = prefs.pop(key, None)
+            if removed is not None and profile is not self:
+                profile._save()
+        elif kind == "note":
+            removed = self.notes.get(player, {}).pop(key, None)
+        elif kind == "place":
+            removed = self.landmarks.pop(self._place_key(key), None)
+        else:
+            return False
+        if removed is None:
+            return False
+        terms = [t for t in (key, removed) if isinstance(t, str) and len(t) >= 2]
+        self.entries = [
+            row
+            for row in self.entries
+            if row["player"] != player
+            or not any(t in row["text"] or t in row["reply"] for t in terms)
+        ]
+        self._save()
+        return True
+
+    def _place_key(self, name: str) -> str:
+        name = name.strip()[:40]
+        return f"{self.dimension}\x1f{name}" if self.dimension else name
 
     def context(self, player: str) -> list[dict[str, str]]:
         return [entry for entry in self.entries if entry["player"] == player][-4:]
 
     def remember(self, player: str, text: str, reply: str) -> None:
+        if sensitive(text) or sensitive(reply):
+            return
         self.entries.append({"player": player, "text": text[:240], "reply": reply[:240]})
         self.entries = self.entries[-self.limit :]
         self._save()
 
     def set_preference(self, player: str, key: str, value: str) -> None:
+        if self._personal:
+            self._personal.set_preference(player, key, value)
+            return
         player_prefs = self.preferences.setdefault(player[:32], {})
         player_prefs[key[:32]] = value[:80]
         if len(player_prefs) > 8:
@@ -153,18 +274,16 @@ class Memory:
         self._save()
 
     def get_preferences(self, player: str) -> dict[str, str]:
-        return dict(self.preferences.get(player, {}))
+        return dict((self._personal or self).preferences.get(player, {}))
 
     def remember_place(
         self, name: str, position: Mapping[str, float], note: str = ""
     ) -> dict[str, Any]:
-        clean_name = name.strip()[:40]
-        record = {
-            "x": round(float(position.get("x", 0.0)), 1),
-            "y": round(float(position.get("y", 0.0)), 1),
-            "z": round(float(position.get("z", 0.0)), 1),
-            "note": note[:80],
-        }
+        clean_name = self._place_key(name)
+        if not all(axis in position and abs(position[axis]) <= 30_000_000 for axis in "xyz"):
+            raise ValueError("Invalid landmark position")
+        record: dict[str, Any] = {axis: round(float(position[axis]), 1) for axis in "xyz"}
+        record["note"] = note[:80]
         if clean_name in self.landmarks:
             self.landmarks.pop(clean_name)
         elif len(self.landmarks) >= self.landmark_limit:
@@ -175,18 +294,27 @@ class Memory:
         return dict(record)
 
     def recall_place(self, name: str) -> dict[str, Any] | None:
+        places = self.list_places()
         clean = name.strip()
-        if clean in self.landmarks:
-            return dict(self.landmarks[clean])
-        for key, value in self.landmarks.items():
-            if key in clean or clean in key:
-                return dict(value)
-        return None
+        if clean in places:
+            return places[clean]
+        matches = [v for key, v in places.items() if clean and (key in clean or clean in key)]
+        return matches[0] if len(matches) == 1 else None
+
+    def landmark_names_elsewhere(self) -> set[str]:
+        return {key.rpartition("\x1f")[2] for key in self.landmarks} - self.list_places().keys()
 
     def list_places(self) -> dict[str, dict[str, Any]]:
-        return {k: dict(v) for k, v in self.landmarks.items()}
+        places = {}
+        for key, record in self.landmarks.items():
+            dimension, _, name = key.rpartition("\x1f")
+            if dimension == self.dimension:
+                places[name] = dict(record)
+        return places
 
     def record_task(self, goal: str, status: str, note: str = "") -> None:
+        if sensitive(goal) or sensitive(note):
+            return
         self.task_summaries.append(
             {
                 "goal": goal[:120],
@@ -199,7 +327,7 @@ class Memory:
 
     def record_failure_lesson(self, goal: str, lesson: str) -> None:
         clean_lesson = lesson.strip()[:160]
-        if not clean_lesson:
+        if not clean_lesson or sensitive(goal) or sensitive(lesson):
             return
         entry = {"goal": goal[:100], "lesson": clean_lesson}
         if entry not in self.failure_lessons:
@@ -210,19 +338,20 @@ class Memory:
     def snapshot_for(self, player: str, query: str = "") -> dict[str, Any]:
         """Return bounded relevant memory slice for prompt injection."""
         data: dict[str, Any] = {}
-        chats = self.context(player)
+        chats = [row for row in self.entries if row["player"] == player]
         if chats:
-            data["chats"] = chats
+            data["chats"] = chats[-48:]
+        if self._owner and player != self._owner:
+            return data
         prefs = self.get_preferences(player)
         if prefs:
             data["preferences"] = prefs
-        if self.landmarks:
-            matched = {k: v for k, v in self.landmarks.items() if query and k in query}
-            if not matched:
-                matched = dict(list(self.landmarks.items())[-3:])
-            data["landmarks"] = matched
+        if notes := self.notes.get(player):
+            data["notes"] = dict(notes)
+        if places := self.list_places():
+            data["landmarks"] = {k: v for k, v in places.items() if k in query}
         if self.task_summaries:
-            data["recent_tasks"] = self.task_summaries[-2:]
+            data["recent_tasks"] = self.task_summaries[-96:]
         if self.failure_lessons:
-            data["lessons"] = self.failure_lessons[-2:]
+            data["lessons"] = self.failure_lessons[-32:]
         return data

@@ -986,6 +986,7 @@ class Window(QMainWindow):
                     )
                     if not available:
                         self.issue = "无法保存本机外观会话，请检查配置目录权限。"
+                cfg._save_key = world.save_key if world else ""
                 await controller.start(cfg)
                 self.bound_world = world
                 self.live_config = cfg

@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import Field, SecretStr, ValidationError, field_validator
+from pydantic import Field, PrivateAttr, SecretStr, ValidationError, field_validator
 
 from .persona import PersonaConfig
 from .schemas import StrictModel
@@ -51,6 +51,9 @@ class AgentSettings(StrictModel):
 
 
 class Settings(StrictModel):
+    # Local discovery only. Excluded from validation, serialization and public APIs.
+    _save_key: str = PrivateAttr(default="")
+
     provider: Literal[
         "local",
         "api",

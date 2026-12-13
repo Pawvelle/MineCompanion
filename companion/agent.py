@@ -31,7 +31,7 @@ from .events import EventJournal
 from .grounding import asks_current_position, is_hypothetical
 from .item_goal import plan_item_batch
 from .mcdata import GameData, load_game_data
-from .memory import Memory
+from .memory import Memory, sensitive
 from .models import ModelClient, ModelError
 from .planner import TaskPlan, TaskRunner, parse_goal_intent
 from .registry import SkillContext, SkillRegistry
@@ -168,6 +168,7 @@ class Agent:
 
     async def prompt(self, player: str, text: str, owner: bool) -> list[dict[str, str]]:
         state = await self.game.state()
+        self.memory.observe_scope(state.game_session, state.dimension)
         goal_item, goal_count, _ = self._goal_for_prompt(text, player, owner)
         goal_plan = None
         if goal_item:
@@ -186,7 +187,7 @@ class Agent:
             text=text,
             state=state,
             skills_catalog=self.registry.catalog(),
-            memory_context=self.memory.context(player),
+            memory_context=self.memory.snapshot_for(player, text),
             persona_prompt=self._persona_prompt(player),
             goal_plan=goal_plan,
         )
@@ -310,6 +311,15 @@ class Agent:
                 can_command and request != self._owner_request
             ):
                 return
+            self.memory.observe_scope(state.game_session, state.dimension)
+            try:
+                memory_reply = self._try_memory_command(player, text, owner, state)
+            except OSError:
+                memory_reply = "这条记忆未能保存到磁盘，请检查本地目录的写入权限。"
+            if memory_reply is not None:
+                # Don't echo a deleted fact back into the conversation archive.
+                await self.report(memory_reply, generation=generation)
+                return
             if owner and turn_kind == "queue" and self.active_plan is not None:
                 turn = self._turn.get()
                 queued = self.task_manager.enqueue_followup(
@@ -356,12 +366,7 @@ class Agent:
                     player, text, knowledge, state.username, expected_generation=generation
                 )
                 return
-            memory_reply = self._try_memory_command(player, text, owner, state)
-            if memory_reply is not None:
-                await self._send_reply(
-                    player, text, memory_reply, state.username, expected_generation=generation
-                )
-                return
+
             guiding = self.paused_task and self.paused_task.guide_action_id
             switch_from_follow = (
                 self.scheduler.last_continuous
@@ -854,41 +859,126 @@ class Agent:
         return True
 
     def _try_memory_command(self, player: str, text: str, owner: bool, state: State) -> str | None:
-        """Handle explicit Chinese landmark save/query and owner title preferences."""
+        """Answer explicit notebook operations locally, without issuing any game action."""
         if not owner:
             return None
-        stripped = text.strip()
-        save_match = re.match(
-            r"^(?:记住|记下|保存)(?:这里|这个位置|当前位置)?(?:是|为|叫|作)?\s*"
-            r"([A-Za-z0-9_\u4e00-\u9fff]{1,16})[。！! ]*$",
-            stripped,
-        )
-        if save_match and hasattr(self.memory, "remember_place"):
-            if not state.position:
-                return "当前尚未获得坐标，暂时无法记录位置。"
-            place_name = save_match.group(1)
-            rec = self.memory.remember_place(place_name, state.position)
-            return f"已记住「{place_name}」坐标：X {rec['x']} Y {rec['y']} Z {rec['z']}。"
+        memory = self.memory
+        line = text.strip().rstrip("。！!？? ")
+        prefs = memory.get_preferences(player)
+        notes = memory.notes.get(player, {})
+        if line in {"你记得什么", "你还记得什么", "查看记忆", "我的记忆"}:
+            items = []
+            if title := prefs.get("owner_title"):
+                items.append("称呼是" + title)
+            if value := prefs.get("favorite"):
+                items.append("你喜欢" + value)
+            if places := memory.list_places():
+                items.append("地点有" + "、".join(list(places)[-4:]))
+            if notes:
+                items.append("笔记有" + "、".join(list(notes)[-4:]))
+            if items:
+                return "我记得" + "，".join(items)[:188] + "。"
+            return "还没记下你的偏好或这里的地点。可以说「记住这里是基地」。"
 
-        recall_match = re.match(
-            r"^([A-Za-z0-9_\u4e00-\u9fff]{1,16})(?:在哪里|在哪|的坐标|位置)[？?！!。 ]*$",
-            stripped,
-        )
-        if recall_match and hasattr(self.memory, "recall_place"):
-            place_name = recall_match.group(1)
-            rec = self.memory.recall_place(place_name)
-            if rec:
-                return f"「{place_name}」记录在 X {rec['x']} Y {rec['y']} Z {rec['z']}。"
+        if line in {"我叫什么", "你平时叫我什么", "你还记得我叫什么吗"}:
+            if title := prefs.get("owner_title"):
+                return f"你让我叫你{title}。"
+            return f"游戏里你叫{player}，还没告诉我别的称呼。"
+        if re.fullmatch(r"(?:你还?记得)?我(?:最)?喜欢什么(?:吗)?", line):
+            if favorite := prefs.get("favorite"):
+                return f"你告诉过我，你喜欢{favorite}。"
+            return "你还没让我记下喜好。可以说「记住我喜欢樱花木」。"
+        if match := re.fullmatch(r"(?:请)?忘(?:记|掉)(地点|笔记)?[ 「]*(.{1,32}?)[」 ]*", line):
+            category, key = match.groups()
+            pref = {"称呼": "owner_title", "喜好": "favorite", "偏好": "favorite"}.get(key)
+            if not category and pref:
+                deleted = memory.forget(player, pref, "preference")
+            else:
+                if not category and key in notes and key in memory.list_places():
+                    return f"有同名记录，请说「忘记地点{key}」或「忘记笔记{key}」。"
+                is_note = category == "笔记" or (not category and key in notes)
+                deleted = memory.forget(player, key, "note" if is_note else "place")
+            if deleted:
+                return f"我已忘记「{key}」。"
+            return f"没有找到「{key}」这条记忆。"
 
-        title_match = re.match(
-            r"^(?:以后|请)?叫我\s*([A-Za-z0-9_\u4e00-\u9fff]{1,12})[。！! ]*$",
-            stripped,
-        )
-        if title_match and hasattr(self.memory, "set_preference"):
-            title = title_match.group(1)
-            self.memory.set_preference(player, "owner_title", title)
-            return f"好的，以后我就叫你{title}。"
+        if re.fullmatch(r"(?:你还?记得)?(?:我们|你)?上次(?:我们|你)?(?:做|干)了什么(?:吗)?", line):
+            rows = memory.task_summaries
+            if not rows:
+                return "我还没有这个世界的任务记录。"
+            last = rows[-1]
+            status = {
+                "completed": "当时完成了",
+                "waiting_for_player": "当时停下来等你帮忙",
+                "cancelled": "当时被取消了",
+                "continuous_started": "当时开始了",
+            }.get(last["status"], "当时没能完成")
+            return f"上次的任务是「{last['goal'][:64]}」，{status}。"
 
+        if match := re.fullmatch(r"(?:以后|请)?叫我\s*([\w]{1,12})", line):
+            memory.set_preference(player, "owner_title", match[1])
+            return f"好的，以后我就叫你{match[1]}。"
+
+        if match := re.fullmatch(r"(?:请)?(?:记住|记下|保存)[：:，, ]*(.+)", line):
+            body = match[1]
+            if sensitive(body):
+                return "这看起来包含敏感信息，我不会把它存为记忆。"
+            scope = "" if memory.path else "仅本次连接有效。"
+            if favorite := re.fullmatch(r"我(?:最)?喜欢(.{1,64})", body):
+                memory.set_preference(player, "favorite", favorite[1])
+                return f"记住了，你喜欢{favorite[1]}。"
+            note = re.fullmatch(r"(?:笔记)?([\w]{1,24})[：:]\s*(.{1,96})", body)
+            if note is None:
+                note = re.fullmatch(r"我的([\w]{1,20}?)(?:叫|是)(.{1,96})", body)
+            if note:
+                memory.set_note(player, note[1], note[2])
+                return f"记住了，「{note[1]}」是{note[2]}。{scope}"
+            place = re.fullmatch(
+                r"(?:这里|这个位置|当前位置)?(?:是|为|叫|作)?\s*([\w]{1,16})", body
+            )
+            if place and not body.startswith("我"):
+                player_pos = state.player_positions.get(player)
+                position = player_pos or state.position
+                if not position:
+                    return "当前尚未获得坐标，暂时无法记录位置。"
+                if not player_pos and state.game_session:
+                    return "我还看不到你的位置。请靠近我，在同一维度再说一次。"
+                try:
+                    rec = memory.remember_place(place[1], position)
+                except ValueError:
+                    return "还没拿到完整坐标，请站稳后再试一次。"
+                return (
+                    f"已记住「{place[1]}」的位置，X {rec['x']} Y {rec['y']} Z {rec['z']}。{scope}"
+                )
+            return "地点可以说「记住这里是基地」，笔记可以说「记住 猫的名字：白桃」。"
+
+        place_key = re.fullmatch(
+            r"(?:你还?记得)?([\w]{1,16}?)(?:在哪里|在哪|的坐标|位置)(?:吗)?", line
+        )
+        lookup_place = re.fullmatch(r"查看地点\s*([\w]{1,16})", line)
+        if lookup_place or place_key:
+            name = (lookup_place or place_key)[1]
+            if name in memory.landmark_names_elsewhere():
+                return "这个维度没有同名地点，我不会套用其他维度的坐标。"
+            places = memory.list_places()
+            if not lookup_place and name not in places:
+                matches = [key for key in places if key in name]
+                if len(matches) == 1:
+                    name = matches[0]
+            if rec := places.get(name):
+                return f"「{name}」记在 X {rec['x']} Y {rec['y']} Z {rec['z']}。"
+            if lookup_place:
+                return f"这个维度没有记下「{name}」的位置。"
+        note_key = re.fullmatch(
+            r"(?:你还?记得)?(?:我的)?([\w]{1,24}?)(?:叫什么|是什么)(?:吗)?", line
+        )
+        lookup = re.fullmatch(r"(?:查看笔记|回忆)\s*([\w]{1,24})", line)
+        if lookup or note_key:
+            key = (lookup or note_key)[1]
+            if key in notes:
+                return f"你告诉过我，「{key}」是{notes[key]}。"
+            if lookup:
+                return f"这个世界没有「{key}」这条笔记。"
         return None
 
     async def _react_plan(self, player: str, text: str, owner: bool, generation: int) -> TaskPlan:

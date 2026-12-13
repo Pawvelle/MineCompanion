@@ -314,7 +314,12 @@ class ApplicationController:
                     model,
                     self.registry,
                     self.scheduler,
-                    Memory(None if self.status.simulated else ROOT / config.memory_path),
+                    Memory.for_session(
+                        None if self.status.simulated else ROOT / config.memory_path,
+                        config.game.owner_username,
+                        config.game.bot_username,
+                        config._save_key,
+                    ),
                     config.game.owner_username,
                     max_steps=config.agent.max_steps,
                     on_chat=lambda player, text: self.record("chat", text, player),

@@ -22,6 +22,7 @@ class World:
     port: int = 0
     identity: str = ""
     reason: str = ""
+    save_key: str = ""
 
 
 def read_world(path: Path) -> World | None:
@@ -52,7 +53,12 @@ def read_world(path: Path) -> World | None:
             return World("请按 Esc → 对局域网开放", player, reason="lan")
         port = data["port"]
         if type(port) is int and 1 <= port <= 65535 and isinstance(data["world"], str):
-            return World(f"26.1   ·   LAN {port}", player, port, f"{pid}/{data['world']}")
+            key = data.get("saveKey")
+            if not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{64}", key):
+                key = ""
+            return World(
+                f"26.1   ·   LAN {port}", player, port, f"{pid}/{data['world']}", save_key=key
+            )
     except (OSError, ValueError, KeyError, TypeError, OverflowError, RecursionError):
         pass
     return None

@@ -157,3 +157,15 @@ def test_refuse_unrelated_mod_and_changed_source(instance, monkeypatch):
     jar(instance.target, "0.1.0", "unrelated")
     with pytest.raises(ValueError, match="身份"):
         prism.inspect_mod()
+
+
+def test_save_key_is_optional_and_never_becomes_a_path(tmp_path):
+    pid = os.getpid()
+    path = beacon(tmp_path, pid, saveKey="a" * 64, world="A")
+    first = discovery.read_world(path)
+    assert first.save_key == "a" * 64
+    reopened = discovery.read_world(beacon(tmp_path, pid, saveKey="a" * 64, world="B"))
+    assert reopened.save_key == first.save_key and reopened.identity != first.identity
+    for invalid in ["../escape", "f" * 63, True, None, {}]:
+        older = discovery.read_world(beacon(tmp_path, pid, saveKey=invalid))
+        assert older.port == 54321 and not older.save_key
