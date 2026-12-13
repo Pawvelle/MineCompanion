@@ -1,5 +1,7 @@
 # Architect 功能迁移矩阵
 
+> 以下记录首轮基线。第二轮的巴黎圣母院、面片体素化、构件与模型能力见[高精度实验和审查](high-fidelity/AUDIT.md)。
+
 表内每一项都以 [Minecraft Architecture Workbench 3fda2cbe33108c7f6cd4567a2d7377ff5eb28e77](https://github.com/richard20061103-gif/minecraft-architecture-workbench/tree/3fda2cbe33108c7f6cd4567a2d7377ff5eb28e77) 为基线。下表把 `skills/minecraft-architecture/` 简写为 `S/`。本地 Python 路径相对于 [companion/architect/](../../companion/architect/)。未直接打包上游代码、模型、安装器或 Codex 技能。Builder Skill 和 Lodestone 的固定来源另见[来源记录](UPSTREAM_SOURCE_MAP.md)。
 
 “实现”仅指列出的行为存在可调用代码。“部分”给出已覆盖的子集和缺口。“替代”表示沿用原项目的需求，但执行方式或支持范围不同。“未完成”不能作为验收依据。测试标准列是复核条件，实测范围在下文单列。

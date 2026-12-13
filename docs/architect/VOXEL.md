@@ -1,5 +1,7 @@
 # 本地网格体素化
 
+> 以下记录首轮基线。第二轮的巴黎圣母院、面片体素化、构件与模型能力见[高精度实验和审查](high-fidelity/AUDIT.md)。
+
 `companion.architect.voxelizer.voxelize(data, name, height, *, solid=False, up=None)`
 只处理调用者传入的字节。名称须包含后缀。返回与参数化重建共用的 Blueprint，方法字段记录格式、
 向上轴和表面或实心。读取模型不触发勘测、授权或世界修改。使用者需确认模型可用于当前目的，并在档案中保留来源、授权与作者。

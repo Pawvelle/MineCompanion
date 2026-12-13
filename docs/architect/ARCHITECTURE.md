@@ -8,6 +8,13 @@
 · [上游审计](UPSTREAM_SECURITY_AUDIT.md) · [依赖与 SBOM](DEPENDENCY_AUDIT.md)
 · [固定来源](UPSTREAM_SOURCE_MAP.md) · [许可证和资产](../THIRD_PARTY_NOTICES.md#minecompanion-architect)
 
+## 第二轮构件重建
+
+在地标中选「巴黎圣母院」后，默认高度为 144 格。120–192 格走测量站位和 14 个构件的专用路径，
+低于 120 格可重放原简版。模型调用为可选项。使用「更多 → 检查与调整构件」查看局部、换材或修订
+自由设计配方。「更多 → 模型另行设计或续改」另行确认模型费用和发送内容。施工仍须单独审批。
+详见[审查](high-fidelity/AUDIT.md)、[视觉对照](high-fidelity/VISUAL.md)与[配方协议](high-fidelity/DSL.md)。
+
 ## 试用
 
 1. 按[源码开发说明](../../CONTRIBUTING.md)准备现有环境。执行 `python -m desktop.app --mock`

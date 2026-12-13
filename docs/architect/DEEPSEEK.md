@@ -1,5 +1,7 @@
 # 建筑模型与单次任务预算
 
+新增[资料引导、局部检查和草稿续改](high-fidelity/DSL.md)。在已生成的地标或可编辑配方中使用「更多 → 模型另行设计或续改」。确认后发送需求、所选公开资料或手工尺寸、可编辑配方的摘要、所查询的单个构件定义与投影。地标另行设计从空白配方开始。普通自由设计保留既有图片入口。使用统计增加 `measurements`，最多保留六次草稿测量摘要。每轮付费调用都需要纳入这次任务已确认的预算，施工另行审批。
+
 ## 模型设置
 
 建筑工作台独立使用 `companion/architect/model.py`。地标参数化重建、场地计算、逐格验收和施工都可在不调用模型时运行。现有生存模式的模型和环境变量不参与建筑授权。
@@ -12,9 +14,9 @@
 
 ## 协议和边界
 
-- [Responses API](https://api-docs.deepseek.com/guides/responses_api/) 采用无状态多轮输入。使用 [text.format JSON Schema](https://api-docs.deepseek.com/api/create-response/) 指定与 `design.Recipe` 一致的结构，按调用 ID 回送函数与结果。没有依赖服务端历史、文件、搜索或后台任务。
+- [Responses API](https://api-docs.deepseek.com/guides/responses_api/) 采用无状态多轮输入。使用 [text.format JSON Schema](https://api-docs.deepseek.com/api/create-response/) 指定完整 `design.Recipe` 或当前草稿的 `revision` 结构，按调用 ID 回送函数与结果。没有依赖服务端历史、文件、搜索或后台任务。
 - [Chat Completions](https://api-docs.deepseek.com/guides/tool_calls/) 使用 JSON Object 模式和函数声明。DeepSeek 依照[推理模式文档](https://api-docs.deepseek.com/guides/thinking_mode/)显式启停推理，启用时可选 low、high、max。工具轮次将服务所需的 `reasoning_content` 原样交回同一服务，只保留在当前内存请求链。档案、统计和错误消息不含该字段。
-- 工具只有 `palette` 与 `measure`。前者返回允许材料与近似颜色。后者在本机编译声明式草稿，只反馈边界、材料和数量。模型不能请求文件路径、外部网址、脚本执行、游戏操作或授权。返回的最终对象须经严格参数和材料验证及本地编译。
+- 工具只有 `palette` 与 `measure`。前者返回允许材料与近似颜色。后者在本机编译声明式草稿，返回尺寸、材料、连通性、差异、约束和局部投影，也支持按构件修订。以巴黎圣母院资料另行设计时，整栋比较还反馈未通过的参考探针。模型不能请求文件路径、外部网址、脚本执行、游戏操作或授权。返回的最终对象须经严格参数和材料验证及本地编译。
 - [图片输入](https://api-docs.deepseek.com/guides/vision/) 仅允许主动提供的单张 PNG、JPEG、GIF 或 WebP，检查格式签名及 4 MiB 字节上限。底层接口发送传入数据的 Base64。桌面仅接收 JPEG 和 PNG，缩小后将像素绘到新画布，再编码为 JPEG，移除原始文本元数据。请勿提交含敏感内容的画面。使用低细节选项，不提供远程图片链接。官方 Flash 支持图片，Pro 不支持，其他服务需明确声明。未确认图片支持时停止发送，可继续使用离线预览。
 - 每次生成最多 4096 字符需求，默认最多 4 次推理请求，每次最多 4096 输出 Token，单请求超时 60 秒。每轮至多 4 次本地工具调用，任务累计至多 6 次。模型响应限 1 MiB，拒绝压缩响应、重复 JSON 键、重复调用 ID、未注册工具和超界配方。取消通过 asyncio 传播。请求已到达服务时，中断本地等待不能保证取消服务商计费。
 - 进程内请求间隔至少 250 毫秒。HTTP 429、502、503、504 在预算和次数允许时最多重试一次，保留上次未确认的费用预留。超时、连接失败、模型不匹配、缺失用量与错误输出均停止。重新生成是一项新的付费授权。
