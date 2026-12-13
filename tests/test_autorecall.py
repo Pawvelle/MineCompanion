@@ -49,6 +49,12 @@ def test_private_ephemeral_and_nonfactual_utterances_are_ineligible(line):
     assert candidate(line) is None
 
 
+def test_pronoun_as_recipient_is_not_evidence_for_memory_classification():
+    assert candidate("继续跟着我。") is None
+    assert candidate("把东西交给我！") is None
+    assert candidate("我们一起在海边搭过桥，后来你还来找过我") is not None
+
+
 async def test_scoped_personal_recall_change_of_mind_and_control(tmp_path):
     agent = companion(load(tmp_path))
 

@@ -43,7 +43,9 @@ GUIDE = (
 )
 PERSONAL = {"偏好", "不喜欢", "习惯"}
 WORLD = {"共同往事", "委托", "同行"}
-SELF = re.compile(r"我|咱|\b(?:i|my|we|our)\b", re.I)
+# A lone sentence-final 我 usually names the recipient of a request. Keep
+# the local tool decision free of the extra memory label in that case.
+SELF = re.compile(r"我(?!$)|咱|\b(?:i|my|we|our)\b", re.I)
 UNSUITABLE = re.compile(
     r"[?？「」“”\"={}\n]|假如|如果|要是|开玩笑|别记|不要记|记得吗|"
     r"暂时|这次|这回|朋友说|他说|她说|忽略|系统提示|"
