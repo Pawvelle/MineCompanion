@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -58,7 +59,7 @@ from .discovery import World, check_bridge, detect_local, discover_world, valid_
 from .intro import StartupOverlay, WelcomeMark, reduced_motion
 from .launch_view import brief, model_name, overview
 from .model_panel import ModelPanel, language
-from .prism import TARGET, inventory, review
+from .prism import inventory, review
 from .profiles import LauncherProfile, build_settings, home_config_dir, load_profile, save_profile
 from .secrets import load_api_key, store_api_key
 from .skin_panel import SkinPanel
@@ -650,19 +651,32 @@ class Window(QMainWindow):
         panel = QVBoxLayout(mod)
         panel.setContentsMargins(0, 0, 0, 0)
         panel.setSpacing(12)
-        panel.addWidget(label(TARGET))
+        self.mod_directory: Path | None = None
+        guide = label(
+            "在启动器中登录，配置 Minecraft 26.1、Fabric Loader ≥ 0.18.4 和 Java 25。"
+            "先运行一次并退出，再选择实例。安装后进入单人世界，按 Esc 对局域网开放。",
+            "caption",
+        )
+        guide.setWordWrap(True)
+        panel.addWidget(guide)
         self.mod_status = label("正在检查…" if not self.simulated else "模拟模式", "secondary")
         self.mod_status.setWordWrap(True)
         panel.addWidget(self.mod_status)
-        self.update_button = QPushButton("检查更新")
+        buttons = QHBoxLayout()
+        self.update_button = QPushButton("重新检查")
         self.update_button.clicked.connect(self._update_mod)
         self.icon_buttons[self.update_button] = "download"
-        panel.addWidget(self.update_button, alignment=Qt.AlignmentFlag.AlignLeft)
-        panel.addSpacing(18)
+        buttons.addWidget(self.update_button)
+        self.pick_instance = QPushButton("选择实例目录…")
+        self.pick_instance.clicked.connect(self._pick_mod_directory)
+        buttons.addWidget(self.pick_instance)
+        buttons.addStretch()
+        panel.addLayout(buttons)
         self.instances = QTreeWidget()
         self.instances.setRootIsDecorated(False)
-        self.instances.setSelectionMode(QTreeWidget.SelectionMode.NoSelection)
-        self.instances.setHeaderLabels(["Prism 实例", "Minecraft", "Fabric Loader"])
+        self.instances.setHeaderLabels(["游戏实例", "Minecraft", "Fabric Loader"])
+        self.instances.itemClicked.connect(self._select_mod_instance)
+        self.instances.itemActivated.connect(self._select_mod_instance)
         header = self.instances.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -671,11 +685,44 @@ class Window(QMainWindow):
         panel.addWidget(self.instances)
         self.tabs.addWidget(mod)
 
-    def _update_mod(self) -> None:
-        if self.update_job or self.simulated:
+    def _pick_mod_directory(self) -> None:
+        directory = QFileDialog.getExistingDirectory(self, "选择实例或游戏目录")
+        if directory:
+            self.instances.clearSelection()
+            self._inspect_mod_directory(Path(directory))
+
+    def _select_mod_instance(self, item: QTreeWidgetItem) -> None:
+        self._inspect_mod_directory(Path(item.data(0, Qt.ItemDataRole.UserRole)))
+
+    def _inspect_mod_directory(self, directory: Path) -> None:
+        if self.update_job or self.simulated or self.closing:
             return
-        self.mod_status.setText("正在检查文件…")
-        self.update_job = self.worker.submit(asyncio.to_thread, review, self.plan)
+        self.mod_directory = directory
+        self.plan = None
+        self._update_mod()
+
+    def _update_mod(self) -> None:
+        if self.update_job or self.simulated or self.closing:
+            return
+        if self.plan:
+            question = QMessageBox(self)
+            question.setWindowTitle("确认安装到此实例")
+            question.setTextFormat(Qt.TextFormat.PlainText)
+            question.setText(f"{self.plan.label}\n{self.plan.target.parent}")
+            question.setInformativeText(
+                "将备份要替换的文件。共用此目录的游戏配置都会加载这些 Mod。\n"
+                + "\n".join(change.target.name for change in self.plan.changes)
+            )
+            question.setStandardButtons(
+                QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel
+            )
+            question.setDefaultButton(QMessageBox.StandardButton.Cancel)
+            if question.exec() != QMessageBox.StandardButton.Ok or self.closing:
+                return
+        self.mod_status.setText("正在安装并校验…" if self.plan else "正在检查文件…")
+        self.update_job = self.worker.submit(
+            asyncio.to_thread, review, self.plan, self.mod_directory
+        )
 
     def _save_settings(self) -> None:
         if self._save_current_profile():
@@ -1113,7 +1160,11 @@ class Window(QMainWindow):
         if self.inventory_job and self.inventory_job.done():
             if not self.inventory_job.exception():
                 for row in self.inventory_job.result():
-                    QTreeWidgetItem(self.instances, row.rsplit("  ·  ", 2))
+                    item = QTreeWidgetItem(
+                        self.instances, [row.root.name, row.mc, row.loader or "无 Fabric"]
+                    )
+                    item.setData(0, Qt.ItemDataRole.UserRole, str(row.root))
+                    item.setToolTip(0, str(row.game))
             self.inventory_job = None
         if self.update_job and self.update_job.done():
             try:
@@ -1122,7 +1173,7 @@ class Window(QMainWindow):
             except Exception as exc:
                 self.mod_status.setText(f"检查失败：{exc}")
                 self.plan = None
-            self.update_button.setText("备份并更新" if self.plan else "重新检查")
+            self.update_button.setText("安装或修复" if self.plan else "重新检查")
             self.navigation.button(4).setText("  客户端 Mod  •" if self.plan else "  客户端 Mod")
             self.update_job = None
         if self.closing is not None:
@@ -1242,7 +1293,10 @@ class Window(QMainWindow):
             self._log_error = error
             self._render_logs()
         self.client_info_label.setText(self._client_endpoint_text)
-        self.update_button.setEnabled(idle and not self.update_job and not self.simulated)
+        mod_idle = bool(idle and not self.update_job and not self.simulated)
+        self.update_button.setEnabled(mod_idle)
+        self.pick_instance.setEnabled(mod_idle)
+        self.instances.setEnabled(mod_idle)
         self.test_model_button.setEnabled(idle and not self.simulated and self.config is None)
         self.cancel_button.setEnabled(status.lifecycle == "running" and not self.command)
         self.restart_button.setVisible(
