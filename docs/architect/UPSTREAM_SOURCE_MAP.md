@@ -64,3 +64,18 @@ Arnis 的 `NOTICE` 另指向 `src/gui/js/license.js`，部分测绘数据有独�
 | MineAnyBuild | 20 | 1 | `af994eeb7dc558fbfe8d4448be01c7509112456c439912978fa7066d60cdd9cc` |
 | minecraft-agentic | 78 | 5 | `2cf3fcbeb54428f944c3581402077583ce0b01f9ac15772036987d2cae93140c` |
 | mcbuild | 1247 | 1018 | `4c68b4b559bd8792411af48d28b7f1c2d5a33af8e50f1da2fb3a255fc9afe5e3` |
+
+## 第三阶段源码复核
+
+基线为 `architect-phase2-1d65ba0`。下列 Python 项目通过 GitHub 读取默认分支源码、根 LICENSE、包清单及测试，记录主文件 **blob** SHA，区别于上表的提交 SHA。只研究设计，不引入依赖或复用实现。
+
+| 项目及许可 | 复核位置 | 工程决策 |
+| --- | --- | --- |
+| [OpenAI Agents SDK](https://github.com/openai/openai-agents-python/blob/main/src/agents/run_state.py) MIT | `04e96633f89a372d6e6cef5df07ca3ac5d3f7c19`，RunState 的 _find_current_approval_item 核对当前中断，tests/test_run_state.py 检验审批状态、缺失上下文和 JSON 恢复 | 建筑任务的检查点与施工计划分开。重新打开只恢复设计和执行事实，审批必须由当前界面对当前计划发出 |
+| [LangGraph](https://github.com/langchain-ai/langgraph/blob/main/libs/langgraph/langgraph/pregel/_loop.py) MIT | `426258c00519c85ecd60a2837492b3f113ba56f0`，调度前后中断、_put_checkpoint，邻近 _retry.py 的异常分类，tests/test_pregel.py 中 pending_writes_resume | 对阶段及子任务记账，保留旧写入意图，失败后从检查点重规划。付费调用和有不确定回执的游戏写入禁止外围自动重试 |
+| [Pydantic AI](https://github.com/pydantic/pydantic-ai/blob/main/pydantic_ai_slim/pydantic_ai/_agent_graph.py) MIT | `74995df591a41b5a6664fd78f868da6951769126`，consume_output_retry，usage.py 的 check_before_request 和 check_before_tool_call，tests/test_usage_limits.py 的子调用和压缩前限额 | 在下一次请求或工具执行前检查上限，输出校验失败也计成本。Codex 继续用原生推理循环 |
+| [OpenAI Codex](https://github.com/openai/codex/tree/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs) Apache-2.0 | 本机官方 0.177.4，app-server、协议类型与 CLI 加载行为见 [协议说明](CODEX_INTEGRATION.md) | 可选本地进程，独立身份配置，不将凭据、CLI 或其依赖打包 |
+
+沿用上表的 Minecraft 版本快照。复查 Workbench 的 tests/preview.test.mjs 中多视图资产和路径校验、Builder Skill 的 preview.mjs、Lodestone 的 Mesh.test.ts（索引宽度）、mcbuild 的多朝向渲染测试、minecraft-agentic 的 preflight.js 与 critic.js。视图需绑定同一版蓝图，材料/几何预检与主观评价分别展示。Voyager 的 critic.py 有次数限制，Mindcraft 的 coder.js 将程序落地，CE 的 terrain_queries.test.js 独立表达水面和河床。这里仅接受受限绘图语言。
+
+GDPC 的 world_slice.py 按用途解码多张高度图，Arnis 的 data_processing.rs 将地表数据引入空间处理。Litematica 的 SchematicPlacement.java 先变换局部原点再确定区域端点，WorldEdit 的 EditSession.undo/redo 依赖变更记录。取其分层与可回溯原则，权威状态由本地 Fabric 服务提供。Trimesh 的 voxel/creation.py 有细分、射线及外部程序路径，继续沿用现有离线网格导入，不给模型提供启动外部程序的能力。
