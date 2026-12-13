@@ -112,8 +112,9 @@ async def test_repeat_follow_does_not_duplicate():
 async def test_fast_stop_invalidates_inflight_model():
     agent, game, model, scheduler = build(decision("follow", player="Steve"), delay=0.03)
     pending = asyncio.create_task(agent.handle("Steve", "跟我", 0))
-    while not model.prompts:
-        await asyncio.sleep(0)
+    async with asyncio.timeout(5):
+        while not model.prompts:
+            await asyncio.sleep(0)
     await agent.handle("Steve", "先别跟了，在这里等我。", 0)
     await pending
     assert scheduler.generation == 1
@@ -153,7 +154,7 @@ async def test_connection_error_returns_feedback(monkeypatch):
 
     monkeypatch.setattr(game, "state", failed)
     await agent.handle("Steve", "你好", 0)
-    assert game.replies == ["游戏暂时不可用"]
+    assert game.replies == ["我刚才没能确认这件事，可以再试一次。"]
 
 
 async def test_event_loop_cancels_follow_on_disconnect():
@@ -229,5 +230,74 @@ async def test_lost_start_response_cancels_action(monkeypatch):
             await scheduler.start("follow", {"player": "Steve"}, 30, 0, continuous=True)
         assert next(iter(game.actions.values())).status == "cancelled"
         assert scheduler.active is None and game.snapshot.action is None
+    finally:
+        await scheduler.close()
+
+
+async def test_scheduler_auto_switches_conflicting_skill_without_asking_to_stop():
+    from companion.skills.catalog import create_registry
+
+    game = MockBridge()
+    model = MockModel(
+        [
+            decision("follow", player="Steve"),
+            decision("navigate_to", x=5, y=64, z=5),
+            decision(reply="我已到达目标点。"),
+        ]
+    )
+    scheduler = TaskScheduler(game)
+    agent = Agent(game, model, create_registry(), scheduler, Memory(None), "Steve")
+    try:
+        await agent.handle("Steve", "跟着我", 0)
+        follow_id = game.snapshot.action.id
+        await agent.handle("Steve", "去看看前面那块地方", 0)
+        assert (await game.action(follow_id)).status == "cancelled"
+        assert "请先停止" not in game.replies[-1]
+        assert any(
+            a.name == "navigate_to" and a.status == "succeeded" for a in game.actions.values()
+        )
+    finally:
+        await scheduler.close()
+
+
+async def test_auto_follow_starts_respects_stop_and_resumes_after_task():
+    from companion.skills.catalog import create_registry
+
+    game = MockBridge()
+    model = MockModel(
+        [
+            decision("navigate_to", x=4, y=64, z=4),
+            decision(reply="到了。"),
+        ]
+    )
+    scheduler = TaskScheduler(game)
+    agent = Agent(
+        game,
+        model,
+        create_registry(),
+        scheduler,
+        Memory(None),
+        "Steve",
+        auto_follow=True,
+    )
+    try:
+        # First auto-follow tick starts following without any user command
+        await agent._auto_follow_tick()
+        assert scheduler.active is not None
+        assert scheduler.active[1] == "follow"
+        assert agent._background_follow is True
+
+        # Explicit pause/stop keeps the companion from immediately re-following
+        await agent.pause_task()
+        assert agent._stay_put is True
+        await agent._auto_follow_tick()
+        assert scheduler.active is None
+
+        # A new task clears _stay_put and schedules auto-follow cooldown after completion
+        await agent.handle("Steve", "去 4 64 4", scheduler.generation)
+        assert agent._stay_put is False
+        agent._auto_follow_cooldown_until = 0.0
+        await agent._auto_follow_tick()
+        assert scheduler.active is not None and scheduler.active[1] == "follow"
     finally:
         await scheduler.close()

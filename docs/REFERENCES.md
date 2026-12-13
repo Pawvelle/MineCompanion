@@ -1,4 +1,21 @@
-# 开源参考与课程记录
+# 第三方组件、开源参考与课程记录
+
+## v0.1.0 直接使用与研究参考
+
+[项目 MIT 许可证](../LICENSE)覆盖本项目原创代码。下面按实际安装的包元数据和仓库锁文件列出主要组件，具体适用条款见各组件本身。源代码仓库没有捆绑 Qt、模型权重、推理服务、npm 依赖或游戏客户端。
+
+| 组件 | 版本与许可 | 使用位置 |
+|---|---|---|
+| Mineflayer、mineflayer-pathfinder | 4.39.0、2.4.5 · MIT | [Bridge 直接依赖](../bridge/package.json) |
+| minecraft-data、minecraft-protocol | 3.119.0 · MIT、1.68.0 · BSD-3-Clause | [依赖锁定](../bridge/package-lock.json)，游戏数据和协议 |
+| PySide6-Essentials、keyring | 6.11.1 · LGPL-3.0-only 或 GPL-2.0-only 或 GPL-3.0-only，25.7.0 · MIT | [桌面依赖](../desktop/requirements.txt) |
+| Pydantic、PyYAML、HTTPX、python-dotenv、aiohttp | MIT、MIT、BSD-3-Clause、BSD-3-Clause、Apache-2.0 AND MIT | [Python 依赖与版本](../requirements.txt) |
+| [Qwen GGUF](../models/manifest.json)、[llama.cpp](../runtime/manifest.json) | 模型清单指定 Apache-2.0，llama.cpp b13065 · MIT | 本地推理，可单独准备 |
+| Gradle Wrapper | 9.8.2 · Apache-2.0 | [Fabric 构建工具](../client-mod/gradle/wrapper/gradle-wrapper.properties)，保留原包装脚本与包内许可 |
+
+Fabric Loader 0.20.1 和 Fabric API 0.145.1+26.1 的包内声明均为 Apache-2.0。两者及 Loom 的固定版本见[构建参数](../client-mod/gradle.properties)。游戏、模组平台、JDK 和在线服务各自遵循提供方条款。再分发打包后的依赖时需单独核对实际包含的文件及其声明。
+
+十二个参考项目的固定提交、许可证、核心路径与采用范围见[运行架构研究](agent-v3/runtime-research.md)和[认知研究](agent-v3/situated-research.md)。[客户端说明](../client-mod/README.md)记录 Numen 的参考范围。下方保留开发阶段原始记录。
 
 读取了下列提交中列出的实际源码。借鉴范围为接口和行为设计。项目生产代码为独立实现，直接复制第三方源码 0 行。Mineflayer 和 Pathfinder 通过 npm 依赖使用，授权信息可在包内查看。
 
@@ -18,3 +35,25 @@
 ## AI 使用记录
 
 使用 OpenAI Codex 协助项目初始化、上游源码调研、架构、实现、测试和文档。任务提示来自《MineCompanion v0.1 — Foundation Development》。其中代表性要求包括「JavaScript 仅负责 Mineflayer 底层游戏接口适配」「模型输出结构化决策并验证技能权限」「按 Minecraft 26.1 实际验证后记录兼容性」。通过依赖版本与源码核对、GGUF SHA-256、Ruff、pytest、真实模型回环推理和 Bridge 断线测试核验生成内容。真实 LAN 需要后续验收。
+
+## Phase 2
+
+沿用现有固定的 Mindcraft、Mindcraft CE、Voyager、Mineflayer 和 Pathfinder 参考。另检视 Mindcraft CE 的 `src/agent/agents/task.js` 与 Voyager 的 `voyager/agents/curriculum.py`。五个游戏插件的固定提交、依赖、实际方法及取消机制见 [开放源码集成计划](OPEN_SOURCE_PLAN.md)。本轮插件仅调研，直接复制第三方源码 0 行。可选桌面使用 [PySide6 Essentials 6.11.1](https://pypi.org/project/PySide6-Essentials/6.11.1/)，分发 Qt 库时保留适用的 Qt for Python 开源许可及通知。
+
+Phase 2 使用 Codex 执行架构调整、测试和文档交接。主要输入是 Phase 2 工程与团队交接要求。使用源代码固定提交、系统依赖、实际本地模型和自动化输出交叉核验。贡献归属按 Git 提交作者和验收记录统计。当前阶段的实现与验证由项目负责人发起，队员实际贡献待其后续提交记录。
+
+## Agent Core（feature/agent）
+
+`feature/agent` 分支的 Agent Core 开发以 Mindcraft 为智能体能力基准，并复用或移植以下 MIT 许可的成熟开源实现及数据（均在对应 Python 文件头保留来源、提交及许可证声明）：
+
+| 组件 / 项目 | 源码或版本 | 许可证 | 复用 / 移植模块与说明 |
+|---|---|---|---|
+| `minecraft-data`（本地锁定 npm 依赖） | `pc/26.1`（随 `bridge/node_modules` 锁定） | MIT | `companion/mcdata.py` 直接读取 `items.json`、`blocks.json`、`recipes.json`、`foods.json` 全量数据（1506 物品 / 1168 方块 / 887 配方 / 44 食物）。 |
+| Mindcraft | `e1c1fc3ffa481506c2445fc639e16dba504b5920`（`src/utils/mcdata.js`, `src/agent/npc/item_goal.js`, `src/agent/modes.js`, `src/agent/action_manager.js`, `src/agent/memory_bank.js`, `src/agent/history.js`） | MIT | 移植 26.1 数据查询、`ItemGoal` 递归依赖求解、`SurvivalMonitor` 主动生存与安全恢复思路、`Memory` v2 地标/偏好/摘要机制。 |
+| Mindcraft CE | `9da32467b2176eb2a91bdc90eca3e14f56e672b9`（`src/agent/agents/task.js`, `src/agent/library/skills.js`） | MIT | 移植 `TaskRunner` 预算/停滞防线、工具动态过滤、缺料诊断（`calculateLimitingResource` 思路）与结构化结果反馈。 |
+| Voyager | `55e45a880755d0c8c66ca7fb5fe7962ac8974f89`（`voyager/agents/{action,critic}.py`, `voyager/voyager.py`） | MIT | 移植 2-message 无状态紧凑上下文窗口、核心物品优先级裁剪及客观 `critique` 反馈机制。 |
+| MineDojo | `2731bc27394269643b43828d9db8ab3a364601f0`（`minedojo/sim/handlers/agent/observations/{lifestats,true_flat_inventory}.py`, `minedojo/tasks/meta/{harvest,tech_tree}.py`） | MIT | 借鉴生命/饥饿/扁平库存结构化表示及确定性库存增量成功谓词（`companion/verifier.py`）。 |
+
+## v3 开发工具
+
+`client-mod/gradlew`、`gradlew.bat` 和 `gradle/wrapper/gradle-wrapper.jar` 来自 Gradle 9.8.2，保留 Apache-2.0 脚本声明和 JAR 内的 META-INF/LICENSE。Wrapper JAR 的 SHA-256 与[上游校验值](https://services.gradle.org/distributions/gradle-9.8.2-wrapper.jar.sha256)一致。桌面在 macOS 上通过 keyring 25.7.0 使用系统钥匙串。模型、推理程序、Qt 和 npm 依赖均未纳入 Git 源码树。

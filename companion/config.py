@@ -5,8 +5,9 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import Field, SecretStr, ValidationError, field_validator
+from pydantic import Field, PrivateAttr, SecretStr, ValidationError, field_validator
 
+from .persona import PersonaConfig
 from .schemas import StrictModel
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,12 +40,34 @@ class ModelSettings(StrictModel):
         return SecretStr(value) if value else None
 
 
+class AgentSettings(StrictModel):
+    max_steps: int = Field(default=28, ge=1, le=30)
+    native_chat: bool = True
+    auto_follow: bool = True
+    cognitive_mode: Literal["lightweight", "advanced"] = "lightweight"
+    context_max_chars: int = Field(default=5200, ge=1500, le=32000)
+    eat_threshold: float = Field(default=12.0, ge=1.0, le=19.0)
+    persona: PersonaConfig = Field(default_factory=PersonaConfig)
+
+
 class Settings(StrictModel):
-    provider: Literal["local", "api"]
+    # Local discovery only. Excluded from validation, serialization and public APIs.
+    _save_key: str = PrivateAttr(default="")
+
+    provider: Literal[
+        "local",
+        "api",
+        "openai",
+        "anthropic",
+        "gemini",
+        "deepseek",
+        "openai_compatible",
+    ]
     resources: Literal["bundled", "optional"]
     game: GameSettings
     model: ModelSettings
     memory_path: str
+    agent: AgentSettings = Field(default_factory=AgentSettings)
 
 
 def load_settings(edition: str, config: Path | None, override: dict) -> Settings:

@@ -4,18 +4,24 @@ import argparse
 import asyncio
 import json
 import logging
+import os
+import secrets
+import signal
 import sys
+from contextlib import AsyncExitStack, contextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 from companion.agent import Agent
-from companion.client import GameError, HTTPGameClient
+from companion.client import GameError
+from companion.client_discovery import active_client_pointer
 from companion.config import ROOT, Settings, load_settings
+from companion.controller import ApplicationController, wait_game
 from companion.memory import Memory
 from companion.mock import MockBridge, MockModel
 from companion.models import ModelError
-from companion.processes import bridge, model_provider
+from companion.processes import bridge
 from companion.scheduler import TaskScheduler
 from companion.schemas import Decision
 from companion.skills.basic import basic_registry
@@ -25,15 +31,25 @@ def arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("play", "mock"), default="play")
     parser.add_argument("--edition", choices=("full", "lite"), default="full")
-    parser.add_argument("--provider", choices=("local", "api"))
+    parser.add_argument(
+        "--provider",
+        choices=("local", "api", "openai", "anthropic", "gemini", "deepseek", "openai_compatible"),
+    )
     parser.add_argument("--config", type=Path)
     parser.add_argument("--llama-server")
+    parser.add_argument("--model")
+    parser.add_argument("--base-url", dest="base_url")
+    parser.add_argument(
+        "--cognitive-mode", choices=("lightweight", "advanced"), dest="cognitive_mode"
+    )
     parser.add_argument("--host")
     parser.add_argument("--port", type=int)
     parser.add_argument("--version")
     parser.add_argument("--auth", choices=("microsoft", "offline"))
     parser.add_argument("--bot-username")
     parser.add_argument("--owner", dest="owner_username")
+    parser.add_argument("--client-port", type=int, help="启用本地客户端接口，0 为自动分配端口")
+    parser.add_argument("--no-native-chat", action="store_true")
     parser.add_argument("--probe", action="store_true")
     parser.add_argument("--connect-timeout", type=float, default=180)
     return parser.parse_args()
@@ -52,11 +68,25 @@ def settings(args: argparse.Namespace) -> Settings:
         )
         if getattr(args, key) is not None
     }
-    overrides = {"game": game}
+    overrides: dict = {"game": game}
+    agent_override: dict = {}
+    if getattr(args, "no_native_chat", False):
+        agent_override["native_chat"] = False
+    if getattr(args, "cognitive_mode", None):
+        agent_override["cognitive_mode"] = args.cognitive_mode
+    if agent_override:
+        overrides["agent"] = agent_override
     if args.provider:
         overrides["provider"] = args.provider
+    model_override: dict = {}
     if args.llama_server:
-        overrides["model"] = {"llama_server": args.llama_server}
+        model_override["llama_server"] = args.llama_server
+    if getattr(args, "model", None):
+        model_override["model"] = args.model
+    if getattr(args, "base_url", None):
+        model_override["base_url"] = args.base_url
+    if model_override:
+        overrides["model"] = model_override
     config = load_settings(args.edition, args.config, overrides)
     if args.mode == "play":
         if config.game.port is None:
@@ -73,21 +103,6 @@ def settings(args: argparse.Namespace) -> Settings:
         if config.game.bot_username == config.game.owner_username:
             raise ValueError("机器人和授权玩家必须使用独立身份")
     return config
-
-
-async def wait_game(game: HTTPGameClient, timeout: float) -> None:
-    last_error = None
-    try:
-        async with asyncio.timeout(timeout):
-            while True:
-                health = await game.request("GET", "/health")
-                if health["connected"]:
-                    return
-                last_error = health.get("error")
-                await asyncio.sleep(0.5)
-    except TimeoutError as exc:
-        suffix = f"（{last_error}）" if last_error else ""
-        raise ValueError(f"等待 Minecraft 登录或生成超时{suffix}，请核对 LAN 配置及认证") from exc
 
 
 async def mock_demo() -> None:
@@ -109,6 +124,29 @@ async def mock_demo() -> None:
         await scheduler.close()
 
 
+@contextmanager
+def client_credentials(port: int, token: str, session: str):
+    directory = ROOT / ".local"
+    directory.mkdir(exist_ok=True)
+    path = directory / f"client-v1-{port}.json"
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as ready:
+            json.dump(
+                {
+                    "host": "127.0.0.1",
+                    "port": port,
+                    "token": token,
+                    "session": session,
+                    "pid": os.getpid(),
+                },
+                ready,
+            )
+        yield path
+    finally:
+        path.unlink(missing_ok=True)
+
+
 async def play(config: Settings, args: argparse.Namespace) -> None:
     if args.probe:
         async with bridge(config.game, config.model.api_key_env) as game:
@@ -120,21 +158,41 @@ async def play(config: Settings, args: argparse.Namespace) -> None:
             }
             print(json.dumps(probe, ensure_ascii=False, indent=2))
         return
-    async with (
-        model_provider(config) as model,
-        bridge(config.game, config.model.api_key_env) as game,
-    ):
-        await wait_game(game, args.connect_timeout)
-        print(f"已连接 Minecraft {(await game.state()).version}，按 Ctrl+C 退出。", flush=True)
-        agent = Agent(
-            game,
-            model,
-            basic_registry(),
-            TaskScheduler(game),
-            Memory(ROOT / config.memory_path),
-            config.game.owner_username,
-        )
-        await agent.run()
+    controller = ApplicationController()
+    try:
+        async with AsyncExitStack() as exits:
+            client_port = getattr(args, "client_port", None)
+            if client_port is not None:
+                if not 0 <= client_port <= 65535:
+                    raise ValueError("客户端端口必须在 0 到 65535 之间。")
+                from companion.client_api import serve_client
+
+                token = secrets.token_urlsafe(32)
+                port = await exits.enter_async_context(serve_client(controller, token, client_port))
+                credentials = exits.enter_context(
+                    client_credentials(port, token, controller.events.session)
+                )
+                exits.enter_context(
+                    active_client_pointer(
+                        port=port,
+                        token=token,
+                        session=controller.events.session,
+                        bot_username=config.game.bot_username,
+                        owner_username=config.game.owner_username,
+                        provider=config.provider,
+                        model=config.model.model or "",
+                    )
+                )
+                print(f"客户端接口已启动，凭据文件 {credentials}", flush=True)
+            await controller.start(config, connect_timeout=args.connect_timeout)
+            status = await controller.wait_until_ready()
+            if status.lifecycle == "running" and status.game:
+                print(f"已连接 Minecraft {status.game.version}，按 Ctrl+C 退出。", flush=True)
+                status = await controller.wait()
+            if status.error:
+                raise ValueError(status.error)
+    finally:
+        await controller.stop_agent()
 
 
 def main() -> int:
@@ -145,7 +203,11 @@ def main() -> int:
         if args.mode == "mock":
             asyncio.run(mock_demo())
         else:
-            asyncio.run(play(settings(args), args))
+            previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
+            try:
+                asyncio.run(play(settings(args), args))
+            finally:
+                signal.signal(signal.SIGTERM, previous)
     except KeyboardInterrupt:
         return 0
     except (OSError, ValueError, GameError, ModelError, TimeoutError) as exc:

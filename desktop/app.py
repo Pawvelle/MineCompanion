@@ -1,0 +1,1314 @@
+"""MineCompanion Launcher — lightweight PySide6 configurator, lifecycle manager, and diagnostics."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import os
+import secrets
+import signal
+import sys
+import time
+from contextlib import AsyncExitStack
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+from dotenv import load_dotenv
+from PySide6.QtCore import QEvent, QLockFile, QSize, Qt, QTimer
+from PySide6.QtGui import QIcon, QKeySequence, QPixmap, QShortcut
+from PySide6.QtWidgets import (
+    QApplication,
+    QButtonGroup,
+    QCheckBox,
+    QComboBox,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFormLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QMainWindow,
+    QPlainTextEdit,
+    QPushButton,
+    QScrollArea,
+    QSpinBox,
+    QStackedWidget,
+    QTreeWidget,
+    QTreeWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from companion.client_api import serve_client
+from companion.client_discovery import active_client_pointer
+from companion.config import ROOT, Settings, load_settings
+from companion.controller import ApplicationController
+from companion.events import EventJournal
+from companion.mock_controller import MockController
+from companion.persona import STYLE_INSTRUCTIONS
+from companion.providers import PROVIDER_PRESETS, ConnectionCheckResult, check_model_connection
+
+from . import appearance
+from .appearance import icon
+from .brand import APP_VERSION, render_icon
+from .discovery import World, check_bridge, detect_local, discover_world, valid_file
+from .intro import StartupOverlay, WelcomeMark, reduced_motion
+from .launch_view import brief, model_name, overview
+from .prism import TARGET, inventory, review
+from .profiles import LauncherProfile, build_settings, home_config_dir, load_profile, save_profile
+from .secrets import load_api_key, store_api_key
+from .skin_panel import SkinPanel
+from .skins import skin_session
+from .worker import ControllerWorker
+
+
+def label(text: str, style: str = "") -> QLabel:
+    widget = QLabel(text)
+    widget.setTextFormat(Qt.TextFormat.PlainText)
+    widget.setObjectName(style)
+    return widget
+
+
+def divider() -> QWidget:
+    line = QWidget()
+    line.setObjectName("divider")
+    line.setFixedHeight(1)
+    return line
+
+
+class Window(QMainWindow):
+    """Lightweight external launcher for configuring, probing, and running MineCompanion."""
+
+    def __init__(self, controller: ApplicationController, config: Settings | None = None):
+        super().__init__()
+        self.parent_pid = int(os.getenv("MINECOMPANION_WRAPPER", "0"))
+        self.worker = ControllerWorker(controller)
+        self.config = config
+        self.simulated = controller.get_status().simulated
+        self.refreshing = None
+        self.command = None
+        self.model_check_future = None
+        self.closing = None
+        self.closed = False
+        self._last_status = controller.get_status()
+        self._logs = []
+        self._log_error = ""
+        self._dirty_while_running = False
+        self._loading_form = False
+        self._session_lock = asyncio.Lock()
+        self._watcher: asyncio.Task | None = None
+        self._probe: asyncio.Task | None = None
+        self._client_endpoint_text = "游戏面板尚未启动"
+        self.profile = load_profile()
+
+        self.live_config = None
+        self.setWindowTitle("MineCompanion")
+        self.resize(830, 628)
+        self.setMinimumSize(750, 510)
+        detect_local(self.profile)
+        self.local_files_ok = False
+        self.model_paths = None
+        self.world = World("正在查找游戏…")
+        self.bound_world = None
+        self.issue = ""
+        self.scan = None
+        self.next_scan = 0
+        self.bridge_error = check_bridge() if not self.simulated else ""
+        self.plan = None
+        self.update_job = None
+        self.inventory_job = None
+        self.prism_checked = False
+
+        root = QWidget()
+        root.setObjectName("content")
+        self.setCentralWidget(root)
+        shell = QHBoxLayout(root)
+        shell.setContentsMargins(0, 0, 0, 0)
+        shell.setSpacing(0)
+        self.pages = QStackedWidget()
+        self.tabs = QStackedWidget()
+        self.icon_buttons: dict[QPushButton, str] = {}
+        self.field_icons: dict[QLabel, str] = {}
+        self._build_sidebar(shell)
+        workspace = QWidget()
+        shell.addWidget(workspace, 1)
+        self.column = column = QVBoxLayout(workspace)
+        column.setContentsMargins(36, 30, 36, 26)
+        column.setSpacing(14)
+        self.dirty_banner = label("配置已修改，重启伙伴后生效。", "dirtyBanner")
+        self.dirty_banner.hide()
+        column.addWidget(self.dirty_banner)
+        column.addWidget(self.pages, 1)
+        self._build_home()
+        self._build_settings()
+        self._build_logs_tab()
+        self.pages.currentChanged.connect(self._sync_navigation)
+        self.tabs.currentChanged.connect(self._sync_navigation)
+        self._sync_navigation()
+        self._apply_theme()
+        QApplication.styleHints().colorSchemeChanged.connect(self._system_theme_changed)
+
+        self._apply_profile_to_form(self.profile)
+        for control in self.findChildren(QPushButton):
+            control.setCursor(Qt.CursorShape.PointingHandCursor)
+        QShortcut(QKeySequence.StandardKey.Preferences, self, activated=lambda: self._navigate(2))
+        QShortcut(QKeySequence("Escape"), self, activated=lambda: self._navigate(0))
+        QShortcut(QKeySequence("Ctrl+L"), self, activated=lambda: self._navigate(1))
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self.refresh)
+        self.timer.start(150)
+        self.render(controller.get_status(), [])
+        self.home.setFocus()
+        self.opening = StartupOverlay(self, self.mark)
+        self.opening.deadline.timeout.connect(self._slow_start)
+        self.opening.begin(
+            self.light,
+            (appearance.LIGHT if self.light else appearance.DARK)["bg"],
+            self.mark.enabled and not self.bridge_error,
+        )
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if not self.opening.done and self.refreshing is None:
+            self.refresh()
+
+    def hideEvent(self, event) -> None:
+        self.opening.dismiss()
+        super().hideEvent(event)
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "opening"):
+            if self.isMinimized():
+                self.opening.dismiss()
+            self.mark.reschedule()
+
+    def _slow_start(self) -> None:
+        self.opening.dismiss()
+        self.status.setText("正在检查运行环境")
+        self.details.setText("检查时间较长。可以先打开设置或查看运行日志。")
+
+    def _build_sidebar(self, shell: QHBoxLayout) -> None:
+        self.sidebar = sidebar = QWidget()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(186)
+        shell.addWidget(sidebar)
+        menu = QVBoxLayout(sidebar)
+        menu.setContentsMargins(12, 21, 12, 20)
+        menu.setSpacing(3)
+        self.navigation = QButtonGroup(self)
+        for index, symbol, title in (
+            (0, "back", "返回主页"),
+            (2, "model", "模型"),
+            (3, "game", "游戏连接"),
+            (5, "persona", "伙伴人格"),
+            (8, "cube", "伙伴外观"),
+            (7, "appearance", "界面设置"),
+            (6, "advanced", "高级选项"),
+            (4, "mod", "客户端 Mod"),
+            (1, "logs", "运行日志"),
+        ):
+            if index in (2, 4):
+                menu.addSpacing(19)
+                section = label("设置" if index == 2 else "维护", "caption")
+                section.setIndent(11)
+                menu.addWidget(section)
+                menu.addSpacing(3)
+            button = QPushButton("  " + title)
+            self.icon_buttons[button] = symbol
+            button.setObjectName("nav")
+            button.setAccessibleName(title)
+            button.setIconSize(QSize(17, 17))
+            button.setCheckable(True)
+            self.navigation.addButton(button, index)
+            menu.addWidget(button)
+        self.navigation.idClicked.connect(self._navigate)
+        menu.addStretch()
+        name = "模拟模式  ·" if self.simulated else "MineCompanion"
+        version = label(f"{name}  {APP_VERSION}", "mode")
+        version.setIndent(11)
+        menu.addWidget(version)
+
+    def _navigate(self, index: int) -> None:
+        self.opening.dismiss()
+        if index >= 2:
+            self.tabs.setCurrentIndex(index - 2)
+            self.pages.setCurrentIndex(1)
+        else:
+            self.pages.setCurrentIndex(2 if index else 0)
+
+    def _sync_navigation(self) -> None:
+        section = self.tabs.currentIndex()
+        page = self.pages.currentIndex()
+        self.sidebar.setVisible(page != 0)
+        # The update badge is only visible in settings. Keep JAR inspection off the
+        # normal home → launch → exit path, including very short launcher sessions.
+        if page == 1 and not self.simulated and not self.prism_checked:
+            self.prism_checked = True
+            self.update_button.setEnabled(False)
+            self.inventory_job = self.worker.submit(asyncio.to_thread, inventory)
+            self.update_job = self.worker.submit(asyncio.to_thread, review)
+        if page:
+            self.column.setContentsMargins(36, 32, 36, 28)
+        else:
+            self.column.setContentsMargins(26, 18, 26, 22)
+        selected = (0, 2 + section, 1)[page]
+        self.navigation.button(selected).setChecked(True)
+        if page:
+            self.navigation.button(selected).setFocus()
+        self.settings_title.setText(self.navigation.button(2 + section).accessibleName())
+        self.save_profile_button.setVisible(section not in (2, 5, 6))
+
+    def _build_home(self) -> None:
+        self.home = QWidget()
+        self.pages.addWidget(self.home)
+        layout = QVBoxLayout(self.home)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        header = QHBoxLayout()
+        header.addWidget(label("MineCompanion", "brand"))
+        if self.simulated:
+            header.addWidget(label("  模拟模式", "caption"))
+        header.addStretch()
+        for symbol, title, page in (("logs", "日志", 1), ("settings", "设置", 2)):
+            button = QPushButton(" " + title)
+            button.setObjectName("quiet")
+            button.setAccessibleName(title)
+            button.setIconSize(QSize(17, 17))
+            button.clicked.connect(lambda checked=False, dest=page: self._navigate(dest))
+            self.icon_buttons[button] = symbol
+            header.addWidget(button)
+        layout.addLayout(header)
+        center = Qt.AlignmentFlag.AlignHCenter
+        layout.addStretch(4)
+        self.mark = WelcomeMark(self.home)
+        layout.addWidget(self.mark, alignment=center)
+        layout.addSpacing(16)
+        self.status = label("", "status")
+        self.details = label("", "details")
+        for item in (self.status, self.details):
+            item.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            item.setWordWrap(item == self.details)
+            item.setFixedWidth(552)
+            item.setMinimumHeight(39 if item == self.status else 24)
+            layout.addWidget(item, alignment=center)
+            layout.addSpacing(5 if item == self.status else 22)
+        self.connect_button = QPushButton("  启动伙伴")
+        self.disconnect_button = QPushButton("  停止伙伴")
+        self.resolve = QPushButton()
+        self.resolve.clicked.connect(lambda: self._navigate(self.resolution))
+        self.connect_button.clicked.connect(self._on_connect_clicked)
+        self.disconnect_button.clicked.connect(self._on_disconnect_clicked)
+        for button, name, symbol in (
+            (self.connect_button, "launch", "play"),
+            (self.disconnect_button, "halt", "stop"),
+            (self.resolve, "resolve", "arrow"),
+        ):
+            self.icon_buttons[button] = symbol
+            button.setObjectName(name)
+            button.setIconSize(QSize(16, 16))
+            button.setFixedSize(170, 44)
+            layout.addWidget(button, alignment=center)
+
+        layout.addSpacing(24)
+        layout.addStretch(1)
+        self.summary = QWidget()
+        self.summary.setFixedWidth(376)
+        rows = QVBoxLayout(self.summary)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(0)
+        rows.addWidget(divider())
+        rows.addSpacing(10)
+        self.model_info, self.connection, self.player = label(""), label(""), label("")
+        self.model_title = label("模型", "field")
+        self.model_dot = label("●", "dot")
+        self.game_dot = label("●", "dot")
+        for symbol, title, value, dot in (
+            ("model", self.model_title, self.model_info, self.model_dot),
+            ("game", label("Minecraft", "field"), self.connection, self.game_dot),
+            ("player", label("当前玩家", "field"), self.player, None),
+        ):
+            row = QHBoxLayout()
+            row.setContentsMargins(2, 0, 2, 0)
+            row.setSpacing(9)
+            glyph = QLabel()
+            glyph.setFixedSize(17, 17)
+            self.field_icons[glyph] = symbol
+            row.addWidget(glyph)
+            title.setFixedHeight(36)
+            row.addWidget(title)
+            value.setObjectName("value")
+            value.setAlignment(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight)
+            row.addStretch()
+            if dot is not None:
+                row.addWidget(dot)
+            row.addWidget(value)
+            rows.addLayout(row)
+        layout.addWidget(self.summary, alignment=center)
+        layout.addStretch(5)
+
+    def _system_theme_changed(self, *_args) -> None:
+        if self.theme_combo.currentData() == "system":
+            self._apply_theme()
+
+    def _apply_theme(self) -> None:
+        mode = self.theme_combo.currentData()
+        light = mode == "light" or (
+            mode == "system" and QApplication.styleHints().colorScheme() == Qt.ColorScheme.Light
+        )
+        colors = appearance.LIGHT if light else appearance.DARK
+        self.setStyleSheet(appearance.stylesheet(light))
+        for button, symbol in self.icon_buttons.items():
+            primary = button in (self.connect_button, self.resolve)
+            color = colors["ink" if primary else "secondary"]
+            size = button.iconSize().width()
+            glyph = icon(symbol, size, color)
+            disabled = icon(symbol, size, colors["dim"]).pixmap(QSize(size, size), 2.0)
+            glyph.addPixmap(disabled, QIcon.Mode.Disabled)
+            button.setIcon(glyph)
+        for glyph, symbol in self.field_icons.items():
+            glyph.setPixmap(icon(symbol, 17, colors["secondary"]).pixmap(QSize(17, 17), 2.0))
+        self.light = light
+        self.mark.set_theme(light, self.motion.isChecked())
+        if hasattr(self, "opening"):
+            self.opening.dismiss()
+
+    def _appearance_changed(self) -> None:
+        self._apply_theme()
+        try:
+            appearance.save_preferences(
+                self.theme_combo.currentData(),
+                self.skin_combo.currentData(),
+                self.motion.isChecked(),
+            )
+        except OSError:
+            self.visual_note.setText("无法保存外观设置，请检查本机配置目录是否可写。")
+        else:
+            self.visual_note.setText("外观已保存。下次打开游戏聊天面板时更新头像。")
+
+    def _build_appearance_tab(self) -> None:
+        form = self._new_form()
+        mode, game_skin = appearance.preferences()
+        form.addRow(label("启动器", "group"))
+        self.theme_combo = QComboBox()
+        for title, code in (("深色", "dark"), ("浅色", "light"), ("跟随系统", "system")):
+            self.theme_combo.addItem(title, code)
+        self.theme_combo.setCurrentIndex(self.theme_combo.findData(mode))
+        form.addRow("界面主题", self.theme_combo)
+        self.motion = QCheckBox("开场淡入与首页眨眼")
+        self.motion.setChecked(appearance.motion_enabled())
+        if reduced_motion():
+            self.motion.setText("已跟随系统减少动态效果")
+            self.motion.setEnabled(False)
+        form.addRow("角色动画", self.motion)
+        self.motion.toggled.connect(self._appearance_changed)
+        form.addRow(divider())
+        form.addRow(label("游戏内聊天", "group"))
+        self.skin_combo = QComboBox()
+        self.skin_combo.addItem("MineCompanion 线条方块", False)
+        self.skin_combo.addItem("伙伴的 Minecraft 皮肤", True)
+        self.skin_combo.setCurrentIndex(int(game_skin))
+        form.addRow("伙伴头像", self.skin_combo)
+        note = label(
+            "仅改变聊天头像。游戏未提供伙伴皮肤时使用方块标识。"
+            "游戏内的深浅主题可在 G 面板的设置里切换。",
+            "secondary",
+        )
+        note.setWordWrap(True)
+        form.addRow("", note)
+        self.visual_note = label("更改会自动保存。", "caption")
+        self.visual_note.setWordWrap(True)
+        form.addRow("", self.visual_note)
+        self.theme_combo.currentIndexChanged.connect(self._appearance_changed)
+        self.skin_combo.currentIndexChanged.connect(self._appearance_changed)
+
+    def _build_settings(self) -> None:
+        settings = QWidget()
+        self.pages.addWidget(settings)
+        layout = QVBoxLayout(settings)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(18)
+        self.settings_title = label("", "title")
+        layout.addWidget(self.settings_title)
+        layout.addWidget(divider())
+        layout.addWidget(self.tabs, 1)
+        self._build_model_tab()
+        self._build_game_tab()
+        self._build_mod_tab()
+        self._build_persona_tab()
+        self._build_advanced_tab()
+        self._build_appearance_tab()
+        self.outfit = SkinPanel()
+        self.tabs.addWidget(self.outfit)
+        self.restart_button = QPushButton("重启并应用")
+        self.restart_button.setEnabled(False)
+        self.restart_button.clicked.connect(self._on_restart_clicked)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        actions.addWidget(self.restart_button)
+        self.save_profile_button.setObjectName("primary")
+        actions.addWidget(self.save_profile_button)
+        layout.addLayout(actions)
+
+    def _new_form(self) -> QFormLayout:
+        tab = QWidget()
+        tab.setObjectName("form")
+        form = QFormLayout(tab)
+        form.setContentsMargins(0, 3, 10, 8)
+        form.setHorizontalSpacing(24)
+        form.setVerticalSpacing(15)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(tab)
+        self.tabs.addWidget(scroll)
+        return form
+
+    def _build_model_tab(self) -> None:
+        self.model_form = form = self._new_form()
+        self.model_note = label("", "info")
+        self.model_note.setWordWrap(True)
+        form.addRow(self.model_note)
+        self.provider_combo = QComboBox()
+        for kind, preset in PROVIDER_PRESETS.items():
+            self.provider_combo.addItem(preset.label, kind)
+        self.provider_combo.currentIndexChanged.connect(self._on_provider_changed)
+        form.addRow("模型供应商", self.provider_combo)
+
+        self.model_edit = QLineEdit()
+        self.model_edit.textChanged.connect(self._mark_dirty)
+        form.addRow("模型名称", self.model_edit)
+
+        self.base_url_edit = QLineEdit()
+        self.base_url_edit.textChanged.connect(self._mark_dirty)
+        form.addRow("Base URL", self.base_url_edit)
+
+        self.api_key_edit = QLineEdit()
+        self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
+        self.api_key_edit.setPlaceholderText("保存在系统钥匙串中")
+        self.api_key_edit.textChanged.connect(self._mark_dirty)
+        form.addRow("API Key", self.api_key_edit)
+
+        self.gguf_row = gguf_row = QHBoxLayout()
+        self.gguf_edit = QLineEdit()
+        self.gguf_edit.setToolTip("本地 GGUF 模型文件")
+        self.gguf_edit.textChanged.connect(self._mark_dirty)
+        gguf_btn = QPushButton("浏览…")
+        gguf_btn.clicked.connect(self._browse_gguf)
+        gguf_row.setSpacing(8)
+        gguf_row.addWidget(self.gguf_edit, stretch=1)
+        gguf_row.addWidget(gguf_btn)
+        form.addRow("GGUF 文件", gguf_row)
+
+        self.llama_row = llama_row = QHBoxLayout()
+        self.llama_server_edit = QLineEdit()
+        self.llama_server_edit.setPlaceholderText("留空则自动探测 runtime/llama-server")
+        self.llama_server_edit.textChanged.connect(self._mark_dirty)
+        llama_btn = QPushButton("浏览…")
+        llama_btn.clicked.connect(self._browse_llama_server)
+        llama_row.setSpacing(8)
+        llama_row.addWidget(self.llama_server_edit, stretch=1)
+        llama_row.addWidget(llama_btn)
+        form.addRow("llama-server", llama_row)
+
+        probe_row = QHBoxLayout()
+        self.test_model_button = QPushButton("测试模型连接")
+        self.test_model_button.clicked.connect(self._on_test_model_clicked)
+        self.save_profile_button = QPushButton("保存并返回")
+        self.save_profile_button.clicked.connect(self._save_settings)
+        self.test_result_label = label("", "secondary")
+        self.test_result_label.setWordWrap(True)
+        probe_row.addWidget(self.test_model_button)
+
+        probe_row.addWidget(self.test_result_label, stretch=1)
+        form.addRow(divider())
+        form.addRow("连接检查", probe_row)
+
+        self.cost_note = label("", "secondary")
+        self.cost_note.setWordWrap(True)
+        form.addRow("", self.cost_note)
+
+    def _build_game_tab(self) -> None:
+        form = self._new_form()
+        self.connection_note = label("", "info")
+        self.connection_note.setWordWrap(True)
+        form.addRow(self.connection_note)
+        self.manual = QCheckBox("手动填写服务器和玩家信息")
+        self.manual.toggled.connect(self._mark_dirty)
+        form.addRow("连接方式", self.manual)
+        self.mc_host_edit = QLineEdit()
+        self.mc_host_edit.textChanged.connect(self._mark_dirty)
+        form.addRow("Minecraft 地址", self.mc_host_edit)
+
+        self.mc_port_spin = QSpinBox()
+        self.mc_port_spin.setRange(1, 65535)
+        self.mc_port_spin.valueChanged.connect(self._mark_dirty)
+        form.addRow("LAN 端口", self.mc_port_spin)
+
+        self.auth_combo = QComboBox()
+        self.auth_combo.addItem("离线局域网", "offline")
+        self.auth_combo.addItem("微软账号", "microsoft")
+        self.auth_combo.currentIndexChanged.connect(self._mark_dirty)
+        form.addRow("账号认证", self.auth_combo)
+
+        self.owner_edit = QLineEdit()
+        self.owner_edit.setPlaceholderText("Minecraft 玩家名")
+        self.owner_edit.textChanged.connect(self._mark_dirty)
+        form.addRow("主玩家名", self.owner_edit)
+
+        def show_manual(checked: bool) -> None:
+            for field in (self.owner_edit, self.mc_host_edit, self.mc_port_spin):
+                form.setRowVisible(field, checked)
+
+        self.manual.toggled.connect(show_manual)
+        show_manual(False)
+
+    def _build_persona_tab(self) -> None:
+        form = self._new_form()
+        form.addRow(label("选择伙伴与你交流的方式。", "secondary"))
+        self.bot_edit = QLineEdit()
+        self.bot_edit.textChanged.connect(self._mark_dirty)
+        form.addRow("伙伴名称", self.bot_edit)
+
+        self.persona_combo = QComboBox()
+        names = {"companion": "自然友好", "concise": "简短直接", "cheerful": "轻快积极"}
+        for preset_name, desc in STYLE_INSTRUCTIONS.items():
+            self.persona_combo.addItem(names.get(preset_name, desc), preset_name)
+        self.persona_combo.currentIndexChanged.connect(self._mark_dirty)
+        form.addRow("人格预设", self.persona_combo)
+
+        self.persona_style_edit = QLineEdit()
+        self.persona_style_edit.setPlaceholderText("可选，例如「搭档」")
+        self.persona_style_edit.textChanged.connect(self._mark_dirty)
+        form.addRow("主玩家称呼", self.persona_style_edit)
+
+        flags_row = QHBoxLayout()
+        self.auto_follow_check = QCheckBox("空闲自动跟随主玩家")
+        self.native_chat_check = QCheckBox("同步至游戏聊天栏")
+        self.auto_follow_check.stateChanged.connect(self._mark_dirty)
+        self.native_chat_check.stateChanged.connect(self._mark_dirty)
+        flags_row.addWidget(self.auto_follow_check)
+        flags_row.addWidget(self.native_chat_check)
+        form.addRow(divider())
+        form.addRow("交互选项", flags_row)
+
+    def _build_advanced_tab(self) -> None:
+        form = self._new_form()
+        form.addRow(label("通常保留默认值即可。修改后在下次启动伙伴时生效。", "secondary"))
+        self.cognitive_combo = QComboBox()
+        self.cognitive_combo.addItem("轻量混合 · 适合本地小模型", "lightweight")
+        self.cognitive_combo.addItem("高级自主 · 多轮深度思考", "advanced")
+        self.cognitive_combo.currentIndexChanged.connect(self._mark_dirty)
+        form.addRow("认知模式", self.cognitive_combo)
+
+        self.max_steps_spin = QSpinBox()
+        self.max_steps_spin.setRange(1, 30)
+        self.max_steps_spin.valueChanged.connect(self._mark_dirty)
+        form.addRow("最大任务步数", self.max_steps_spin)
+
+        self.eat_threshold_spin = QDoubleSpinBox()
+        self.eat_threshold_spin.setRange(1.0, 19.0)
+        self.eat_threshold_spin.setSingleStep(1.0)
+        self.eat_threshold_spin.valueChanged.connect(self._mark_dirty)
+        form.addRow("自动进食阈值", self.eat_threshold_spin)
+
+        form.addRow(label("饥饿值满值为 20，低于设定值时伙伴会尝试进食。", "caption"))
+
+    def _build_mod_tab(self) -> None:
+        mod = QWidget()
+        panel = QVBoxLayout(mod)
+        panel.setContentsMargins(0, 0, 0, 0)
+        panel.setSpacing(12)
+        panel.addWidget(label(TARGET))
+        self.mod_status = label("正在检查…" if not self.simulated else "模拟模式", "secondary")
+        self.mod_status.setWordWrap(True)
+        panel.addWidget(self.mod_status)
+        self.update_button = QPushButton("检查更新")
+        self.update_button.clicked.connect(self._update_mod)
+        self.icon_buttons[self.update_button] = "download"
+        panel.addWidget(self.update_button, alignment=Qt.AlignmentFlag.AlignLeft)
+        panel.addSpacing(18)
+        self.instances = QTreeWidget()
+        self.instances.setRootIsDecorated(False)
+        self.instances.setSelectionMode(QTreeWidget.SelectionMode.NoSelection)
+        self.instances.setHeaderLabels(["Prism 实例", "Minecraft", "Fabric Loader"])
+        header = self.instances.header()
+        header.setStretchLastSection(False)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        header.resizeSection(1, 105)
+        header.resizeSection(2, 105)
+        panel.addWidget(self.instances)
+        self.tabs.addWidget(mod)
+
+    def _update_mod(self) -> None:
+        if self.update_job or self.simulated:
+            return
+        self.mod_status.setText("正在检查文件…")
+        self.update_job = self.worker.submit(asyncio.to_thread, review, self.plan)
+
+    def _save_settings(self) -> None:
+        if self._save_current_profile():
+            self.pages.setCurrentIndex(0)
+            self.issue = ""
+            if self.profile.provider == "local" or self.api_key_edit.text() == self.saved_key:
+                self.statusBar().showMessage("配置已保存", 2500)
+
+    def _build_logs_tab(self) -> None:
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(16)
+        header = QHBoxLayout()
+        header.addWidget(label("运行日志", "title"), 1)
+        self.cancel_button = QPushButton("停止任务")
+        self.cancel_button.clicked.connect(lambda: self.call(self.worker.controller.cancel_task))
+        header.addWidget(self.cancel_button)
+        layout.addLayout(header)
+        self.log_summary = label("", "secondary")
+        layout.addWidget(self.log_summary)
+        self.diagnostics = QCheckBox("高级诊断")
+        self.diagnostics.setToolTip("显示本机连接信息与详细错误")
+        self.client_info_label = label(self._client_endpoint_text, "caption")
+        self.client_info_label.setWordWrap(True)
+        self.output = QPlainTextEdit(readOnly=True)
+        controls = QHBoxLayout()
+        self.log_filter = QComboBox()
+        for name, kind in (
+            ("重要事件", ""),
+            ("全部记录", "all"),
+            ("系统", "system"),
+            ("对话", "chat"),
+            ("异常", "error"),
+        ):
+            self.log_filter.addItem(name, kind)
+        self.log_search = QLineEdit()
+        self.log_search.setPlaceholderText("搜索日志")
+        self.log_search.setClearButtonEnabled(True)
+        self.log_search.textChanged.connect(self._render_logs)
+        self.log_filter.currentIndexChanged.connect(self._render_logs)
+        self.log_tail = QPushButton("回到最新")
+        self.log_tail.clicked.connect(self._latest)
+        controls.addWidget(self.log_filter)
+        controls.addWidget(self.log_search, 1)
+        controls.addWidget(self.log_tail)
+        layout.addLayout(controls)
+        layout.addWidget(self.output, stretch=1)
+        bottom = QHBoxLayout()
+        bottom.addWidget(self.diagnostics)
+        bottom.addWidget(self.client_info_label, 1)
+        self.client_info_label.hide()
+        self.diagnostics.toggled.connect(self.client_info_label.setVisible)
+        self.diagnostics.toggled.connect(self._render_logs)
+        self.icon_buttons[self.log_tail] = "tail"
+        self.icon_buttons[self.cancel_button] = "stop"
+        layout.addLayout(bottom)
+        self.pages.addWidget(tab)
+
+    def _apply_profile_to_form(self, profile: LauncherProfile) -> None:
+        self._loading_form = True
+        try:
+            idx = self.provider_combo.findData(profile.provider)
+            if idx >= 0:
+                self.provider_combo.setCurrentIndex(idx)
+            self.model_edit.setText(profile.model)
+            self.base_url_edit.setText(profile.base_url)
+            c_idx = self.cognitive_combo.findData(profile.cognitive_mode)
+            if c_idx >= 0:
+                self.cognitive_combo.setCurrentIndex(c_idx)
+            self.api_key_edit.setText(
+                "" if profile.provider == "local" else load_api_key(profile.provider)
+            )
+            self.saved_key = self.api_key_edit.text()
+            self.gguf_edit.setText(profile.gguf_path)
+            self.llama_server_edit.setText(profile.llama_server_path)
+            self.manual.setChecked(profile.manual)
+            self.mc_host_edit.setText(profile.mc_host)
+            self.mc_port_spin.setValue(profile.mc_port)
+            a_idx = self.auth_combo.findData(profile.auth)
+            if a_idx >= 0:
+                self.auth_combo.setCurrentIndex(a_idx)
+            self.owner_edit.setText(profile.owner_username)
+            self.bot_edit.setText(profile.bot_username)
+            p_idx = self.persona_combo.findData(profile.persona_preset)
+            if p_idx >= 0:
+                self.persona_combo.setCurrentIndex(p_idx)
+            self.persona_style_edit.setText(profile.persona_style)
+            self.max_steps_spin.setValue(profile.max_steps)
+            self.eat_threshold_spin.setValue(profile.eat_threshold)
+            self.auto_follow_check.setChecked(profile.auto_follow)
+            self.native_chat_check.setChecked(profile.native_chat)
+            self._update_provider_field_states()
+        finally:
+            self._loading_form = False
+
+    def _on_provider_changed(self) -> None:
+        kind = self.provider_combo.currentData()
+        if not kind:
+            return
+        preset = PROVIDER_PRESETS[kind]
+        if not self._loading_form:
+            self._loading_form = True
+            try:
+                self.model_edit.setText(preset.default_model)
+                self.base_url_edit.setText(preset.default_base_url)
+                c_idx = self.cognitive_combo.findData(preset.default_cognitive_mode)
+                if c_idx >= 0:
+                    self.cognitive_combo.setCurrentIndex(c_idx)
+                self.api_key_edit.setText("" if kind == "local" else load_api_key(kind))
+                self.saved_key = self.api_key_edit.text()
+            finally:
+                self._loading_form = False
+            self._mark_dirty()
+        self._update_provider_field_states()
+
+    def _update_provider_field_states(self) -> None:
+        kind = self.provider_combo.currentData() or "local"
+        is_local = kind == "local"
+        for field in (self.api_key_edit, self.model_edit, self.base_url_edit):
+            self.model_form.setRowVisible(field, not is_local)
+        for row in (self.gguf_row, self.llama_row):
+            self.model_form.setRowVisible(row, is_local)
+        self.model_note.setText(
+            "首次启动会自动查找本机文件。选好一次，之后可直接启动。"
+            if is_local
+            else "切换供应商后，请核对模型名称和服务地址。密钥仅保存在本机钥匙串。"
+        )
+        self.cost_note.setText(
+            "启动时会自动检查本地模型，无需提前测试。"
+            if is_local
+            else "测试和使用在线模型可能产生费用。"
+        )
+        self.test_result_label.clear()
+        for field in (self.gguf_edit, self.llama_server_edit):
+            field.setCursorPosition(len(field.text()))
+
+    def _collect_profile(self) -> LauncherProfile:
+        return LauncherProfile(
+            provider=str(self.provider_combo.currentData() or "local"),
+            model=self.model_edit.text().strip(),
+            base_url=self.base_url_edit.text().strip(),
+            cognitive_mode=self.cognitive_combo.currentData() or "lightweight",
+            gguf_path=self.gguf_edit.text().strip() or "models/Qwen3.5-4B-Q4_K_M.gguf",
+            llama_server_path=self.llama_server_edit.text().strip(),
+            manual=self.manual.isChecked(),
+            client_port=self.profile.client_port,
+            mc_version=self.profile.mc_version,
+            mc_host=self.mc_host_edit.text().strip() or "127.0.0.1",
+            mc_port=int(self.mc_port_spin.value()),
+            auth=self.auth_combo.currentData() or "offline",
+            owner_username=self.owner_edit.text().strip(),
+            bot_username=self.bot_edit.text().strip() or "MineCompanion",
+            persona_preset=str(self.persona_combo.currentData() or "companion"),
+            persona_style=self.persona_style_edit.text().strip(),
+            auto_follow=self.auto_follow_check.isChecked(),
+            native_chat=self.native_chat_check.isChecked(),
+            max_steps=int(self.max_steps_spin.value()),
+            eat_threshold=float(self.eat_threshold_spin.value()),
+        )
+
+    def _save_current_profile(self) -> LauncherProfile | None:
+        profile = self._collect_profile()
+        try:
+            if profile.provider == "local":
+                if not profile.llama_server_path:
+                    detect_local(profile)
+                if not valid_file(profile.gguf_path) or not valid_file(
+                    profile.llama_server_path, True
+                ):
+                    raise ValueError("请选择有效的 GGUF 和 llama-server")
+                self.llama_server_edit.setText(profile.llama_server_path)
+            build_settings(profile)
+            save_profile(profile)
+        except (OSError, ValueError) as exc:
+            self.model_paths = None
+            self.test_result_label.setText(f"配置无法保存：{exc}")
+            self.pages.setCurrentIndex(1)
+            self.tabs.setCurrentIndex(0)
+            return None
+        if (
+            profile.provider != "local"
+            and self.api_key_edit.text() != self.saved_key
+            and not store_api_key(profile.provider, self.api_key_edit.text())
+        ):
+            self.statusBar().showMessage("钥匙串不可用，密钥更改仅在本次运行中生效。", 9000)
+        else:
+            self.saved_key = self.api_key_edit.text()
+        self.profile = profile
+        return profile
+
+    def _mark_dirty(self) -> None:
+        if self._loading_form or self.simulated:
+            return
+        lifecycle = self.worker.controller.get_status().lifecycle
+        if lifecycle in {"running", "starting"}:
+            self._dirty_while_running = True
+            self.dirty_banner.setVisible(True)
+            self.restart_button.setEnabled(True)
+
+    def _browse_gguf(self) -> None:
+        selected, _ = QFileDialog.getOpenFileName(
+            self, "选择本地 GGUF 模型", str(ROOT / "models"), "GGUF (*.gguf);;All (*)"
+        )
+        if selected:
+            self.gguf_edit.setText(selected)
+
+    def _browse_llama_server(self) -> None:
+        selected, _ = QFileDialog.getOpenFileName(
+            self, "选择 llama-server 可执行文件", str(ROOT), "All (*)"
+        )
+        if selected:
+            self.llama_server_edit.setText(selected)
+
+    def _on_test_model_clicked(self) -> None:
+        profile = self._save_current_profile()
+        if profile is None:
+            return
+        key = self.api_key_edit.text().strip()
+        try:
+            cfg = build_settings(profile, api_key_value=key or None)
+        except ValueError as exc:
+            self.test_result_label.setText(f"配置错误：{exc}")
+            return
+        self.test_model_button.setEnabled(False)
+        self.test_result_label.setText("正在测试模型连接...")
+        self.connect_button.setEnabled(False)
+        self.model_check_future = self.worker.submit(self._check_model, cfg, key)
+
+    async def _check_model(self, cfg: Settings, key: str) -> ConnectionCheckResult:
+        if self._probe or self._watcher or self.closing is not None or self._session_lock.locked():
+            raise ValueError("请先停止当前会话。")
+        self._probe = asyncio.current_task()
+        try:
+            return await check_model_connection(
+                cfg, api_key_override=key or None, timeout=90 if cfg.provider == "local" else 15
+            )
+        finally:
+            self._probe = None
+
+    def _on_connect_clicked(self) -> None:
+        if self.simulated:
+            self.call(self.worker.controller.start, self.config)
+        elif self.config is not None:
+            self.call(self._start_managed_session, self.config)
+        else:
+            self._launch(False)
+
+    def _launch(self, restart: bool) -> None:
+        if self.command or self.model_check_future or self.closing:
+            return
+        self.issue = ""
+        profile = self._save_current_profile()
+        if profile is None:
+            return
+        world = None
+        if not profile.manual:
+            world = discover_world()
+            if not world.port:
+                self.issue = world.message
+                return
+            profile = replace(
+                profile,
+                mc_host="127.0.0.1",
+                mc_port=world.port,
+                owner_username=world.player,
+                mc_version="26.1",
+            )
+        if not profile.owner_username:
+            self.issue = "请在「游戏连接」中填写主玩家名。"
+            return
+        try:
+            cfg = build_settings(profile, api_key_value=self.api_key_edit.text().strip() or None)
+        except ValueError as exc:
+            self.issue = str(exc)
+            return
+        self.world = world or self.world
+        self._dirty_while_running = False
+        self.dirty_banner.hide()
+        self.pages.setCurrentIndex(0)
+        operation = self._restart_managed_session if restart else self._start_managed_session
+        self.call(operation, cfg, world)
+
+    def _on_disconnect_clicked(self) -> None:
+        if self.simulated:
+            self.call(self.worker.controller.stop_agent)
+            return
+        self._dirty_while_running = False
+        self.dirty_banner.setVisible(False)
+        self.restart_button.setEnabled(False)
+        self.call(self._stop_managed_session)
+
+    def _on_restart_clicked(self) -> None:
+        self._launch(True)
+
+    async def _start_managed_session(self, cfg: Settings, world: World | None = None) -> None:
+        async with self._session_lock:
+            controller = self.worker.controller
+            if (
+                self.closing is not None
+                or self._probe
+                or (self._watcher and not self._watcher.done())
+            ):
+                raise ValueError("会话正在运行或模型测试尚未结束。")
+            if controller.runner and not controller.runner.done():
+                raise ValueError("Agent 已在启动或运行。")
+            controller.events = EventJournal(controller._redact)
+            async with AsyncExitStack() as exits:
+                token = secrets.token_urlsafe(32)
+                port = await exits.enter_async_context(
+                    serve_client(controller, token, self.profile.client_port)
+                )
+                exits.enter_context(
+                    active_client_pointer(
+                        port=port,
+                        token=token,
+                        session=controller.events.session,
+                        bot_username=cfg.game.bot_username,
+                        owner_username=cfg.game.owner_username,
+                        provider=cfg.provider,
+                        model=cfg.model.model or "",
+                    )
+                )
+                if world and discover_world() != world:
+                    raise ValueError("游戏已切换，请重新启动伙伴")
+                if cfg.game.auth == "offline" and cfg.game.host in (
+                    "127.0.0.1",
+                    "::1",
+                    "localhost",
+                ):
+                    available = exits.enter_context(
+                        skin_session(
+                            controller.events.session,
+                            world.identity if world else "",
+                            cfg.game.port,
+                        )
+                    )
+                    if not available:
+                        self.issue = "无法保存本机外观会话，请检查配置目录权限。"
+                cfg._save_key = world.save_key if world else ""
+                await controller.start(cfg)
+                self.bound_world = world
+                self.live_config = cfg
+                self._client_endpoint_text = f"游戏面板已启用  ·  本机端口 {port}  ·  按 G 打开"
+                self._watcher = asyncio.create_task(self._watch_session(exits.pop_all()))
+
+    async def _watch_session(self, exits: AsyncExitStack) -> None:
+        try:
+            await self.worker.controller.wait()
+        finally:
+            try:
+                await exits.aclose()
+            finally:
+                self._client_endpoint_text = "游戏面板尚未启动"
+                self.bound_world = None
+                self.live_config = None
+                self._watcher = None
+
+    async def _stop_managed_session(self) -> None:
+        async with self._session_lock:
+            watcher = self._watcher
+            await self.worker.controller.stop_agent()
+            if watcher:
+                _, pending = await asyncio.wait({watcher}, timeout=10)
+                if pending:
+                    raise TimeoutError("客户端连接仍在关闭。")
+                if not watcher.cancelled():
+                    watcher.result()
+
+    async def _shutdown(self) -> None:
+        if self._probe:
+            probe = self._probe
+            probe.cancel()
+            _, pending = await asyncio.wait({probe}, timeout=12)
+            if pending:
+                raise TimeoutError("模型连接测试仍在退出。")
+        await self._stop_managed_session()
+
+    async def _restart_managed_session(self, cfg: Settings, world: World | None) -> None:
+        await self._stop_managed_session()
+        await self._start_managed_session(cfg, world)
+
+    def call(self, operation, *args: Any) -> None:
+        if self.command is None and not self.closing:
+            self.connect_button.setEnabled(False)
+            self.disconnect_button.setEnabled(False)
+            self.restart_button.setEnabled(False)
+            self.command = self.worker.submit(operation, *args)
+
+    def refresh(self) -> None:
+        if self.parent_pid and os.getppid() != self.parent_pid and not self.closing:
+            self.close()
+        if self.inventory_job and self.inventory_job.done():
+            if not self.inventory_job.exception():
+                for row in self.inventory_job.result():
+                    QTreeWidgetItem(self.instances, row.rsplit("  ·  ", 2))
+            self.inventory_job = None
+        if self.update_job and self.update_job.done():
+            try:
+                message, self.plan = self.update_job.result()
+                self.mod_status.setText(message)
+            except Exception as exc:
+                self.mod_status.setText(f"检查失败：{exc}")
+                self.plan = None
+            self.update_button.setText("备份并更新" if self.plan else "重新检查")
+            self.navigation.button(4).setText("  客户端 Mod  •" if self.plan else "  客户端 Mod")
+            self.update_job = None
+        if self.closing is not None:
+            if (
+                not self.update_job
+                and not self.inventory_job
+                and self.closing.done()
+                and (self.refreshing is None or self.refreshing.done())
+            ):
+                if error := self.closing.exception():
+                    self.issue = str(error)
+                    self._render_logs()
+                    self.closing = None
+                    self.setEnabled(True)
+                    self.pages.setCurrentIndex(2)
+                    return
+                self.timer.stop()
+                self.worker.close()
+                self.closed = True
+                self.close()
+            return
+        if self.scan and self.scan.done():
+            try:
+                discovered = self.scan.result()
+            except Exception:
+                discovered = World("读取世界失败，请检查游戏连接设置。", reason="manual")
+                self.opening.dismiss()
+            if discovered != self.world and self.issue == self.world.message:
+                self.issue = ""
+            self.world = discovered
+            self.scan = None
+        if not self.scan and time.monotonic() >= self.next_scan and not self.simulated:
+            self.scan = self.worker.submit(discover_world)
+            self.next_scan = time.monotonic() + 1
+        if self.model_check_future and self.model_check_future.done():
+            self.test_model_button.setEnabled(True)
+            err = self.model_check_future.exception()
+            if err:
+                self.test_result_label.setText(f"测试异常：{err}")
+            else:
+                res: ConnectionCheckResult = self.model_check_future.result()
+                prefix = "通过" if res.ok else "失败"
+                self.test_result_label.setText(f"[{prefix}] {res.message}")
+            self.model_check_future = None
+        if self.command and self.command.done():
+            error = self.command.exception()
+            if error:
+                self.issue = str(error)
+            self.command = None
+        if self.refreshing and self.refreshing.done():
+            finished, self.refreshing = self.refreshing, None
+            try:
+                status, logs = finished.result()
+            except Exception:
+                self.opening.dismiss()
+                self.status.setText("无法读取伙伴状态")
+                self.details.setText("请重新打开 MineCompanion，或查看运行日志。")
+            else:
+                self.render(status, logs)
+                if status.error:
+                    self.opening.dismiss()
+                elif not self.scan:
+                    self.opening.ready()
+        if self.refreshing is None:
+            controller = self.worker.controller
+            self.refreshing = self.worker.submit(
+                lambda: (controller.get_status(), controller.get_logs())
+            )
+
+    def _latest(self) -> None:
+        bar = self.output.verticalScrollBar()
+        bar.setValue(bar.maximum())
+
+    def _render_logs(self) -> None:
+        kind = self.log_filter.currentData()
+        query = self.log_search.text().strip().casefold()
+        names = {"system": "系统", "chat": "对话", "error": "异常"}
+        lines = []
+        verbose = self.diagnostics.isChecked()
+        for entry in self._logs:
+            if kind not in ("", "all", entry.kind) or (not kind and entry.kind == "chat"):
+                continue
+            stamp = entry.time.split("T")[-1][:8]
+            sender = entry.player or names.get(entry.kind, "系统")
+            body = entry.text if verbose or entry.kind == "chat" else brief(entry.text)
+            lines.append(f"{stamp}     {sender}     {body}")
+        error = self.issue or self._last_status.error or self.bridge_error
+        if error and kind in ("", "all", "error"):
+            message = error if verbose else brief(error)
+            if not any(message in line for line in lines):
+                lines.append(f"启动器     {message}")
+        text = "\n\n".join(line for line in lines if query in line.casefold())
+        self.output.setPlaceholderText(
+            "没有匹配的记录。" if kind or query else "启动伙伴后，重要事件会显示在这里。"
+        )
+        if text != self.output.toPlainText():
+            bar = self.output.verticalScrollBar()
+            old = bar.value()
+            following = old >= bar.maximum() - 2
+            self.output.setPlainText(text)
+            bar.setValue(bar.maximum() if following else old)
+
+    def render(self, status, logs) -> None:
+        running = status.lifecycle in {"running", "starting"}
+        stopping = status.lifecycle == "stopping"
+        idle = not (running or stopping or self.command or self.model_check_future)
+        if running and self.bound_world and self.world != self.bound_world and not self.command:
+            if discover_world() != self.bound_world:
+                self.issue = "游戏世界、玩家或局域网端口有变化，请重新启动伙伴。"
+                self._on_disconnect_clicked()
+
+        self._last_status = status
+        error = self.issue or status.error or self.bridge_error
+        if self._logs != logs or error != self._log_error:
+            self._logs = list(logs)
+            self._log_error = error
+            self._render_logs()
+        self.client_info_label.setText(self._client_endpoint_text)
+        self.update_button.setEnabled(idle and not self.update_job and not self.simulated)
+        self.test_model_button.setEnabled(idle and not self.simulated and self.config is None)
+        self.cancel_button.setEnabled(status.lifecycle == "running" and not self.command)
+        self.restart_button.setVisible(
+            self._dirty_while_running and self.tabs.currentIndex() not in (2, 5, 6)
+        )
+        self.restart_button.setEnabled(
+            self.config is None and self._dirty_while_running and running and not self.command
+        )
+
+        profile = self._collect_profile()
+        world = self.world
+        cfg = self.live_config if running and self.live_config else self.config
+        name = profile.model
+        if cfg:
+            name = (
+                model_name(str(cfg.model.model_path))
+                if cfg.provider == "local"
+                else cfg.model.model
+            )
+            world = self.bound_world or World(
+                f"{cfg.game.host}:{cfg.game.port}", cfg.game.owner_username
+            )
+        elif profile.manual:
+            world = World(f"{profile.mc_host}:{profile.mc_port}", profile.owner_username)
+        if profile.provider == "local" and not cfg:
+            name = model_name(profile.gguf_path)
+            paths = (profile.gguf_path, profile.llama_server_path)
+            if paths != self.model_paths:
+                self.model_paths = paths
+                self.local_files_ok = valid_file(paths[0]) and valid_file(paths[1], True)
+
+        view = overview(
+            status,
+            world,
+            profile,
+            files_ok=self.local_files_ok,
+            preset=bool(cfg),
+            issue=self.issue,
+            bridge_error=self.bridge_error,
+        )
+        self.status.setText(view.title)
+        self.details.setText(view.hint)
+        self.resolution = view.page
+        self.resolve.setVisible(bool(view.fix))
+        self.resolve.setText("  " + view.fix)
+        self.connect_button.setVisible(not running and not stopping and not view.fix)
+        ready = profile.manual or world.port or cfg or self.simulated
+        installing = self.update_job is not None and self.plan is not None
+        self.connect_button.setEnabled(bool(idle and ready and not installing and not view.fix))
+        self.connect_button.setText("  重新启动" if status.lifecycle == "error" else "  启动伙伴")
+        self.disconnect_button.setVisible(running or stopping)
+        self.disconnect_button.setEnabled(running and not self.command)
+        self.disconnect_button.setText(
+            "  取消启动" if status.lifecycle == "starting" else "  停止伙伴"
+        )
+        model = {"loading": "加载中", "ready": "就绪", "configured": "已配置", "error": "异常"}.get(
+            status.model, "已配置"
+        )
+        if not cfg and profile.provider == "local" and not self.local_files_ok:
+            model = "待配置"
+        self.model_title.setText(f"模型 · {model}")
+        self.model_dot.setVisible(model in {"已配置", "就绪"})
+        self.game_dot.setVisible(
+            bool(status.game and status.game.connected) if running else bool(world.port)
+        )
+        self.log_summary.setText(view.title)
+        owner = world.player
+        if self.simulated:
+            owner = status.game.username if status.game else ""
+        for control, value, tip in (
+            (self.model_info, name or "未设置", name),
+            (self.connection, view.game, world.message),
+            (self.player, owner or "等待识别", owner),
+        ):
+            control.setToolTip(tip or "")
+            control.setText(
+                control.fontMetrics().elidedText(value, Qt.TextElideMode.ElideMiddle, 230)
+            )
+        if profile.manual:
+            guide = "手动连接会使用下方地址和玩家名。取消勾选即可恢复自动发现。"
+        elif self.world.port:
+            guide = f"已自动发现 {self.world.player} 的世界，{self.world.message}。"
+        else:
+            guide = (
+                "启动安装了 MineCompanion Mod 的 Minecraft 26.1，进入单人世界。"
+                "按 Esc 选择「对局域网开放」，确认后会自动读取端口和玩家名。"
+            )
+        self.connection_note.setText(guide)
+
+    def closeEvent(self, event) -> None:
+        if self.closed:
+            event.accept()
+            return
+        event.ignore()
+        if self.closing is None:
+            self.setEnabled(False)
+            self.closing = self.worker.submit(self._shutdown)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--mock", action="store_true")
+    mode.add_argument("--config", type=Path, help="Start a real session from a settings file")
+    parser.add_argument("--edition", choices=("full", "lite"), default="full")
+    args = parser.parse_args()
+    load_dotenv(ROOT / ".env")
+    config = load_settings(args.edition, args.config, {}) if args.config else None
+    app = QApplication(sys.argv[:1])
+    app.setApplicationName("MineCompanion")
+    bundle_icon = os.getenv("MINECOMPANION_ICON")
+    app.setWindowIcon(
+        QIcon(bundle_icon) if bundle_icon else QIcon(QPixmap.fromImage(render_icon(256)))
+    )
+    if not args.mock:
+        home = home_config_dir()
+        home.mkdir(mode=0o700, parents=True, exist_ok=True)
+        lock = QLockFile(str(home / "launcher.lock"))
+        lock.setStaleLockTime(0)
+        if not lock.tryLock(0):
+            print("启动器已运行或无法锁定配置目录。", file=sys.stderr)
+            return 1
+    controller = MockController() if args.mock else ApplicationController()
+    window = Window(controller, config)
+    window.show()
+
+    def focus(*_args):
+        window.showNormal()
+        window.raise_()
+        window.activateWindow()
+
+    if hasattr(signal, "SIGUSR1"):
+        signal.signal(signal.SIGUSR1, focus)
+    signal.signal(signal.SIGTERM, lambda *_: window.close())
+    focus()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

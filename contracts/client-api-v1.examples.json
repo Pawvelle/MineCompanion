@@ -1,0 +1,985 @@
+{
+  "GET /v1/config": {
+    "http": 200,
+    "response": {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "config": {
+        "native_chat": false,
+        "max_steps": 28,
+        "eat_threshold": 12.0
+      }
+    }
+  },
+  "POST /v1/commands": [
+    {
+      "request": {
+        "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+        "id": "config-001",
+        "type": "config.update",
+        "config": {
+          "eat_threshold": 14
+        }
+      },
+      "http": 200,
+      "response": {
+        "id": "config-001",
+        "accepted": true,
+        "config": {
+          "native_chat": false,
+          "max_steps": 28,
+          "eat_threshold": 14
+        }
+      }
+    },
+    {
+      "request": {
+        "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+        "id": "config-001",
+        "type": "config.update",
+        "config": {
+          "eat_threshold": 14
+        }
+      },
+      "http": 200,
+      "response": {
+        "id": "config-001",
+        "accepted": true,
+        "config": {
+          "native_chat": false,
+          "max_steps": 28,
+          "eat_threshold": 14
+        },
+        "duplicate": true
+      }
+    },
+    {
+      "request": {
+        "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+        "id": "config-001",
+        "type": "config.update",
+        "config": {
+          "eat_threshold": 13
+        }
+      },
+      "http": 409,
+      "response": {
+        "error": "id_conflict"
+      }
+    },
+    {
+      "request": {
+        "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+        "id": "badmodel-01",
+        "type": "config.update",
+        "config": {
+          "model": "unsupported"
+        }
+      },
+      "http": 400,
+      "response": {
+        "error": "invalid_config"
+      }
+    },
+    {
+      "request": {
+        "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+        "id": "resume-idle",
+        "type": "task.resume"
+      },
+      "http": 409,
+      "response": {
+        "error": "nothing_to_resume"
+      }
+    },
+    {
+      "request": {
+        "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+        "id": "follow-001",
+        "type": "chat.send",
+        "text": "跟着我。"
+      },
+      "http": 202,
+      "response": {
+        "id": "follow-001",
+        "accepted": true
+      }
+    },
+    {
+      "request": {
+        "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+        "id": "say-hello-01",
+        "type": "chat.send",
+        "text": "What do you like to build in Minecraft?"
+      },
+      "http": 202,
+      "response": {
+        "id": "say-hello-01",
+        "accepted": true
+      }
+    },
+    {
+      "request": {
+        "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+        "id": "stop-move-01",
+        "type": "task.stop"
+      },
+      "http": 200,
+      "response": {
+        "id": "stop-move-01",
+        "accepted": true,
+        "confirmed": true
+      }
+    },
+    {
+      "request": {
+        "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+        "id": "resume-001",
+        "type": "task.resume"
+      },
+      "http": 202,
+      "response": {
+        "id": "resume-001",
+        "accepted": true
+      }
+    },
+    {
+      "request": {
+        "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+        "id": "mine-iron-01",
+        "type": "chat.send",
+        "text": "帮我挖一块铁矿。"
+      },
+      "http": 202,
+      "response": {
+        "id": "mine-iron-01",
+        "accepted": true
+      }
+    }
+  ],
+  "GET /v1/snapshot": {
+    "follow": {
+      "http": 200,
+      "response": {
+        "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+        "seq": 14,
+        "lifecycle": "running",
+        "model": "ready",
+        "auth": "connected",
+        "simulated": false,
+        "connected": true,
+        "position": {
+          "x": 7.50000000000005,
+          "y": 71.0,
+          "z": -5.685021454552621
+        },
+        "dimension": "overworld",
+        "health": 20.0,
+        "food": 20.0,
+        "inventory": [],
+        "inventory_slots": [],
+        "equipment": {},
+        "task": {
+          "status": "running",
+          "skill": "follow",
+          "id": "5c8e7012c57a469f8ca3d88807f23098",
+          "goal": "跟着我。",
+          "steps": 1
+        }
+      }
+    },
+    "paused": {
+      "http": 200,
+      "response": {
+        "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+        "seq": 28,
+        "lifecycle": "running",
+        "model": "ready",
+        "auth": "connected",
+        "simulated": false,
+        "connected": true,
+        "position": {
+          "x": -1.3115565043291912,
+          "y": 72.0,
+          "z": 4.896034700594218
+        },
+        "dimension": "overworld",
+        "health": 20.0,
+        "food": 20.0,
+        "inventory": [],
+        "inventory_slots": [],
+        "equipment": {},
+        "task": {
+          "id": "5c8e7012c57a469f8ca3d88807f23098",
+          "status": "paused",
+          "goal": "跟着我。",
+          "steps": 1
+        }
+      }
+    },
+    "resumed": {
+      "http": 200,
+      "response": {
+        "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+        "seq": 30,
+        "lifecycle": "running",
+        "model": "ready",
+        "auth": "connected",
+        "simulated": false,
+        "connected": true,
+        "position": {
+          "x": -1.3115565043291912,
+          "y": 72.0,
+          "z": 4.896034700594218
+        },
+        "dimension": "overworld",
+        "health": 20.0,
+        "food": 20.0,
+        "inventory": [],
+        "inventory_slots": [],
+        "equipment": {},
+        "task": {
+          "status": "running",
+          "skill": "follow",
+          "id": "5c8e7012c57a469f8ca3d88807f23098",
+          "goal": "跟着我。",
+          "steps": 1
+        }
+      }
+    },
+    "waiting": {
+      "http": 200,
+      "response": {
+        "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+        "seq": 36,
+        "lifecycle": "running",
+        "model": "ready",
+        "auth": "connected",
+        "simulated": false,
+        "connected": true,
+        "position": {
+          "x": -1.3115565043291912,
+          "y": 72.0,
+          "z": 4.896034700594218
+        },
+        "dimension": "overworld",
+        "health": 20.0,
+        "food": 20.0,
+        "inventory": [],
+        "inventory_slots": [],
+        "equipment": {},
+        "task": {
+          "id": "5c13d9e33fc644488ba75d2fefdc4e59",
+          "status": "waiting_for_player",
+          "goal": "帮我挖一块铁矿。",
+          "steps": 0,
+          "help": {
+            "kind": "tool",
+            "target": "raw_iron",
+            "options": [
+              "stone_pickaxe",
+              "copper_pickaxe",
+              "iron_pickaxe",
+              "diamond_pickaxe",
+              "netherite_pickaxe"
+            ],
+            "count": 1
+          }
+        }
+      }
+    }
+  },
+  "GET /v1/chat/history": {
+    "http": 200,
+    "response": {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 36,
+      "messages": [
+        {
+          "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+          "seq": 7,
+          "type": "chat.received",
+          "data": {
+            "id": "follow-001",
+            "from": "Player",
+            "origin": "client",
+            "text": "跟着我。"
+          }
+        },
+        {
+          "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+          "seq": 13,
+          "type": "chat.completed",
+          "data": {
+            "id": "follow-001",
+            "status": "completed",
+            "text": "已开始跟随 Player。"
+          }
+        },
+        {
+          "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+          "seq": 15,
+          "type": "chat.received",
+          "data": {
+            "id": "say-hello-01",
+            "from": "Player",
+            "origin": "client",
+            "text": "What do you like to build in Minecraft?"
+          }
+        },
+        {
+          "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+          "seq": 26,
+          "type": "chat.completed",
+          "data": {
+            "id": "say-hello-01",
+            "status": "completed",
+            "text": "I love building cozy homes and efficient farms!"
+          }
+        },
+        {
+          "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+          "seq": 30,
+          "type": "chat.completed",
+          "data": {
+            "id": "resume-001",
+            "status": "completed",
+            "text": "已恢复之前的操作。"
+          }
+        },
+        {
+          "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+          "seq": 31,
+          "type": "chat.received",
+          "data": {
+            "id": "mine-iron-01",
+            "from": "Player",
+            "origin": "client",
+            "text": "帮我挖一块铁矿。"
+          }
+        },
+        {
+          "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+          "seq": 36,
+          "type": "chat.completed",
+          "data": {
+            "id": "mine-iron-01",
+            "status": "completed",
+            "text": "挖铁矿石得用石镐或者更好的镐。能给我一把吗？"
+          }
+        }
+      ]
+    }
+  },
+  "WS /v1/events": [
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 5,
+      "type": "state.snapshot",
+      "data": {
+        "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+        "seq": 5,
+        "lifecycle": "running",
+        "model": "ready",
+        "auth": "connected",
+        "simulated": false,
+        "connected": true,
+        "position": {
+          "x": 7.5,
+          "y": 71.0,
+          "z": -6.5
+        },
+        "dimension": "overworld",
+        "health": 20.0,
+        "food": 20.0,
+        "inventory": [],
+        "inventory_slots": [],
+        "equipment": {},
+        "task": null
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 6,
+      "type": "config.updated",
+      "data": {
+        "native_chat": false,
+        "max_steps": 28,
+        "eat_threshold": 14
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 7,
+      "type": "chat.received",
+      "data": {
+        "id": "follow-001",
+        "from": "Player",
+        "origin": "client",
+        "text": "跟着我。"
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 8,
+      "type": "task.started",
+      "data": {
+        "id": "5c8e7012c57a469f8ca3d88807f23098",
+        "run": 1,
+        "goal": "跟着我。",
+        "message_id": "follow-001"
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 9,
+      "type": "task.progress",
+      "data": {
+        "id": "5c8e7012c57a469f8ca3d88807f23098",
+        "run": 1,
+        "skill": "follow",
+        "phase": "executing",
+        "steps": 0
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 10,
+      "type": "task.progress",
+      "data": {
+        "id": "5c8e7012c57a469f8ca3d88807f23098",
+        "run": 1,
+        "skill": "follow",
+        "phase": "running",
+        "steps": 1
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 11,
+      "type": "task.progress",
+      "data": {
+        "id": "5c8e7012c57a469f8ca3d88807f23098",
+        "run": 1,
+        "status": "continuous_started",
+        "steps": 1,
+        "model_calls": 1,
+        "recoveries": 0,
+        "prompt_tokens": 882,
+        "completion_tokens": 50
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 12,
+      "type": "chat.delta",
+      "data": {
+        "id": "follow-001",
+        "text": "已开始跟随 Player。"
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 13,
+      "type": "chat.completed",
+      "data": {
+        "id": "follow-001",
+        "status": "completed",
+        "text": "已开始跟随 Player。"
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 14,
+      "type": "agent.status",
+      "data": {
+        "lifecycle": "running",
+        "model": "ready",
+        "auth": "connected",
+        "connected": true,
+        "position": {
+          "x": 7.50000000000005,
+          "y": 71.0,
+          "z": -5.685021454552621
+        },
+        "dimension": "overworld"
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 15,
+      "type": "chat.received",
+      "data": {
+        "id": "say-hello-01",
+        "from": "Player",
+        "origin": "client",
+        "text": "What do you like to build in Minecraft?"
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 25,
+      "type": "chat.delta",
+      "data": {
+        "id": "say-hello-01",
+        "text": "I love building cozy homes and efficient farms!"
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 26,
+      "type": "chat.completed",
+      "data": {
+        "id": "say-hello-01",
+        "status": "completed",
+        "text": "I love building cozy homes and efficient farms!"
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 27,
+      "type": "agent.status",
+      "data": {
+        "lifecycle": "running",
+        "model": "ready",
+        "auth": "connected",
+        "connected": true,
+        "position": {
+          "x": -1.3115565043291912,
+          "y": 72.0,
+          "z": 4.896034700594218
+        },
+        "dimension": "overworld"
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 28,
+      "type": "task.stopped",
+      "data": {
+        "request_id": "stop-move-01",
+        "confirmed": true
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 29,
+      "type": "chat.delta",
+      "data": {
+        "id": "resume-001",
+        "text": "已恢复之前的操作。"
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 30,
+      "type": "chat.completed",
+      "data": {
+        "id": "resume-001",
+        "status": "completed",
+        "text": "已恢复之前的操作。"
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 31,
+      "type": "chat.received",
+      "data": {
+        "id": "mine-iron-01",
+        "from": "Player",
+        "origin": "client",
+        "text": "帮我挖一块铁矿。"
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 32,
+      "type": "task.started",
+      "data": {
+        "id": "5c13d9e33fc644488ba75d2fefdc4e59",
+        "run": 3,
+        "goal": "帮我挖一块铁矿。",
+        "message_id": "mine-iron-01"
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 33,
+      "type": "task.help_requested",
+      "data": {
+        "id": "5c13d9e33fc644488ba75d2fefdc4e59",
+        "run": 3,
+        "goal": "帮我挖一块铁矿。",
+        "help": {
+          "kind": "tool",
+          "target": "raw_iron",
+          "options": [
+            "stone_pickaxe",
+            "copper_pickaxe",
+            "iron_pickaxe",
+            "diamond_pickaxe",
+            "netherite_pickaxe"
+          ],
+          "count": 1
+        },
+        "text": "挖铁矿石得用石镐或者更好的镐。能给我一把吗？"
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 34,
+      "type": "task.paused",
+      "data": {
+        "id": "5c13d9e33fc644488ba75d2fefdc4e59",
+        "run": 3,
+        "status": "waiting_for_player",
+        "steps": 0,
+        "model_calls": 2,
+        "recoveries": 0,
+        "prompt_tokens": 2083,
+        "completion_tokens": 114
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 35,
+      "type": "chat.delta",
+      "data": {
+        "id": "mine-iron-01",
+        "text": "挖铁矿石得用石镐或者更好的镐。能给我一把吗？"
+      }
+    },
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 36,
+      "type": "chat.completed",
+      "data": {
+        "id": "mine-iron-01",
+        "status": "completed",
+        "text": "挖铁矿石得用石镐或者更好的镐。能给我一把吗？"
+      }
+    }
+  ],
+  "WS /v1/events?session=b0cbb8a89506496dadb958e9e5c1d41e&after=35": [
+    {
+      "session": "b0cbb8a89506496dadb958e9e5c1d41e",
+      "seq": 36,
+      "type": "chat.completed",
+      "data": {
+        "id": "mine-iron-01",
+        "status": "completed",
+        "text": "挖铁矿石得用石镐或者更好的镐。能给我一把吗？"
+      }
+    }
+  ],
+  "equipment_session": {
+    "GET /v1/snapshot": {
+      "http": 200,
+      "response": {
+        "session": "fd02cc607351403cadf0406032d8341f",
+        "seq": 7,
+        "lifecycle": "running",
+        "model": "ready",
+        "auth": "connected",
+        "simulated": false,
+        "connected": true,
+        "position": {
+          "x": 8.57516722354676,
+          "y": 66.0,
+          "z": -29.324717408636552
+        },
+        "dimension": "overworld",
+        "health": 12.166667938232422,
+        "food": 19.0,
+        "inventory": [
+          {
+            "name": "cobblestone",
+            "count": 1
+          },
+          {
+            "name": "jungle_planks",
+            "count": 7
+          },
+          {
+            "name": "stone_pickaxe",
+            "count": 1,
+            "durability_remaining": 131
+          },
+          {
+            "name": "wooden_pickaxe",
+            "count": 1,
+            "durability_remaining": 47
+          }
+        ],
+        "inventory_slots": [
+          {
+            "slot": 9,
+            "name": "cobblestone",
+            "count": 1
+          },
+          {
+            "slot": 10,
+            "name": "jungle_planks",
+            "count": 7
+          },
+          {
+            "slot": 11,
+            "name": "stone_pickaxe",
+            "count": 1,
+            "durability_remaining": 131
+          },
+          {
+            "slot": 37,
+            "name": "wooden_pickaxe",
+            "count": 1,
+            "durability_remaining": 47
+          },
+          {
+            "slot": 45,
+            "name": "dirt",
+            "count": 15
+          }
+        ],
+        "equipment": {
+          "hand": {
+            "name": "wooden_pickaxe",
+            "count": 1,
+            "durability_remaining": 47
+          },
+          "off-hand": {
+            "name": "dirt",
+            "count": 15
+          }
+        },
+        "task": null
+      }
+    },
+    "WS /v1/events": [
+      {
+        "session": "fd02cc607351403cadf0406032d8341f",
+        "seq": 4,
+        "type": "agent.status",
+        "data": {
+          "lifecycle": "running",
+          "model": "ready",
+          "auth": "connected",
+          "connected": true,
+          "position": {
+            "x": 8.57516722354676,
+            "y": 66.0,
+            "z": -29.324717408636552
+          },
+          "dimension": "overworld"
+        }
+      },
+      {
+        "session": "fd02cc607351403cadf0406032d8341f",
+        "seq": 5,
+        "type": "agent.health",
+        "data": {
+          "health": 12.166667938232422,
+          "food": 19.0
+        }
+      },
+      {
+        "session": "fd02cc607351403cadf0406032d8341f",
+        "seq": 6,
+        "type": "agent.inventory",
+        "data": {
+          "inventory": [
+            {
+              "name": "cobblestone",
+              "count": 1
+            },
+            {
+              "name": "jungle_planks",
+              "count": 7
+            },
+            {
+              "name": "stone_pickaxe",
+              "count": 1,
+              "durability_remaining": 131
+            },
+            {
+              "name": "wooden_pickaxe",
+              "count": 1,
+              "durability_remaining": 47
+            }
+          ],
+          "inventory_slots": [
+            {
+              "slot": 9,
+              "name": "cobblestone",
+              "count": 1
+            },
+            {
+              "slot": 10,
+              "name": "jungle_planks",
+              "count": 7
+            },
+            {
+              "slot": 11,
+              "name": "stone_pickaxe",
+              "count": 1,
+              "durability_remaining": 131
+            },
+            {
+              "slot": 37,
+              "name": "wooden_pickaxe",
+              "count": 1,
+              "durability_remaining": 47
+            },
+            {
+              "slot": 45,
+              "name": "dirt",
+              "count": 15
+            }
+          ]
+        }
+      },
+      {
+        "session": "fd02cc607351403cadf0406032d8341f",
+        "seq": 7,
+        "type": "agent.equipment",
+        "data": {
+          "equipment": {
+            "hand": {
+              "name": "wooden_pickaxe",
+              "count": 1,
+              "durability_remaining": 47
+            },
+            "off-hand": {
+              "name": "dirt",
+              "count": 15
+            }
+          }
+        }
+      }
+    ]
+  },
+  "return_session": {
+    "GET /v1/snapshot": {
+      "http": 200,
+      "response": {
+        "session": "1e00b2ad3ce54115bec1d48174dfe99b",
+        "seq": 19,
+        "lifecycle": "running",
+        "model": "ready",
+        "auth": "connected",
+        "simulated": false,
+        "connected": true,
+        "position": {
+          "x": -10.635735736023422,
+          "y": 63.0,
+          "z": 121.4411977615461
+        },
+        "dimension": "overworld",
+        "health": 20.0,
+        "food": 20.0,
+        "inventory": [
+          {
+            "name": "torch",
+            "count": 7
+          },
+          {
+            "name": "stone_pickaxe",
+            "count": 1,
+            "durability_remaining": 119
+          },
+          {
+            "name": "raw_iron",
+            "count": 1
+          }
+        ],
+        "inventory_slots": [
+          {
+            "slot": 36,
+            "name": "torch",
+            "count": 7
+          },
+          {
+            "slot": 37,
+            "name": "stone_pickaxe",
+            "count": 1,
+            "durability_remaining": 119
+          },
+          {
+            "slot": 38,
+            "name": "raw_iron",
+            "count": 1
+          }
+        ],
+        "equipment": {
+          "hand": {
+            "name": "stone_pickaxe",
+            "count": 1,
+            "durability_remaining": 119
+          }
+        },
+        "task": null
+      }
+    },
+    "journal": [
+      {
+        "session": "1e00b2ad3ce54115bec1d48174dfe99b",
+        "seq": 9,
+        "type": "task.started",
+        "data": {
+          "id": "e5fe315a5d72491f80e2362f0a905c8a",
+          "run": 1,
+          "goal": "帮我挖一块铁矿，挖完回我身边。",
+          "message_id": "cave-iron"
+        }
+      },
+      {
+        "session": "1e00b2ad3ce54115bec1d48174dfe99b",
+        "seq": 10,
+        "type": "task.progress",
+        "data": {
+          "id": "e5fe315a5d72491f80e2362f0a905c8a",
+          "run": 1,
+          "skill": "navigate_to",
+          "phase": "executing",
+          "steps": 0,
+          "text": "我试试这条路。"
+        }
+      },
+      {
+        "session": "1e00b2ad3ce54115bec1d48174dfe99b",
+        "seq": 16,
+        "type": "task.progress",
+        "data": {
+          "id": "e5fe315a5d72491f80e2362f0a905c8a",
+          "run": 1,
+          "skill": "navigate_to",
+          "phase": "succeeded",
+          "steps": 1
+        }
+      },
+      {
+        "session": "1e00b2ad3ce54115bec1d48174dfe99b",
+        "seq": 17,
+        "type": "task.completed",
+        "data": {
+          "id": "e5fe315a5d72491f80e2362f0a905c8a",
+          "run": 1,
+          "status": "completed",
+          "steps": 1,
+          "model_calls": 1,
+          "recoveries": 0,
+          "prompt_tokens": 848,
+          "completion_tokens": 42
+        }
+      },
+      {
+        "session": "1e00b2ad3ce54115bec1d48174dfe99b",
+        "seq": 19,
+        "type": "chat.completed",
+        "data": {
+          "id": "cave-iron",
+          "status": "completed",
+          "text": "我回来了，粗铁已经准备好了，在我背包里。"
+        }
+      }
+    ]
+  }
+}

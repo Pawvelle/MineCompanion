@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "com.minecompanion.client.mc.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["PlayerInfoMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

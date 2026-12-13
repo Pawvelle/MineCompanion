@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "minecompanion_client",
+  "version": "${version}",
+  "name": "MineCompanion Client",
+  "icon": "assets/minecompanion_client/icon.png",
+  "description": "In-game AI companion chat, status, inventory, and collaboration UI for MineCompanion.",
+  "authors": [
+    "MineCompanion Contributors"
+  ],
+  "license": "MIT",
+  "environment": "client",
+  "mixins": ["minecompanion-client.mixins.json"],
+  "entrypoints": {
+    "client": [
+      "com.minecompanion.client.mc.MineCompanionClientMod"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.4",
+    "minecraft": "~26.1",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

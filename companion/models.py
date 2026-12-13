@@ -8,6 +8,7 @@ from typing import Any, Protocol
 import httpx
 from pydantic import ValidationError
 
+from .reflections import LABELS, current_reading
 from .schemas import Decision
 
 
@@ -39,6 +40,9 @@ class CompatibleModel:
         self.timeout = timeout
         self.local = local
         self.schema_mode = True
+        self.last_usage: dict[str, int] = {}
+        self.total_prompt_tokens: int = 0
+        self.total_completion_tokens: int = 0
 
     async def decide(
         self, messages: Sequence[Mapping[str, str]], *, tools: Sequence[str] = ()
@@ -61,8 +65,37 @@ class CompatibleModel:
 
     async def _decide(self, payload: dict, tools: Sequence[str]) -> Decision:
         schema = Decision.model_json_schema()
-        if tools:
+        if self.local:
+            # llama.cpp builds ordered JSON grammars. Decide before narrating the action.
+            fields = schema["properties"]
+            order = ("tool", "arguments", "reply", "continue_task")
+            schema["properties"] = {key: fields[key] for key in order}
+            schema["required"] = [key for key in order if key in schema["required"]]
+        reading = current_reading.get() if self.local else None
+        if reading and reading.chat_only:
+            schema["properties"]["tool"] = {"type": "null"}
+        elif tools:
             schema["properties"]["tool"]["anyOf"][0]["enum"] = list(tools)
+        if (
+            reading
+            and reading.text
+            and reading.room
+            and not reading.used
+            and self.schema_mode
+            and self.max_tokens >= 96
+            and len(payload["messages"]) == 2
+        ):
+            # Private llama.cpp output only. Do not expand the shared Decision schema.
+            reading.used = True
+            schema["properties"] = {
+                "印象": {"type": "string", "enum": list(LABELS)},
+                **schema["properties"],
+            }
+            schema["required"].insert(0, "印象")
+            first = payload["messages"][0]
+            payload["messages"][0] = {**first, "content": first["content"] + "\n" + reading.guide}
+        else:
+            reading = None
         if self.schema_mode:
             payload["response_format"] = {
                 "type": "json_schema",
@@ -87,9 +120,29 @@ class CompatibleModel:
             if response.is_error:
                 raise ModelError(f"模型服务返回 HTTP {response.status_code}")
             try:
-                content = response.json()["choices"][0]["message"]["content"].strip()
+                body = response.json()
+                usage = body.get("usage")
+                if isinstance(usage, dict):
+                    prompt_tok = int(usage.get("prompt_tokens", 0) or 0)
+                    comp_tok = int(usage.get("completion_tokens", 0) or 0)
+                    total_tok = int(usage.get("total_tokens", prompt_tok + comp_tok) or 0)
+                    self.last_usage = {
+                        "prompt_tokens": prompt_tok,
+                        "completion_tokens": comp_tok,
+                        "total_tokens": total_tok,
+                    }
+                    self.total_prompt_tokens += prompt_tok
+                    self.total_completion_tokens += comp_tok
+                content = body["choices"][0]["message"]["content"].strip()
                 if content.startswith("```") and content.endswith("```"):
                     content = content.split("\n", 1)[1].rsplit("```", 1)[0]
+                if reading:
+                    raw = json.loads(content)
+                    label = raw.pop("印象", "") if isinstance(raw, dict) else ""
+                    result = Decision.model_validate(raw)
+                    if label in LABELS:
+                        reading.label = label
+                    return result
                 return Decision.model_validate_json(content)
             except (
                 KeyError,

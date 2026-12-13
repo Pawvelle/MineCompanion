@@ -22,13 +22,19 @@ async def follow(context: SkillContext, parameters: FollowParameters) -> SkillRe
         context.generation,
         continuous=True,
     )
-    if result.status == "running" and not result.message:
-        result.message = f"已开始跟随 {parameters.player}。"
+    if result.status == "running" and (not result.message or result.message == "该动作正在进行。"):
+        result.message = (
+            f"跟随 {parameters.player} 正在进行。"
+            if result.message
+            else f"已开始跟随 {parameters.player}。"
+        )
     return result
 
 
 async def stop(context: SkillContext, _: NoParameters) -> SkillResult:
-    return await context.scheduler.stop()
+    return await context.scheduler.stop(
+        reason="player_stop", expected_generation=context.generation
+    )
 
 
 async def get_state(context: SkillContext, _: NoParameters) -> SkillResult:
@@ -65,7 +71,16 @@ def basic_registry() -> SkillRegistry:
         )
     )
     registry.register(
-        Skill("stop", "立即停止动作并留在原地", NoParameters, stop, 15, True, "scheduler")
+        Skill(
+            "stop",
+            "停止当前跟随或移动并留在原地。玩家要求停下、等待、休息或结束当前动作时使用；"
+            "询问和假设时不要使用",
+            NoParameters,
+            stop,
+            15,
+            True,
+            "scheduler",
+        )
     )
     registry.register(
         Skill(

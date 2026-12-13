@@ -8,15 +8,16 @@ import secrets
 import shutil
 import socket
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
 
 from .client import HTTPGameClient
-from .config import ROOT, GameSettings, ModelSettings, Settings, api_key
-from .models import APIProvider, LocalProvider, ModelClient
+from .config import ROOT, GameSettings, ModelSettings, Settings
+from .models import LocalProvider, ModelClient
+from .providers import PROVIDER_KEY_ENV_VARS, async_online_model
 
 
 @asynccontextmanager
@@ -33,27 +34,35 @@ async def managed_process(*args: str, **options) -> AsyncIterator[asyncio.subpro
             try:
                 await asyncio.wait_for(process.wait(), 5)
             except TimeoutError:
-                process.kill()
-                await process.wait()
+                try:
+                    process.kill()
+                except ProcessLookupError:
+                    pass
+                await asyncio.wait_for(process.wait(), 3)
 
 
-async def drain(process: asyncio.subprocess.Process) -> None:
+async def drain(
+    process: asyncio.subprocess.Process, on_device_login: Callable[[], None] | None
+) -> None:
     while line := await process.stdout.readline():
         # Mineflayer's Microsoft device-flow instructions appear on the user's console.
-        print(line.decode(errors="replace").rstrip(), file=sys.stderr, flush=True)
+        message = line.decode(errors="replace").rstrip()
+        if on_device_login and "microsoft.com/link" in message.lower():
+            on_device_login()
+        print(message, file=sys.stderr, flush=True)
 
 
 @asynccontextmanager
-async def bridge(settings: GameSettings, key_env: str) -> AsyncIterator[HTTPGameClient]:
+async def bridge(
+    settings: GameSettings, key_env: str, *, on_device_login: Callable[[], None] | None = None
+) -> AsyncIterator[HTTPGameClient]:
     node = shutil.which("node")
     if not node or not (ROOT / "bridge/node_modules/mineflayer").is_dir():
         raise ValueError("请激活 Conda 环境并运行 python scripts/setup.py")
-    check = await asyncio.create_subprocess_exec(
-        node,
-        "--version",
-        stdout=asyncio.subprocess.PIPE,
-    )
-    out, _ = await check.communicate()
+    async with managed_process(
+        node, "--version", stdout=asyncio.subprocess.PIPE, env=child_env(key_env)
+    ) as check:
+        out, _ = await asyncio.wait_for(check.communicate(), 5)
     if not out.startswith(b"v22."):
         raise ValueError("Mineflayer Bridge 需要 Node.js 22，请激活 minecompanion 环境")
     token = secrets.token_urlsafe(32)
@@ -74,7 +83,7 @@ async def bridge(settings: GameSettings, key_env: str) -> AsyncIterator[HTTPGame
         if not ready.startswith(b"BRIDGE_READY "):
             raise ValueError("Mineflayer Bridge 启动失败，请检查 Node 运行环境")
         port = int(ready.split()[1])
-        output = asyncio.create_task(drain(proc))
+        output = asyncio.create_task(drain(proc, on_device_login))
         headers = {"Authorization": f"Bearer {token}"}
         try:
             async with httpx.AsyncClient(
@@ -87,20 +96,22 @@ async def bridge(settings: GameSettings, key_env: str) -> AsyncIterator[HTTPGame
 
 
 def child_env(key_env: str) -> dict[str, str]:
-    return {
-        key: value
-        for key, value in os.environ.items()
-        if key not in {key_env, "MINECOMPANION_API_KEY"}
-    }
+    strip_keys = {key_env, *PROVIDER_KEY_ENV_VARS}
+    return {key: value for key, value in os.environ.items() if key not in strip_keys}
 
 
 def runtime_path(model: ModelSettings) -> Path:
     if model.llama_server:
         return (ROOT / model.llama_server).resolve()
     server = "llama-server.exe" if platform.system() == "Windows" else "llama-server"
-    bundled = sorted((ROOT / "runtime").rglob(server))
-    if bundled:
-        return bundled[0]
+    search_roots = [ROOT / "runtime"]
+    if ROOT.parent.name == ".worktrees":
+        search_roots.append(ROOT.parent.parent / "runtime")
+    for base in search_roots:
+        if base.is_dir():
+            bundled = sorted(base.rglob(server))
+            if bundled:
+                return bundled[0]
     on_path = shutil.which(server)
     if on_path:
         return Path(on_path)
@@ -180,16 +191,5 @@ async def model_provider(config: Settings) -> AsyncIterator[ModelClient]:
         async with local_provider(settings) as model:
             yield model
         return
-    key = api_key(settings)
-    if not (settings.base_url and settings.model and key):
-        raise ValueError("在线模式需要 model.base_url、model.model 和 API Key")
-    try:
-        url = httpx.URL(settings.base_url)
-    except httpx.InvalidURL:
-        raise ValueError("model.base_url 不是有效的 API 地址") from None
-    if url.scheme not in {"https", "http"} or not url.host or url.userinfo:
-        raise ValueError("model.base_url 必须是 HTTP(S) API 地址")
-    async with httpx.AsyncClient(
-        base_url=str(url).rstrip("/") + "/", headers={"Authorization": f"Bearer {key}"}
-    ) as http:
-        yield APIProvider(http, settings.model, **inference_settings(settings))
+    async with async_online_model(config) as model:
+        yield model
