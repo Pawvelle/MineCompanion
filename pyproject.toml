@@ -1,7 +1,7 @@
 [project]
 name = "minecompanion"
-version = "0.1.0"
-requires-python = ">=3.12,<3.13"
+version = "0.2.0"
+requires-python = ">=3.12,<3.14"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
