@@ -181,8 +181,8 @@ def test_reference_comparison_rejects_same_file_and_preserves_blueprint(
     path.write_bytes(encode(Blueprint("mock", "mock", {(0, 0, 0): "stone"})))
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *args: (str(path), ""))
     monkeypatch.setattr(QInputDialog, "getInt", lambda *args: (0, True))
-    work.mode.setCurrentIndex(2)
-    click(work.create)
+    assert work.import_btn.isVisible()
+    click(work.import_btn)
     wait(lambda: work.future is None and work.view.frame is not None)
     candidate = work.project.blueprint
     work.compare()

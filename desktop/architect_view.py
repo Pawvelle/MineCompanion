@@ -15,7 +15,7 @@ from companion.architect.blueprint import PALETTE, Blueprint
 from companion.architect.site import Plan
 
 from .appearance import DARK, LIGHT
-from .model_panel import language
+from .i18n import language
 from .worker import ControllerWorker
 
 TERRAIN = {
@@ -692,7 +692,7 @@ class Viewport(QWidget):
                 elif self.scene:
                     message = language("正在计算可见表面…", "Computing visible faces…")
                 else:
-                    message = language("在此查看三维蓝图", "3D blueprint")
+                    message = language("在此查看三维蓝图", "Your 3D blueprint will appear here")
                 painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, message)
         finally:
             painter.end()

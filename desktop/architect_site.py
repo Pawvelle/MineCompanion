@@ -21,7 +21,8 @@ from companion.architect.agent import Project
 from companion.architect.site import Plan, Survey
 from companion.architect.terrain import FRONT
 
-from .model_panel import language
+from .architect_text import message
+from .i18n import is_english, language
 
 _COLORS = {
     "tree": "#285449",
@@ -32,7 +33,14 @@ _COLORS = {
     "foundation": "#e79c46",
     "walkway": "#faf9f4",
 }
-_ORIENTATION = ("北", "东", "南", "西")
+
+
+def _direction(turns: int) -> str:
+    return (
+        ("North", "East", "South", "West")[turns]
+        if is_english()
+        else ("北", "东", "南", "西")[turns]
+    )
 
 
 def changes(plan: Plan) -> str:
@@ -40,6 +48,15 @@ def changes(plan: Plan) -> str:
     foundation = s.get("foundation", len(plan.foundation))
     path = s.get("path", len(plan.approach))
     removals = len(plan.foundation) + len(plan.approach) - foundation - path
+    if is_english():
+        relief = s.get("relief", 0)
+        unit = "block" if relief == 1 else "blocks"
+        return (
+            f"Facing {_direction(plan.turns)} ({plan.turns * 90}°) · Relief {relief} {unit}\n"
+            f"Foundation {foundation:,} · Entrance {path:,} · Extra removals {removals:,}\n"
+            f"Replacements {len(plan.originals):,} (including {s.get('cut', 0):,} excavated)\n"
+            f"Protected columns in survey · {s.get('protected', 0):,}"
+        )
     return (
         f"朝向 {plan.turns * 90}° · 高差 {s.get('relief', 0)} 格 · 地基 {foundation:,} 格"
         f" · 入口 {path:,} 格 · 额外清除 {removals:,} 格\n"
@@ -171,7 +188,7 @@ class SiteDialog(QDialog):
     def __init__(self, parent, project: Project, image):
         super().__init__(parent)
         self.setObjectName("content")
-        self.setWindowTitle("地形与候选场地")
+        self.setWindowTitle(language("地形与候选场地", "Terrain and candidate sites"))
         self.resize(796, 556)
         self.project = project
         site = project.survey
@@ -186,12 +203,14 @@ class SiteDialog(QDialog):
         root.setContentsMargins(22, 18, 22, 18)
         root.setSpacing(14)
         title = QHBoxLayout()
-        title.addWidget(_label("场地对比", "title"))
+        title.addWidget(_label(language("场地对比", "Compare sites"), "title"))
         title.addStretch()
         title.addWidget(
             _label(
-                f"勘测半径 {site.radius} 格    已知 {stats['known']:,} 列"
-                f"    未知 {stats['unknown']:,} 列"
+                language(
+                    "勘测半径 {} 格    已知 {:,} 列    未知 {:,} 列",
+                    "Survey radius {} blocks    {:,} known columns    {:,} unknown",
+                ).format(site.radius, stats["known"], stats["unknown"])
             )
         )
         root.addLayout(title)
@@ -203,9 +222,17 @@ class SiteDialog(QDialog):
         head = QHBoxLayout()
         left.addLayout(head)
         lo, hi = stats["elevation"] or ("—", "—")
-        head.addWidget(_label(f"北向上  ·  高度 {lo} – {hi}  ·  浅色为高地", "secondary"))
+        head.addWidget(
+            _label(
+                language(
+                    "北向上  ·  高度 {} – {}  ·  浅色为高地",
+                    "North up · Y {}–{} · Lighter is higher",
+                ).format(lo, hi),
+                "secondary",
+            )
+        )
         head.addStretch()
-        self.zoom = QCheckBox("局部放大")
+        self.zoom = QCheckBox(language("局部放大", "Zoom in"))
         self.zoom.setEnabled(bool(project.choices))
         self.zoom.toggled.connect(self._zoom)
         head.addWidget(self.zoom)
@@ -214,7 +241,11 @@ class SiteDialog(QDialog):
         legend.setHorizontalSpacing(6)
         legend.setVerticalSpacing(6)
         left.addLayout(legend)
-        entries = ("树木", "水域", "禁建", "未知", "占地", "地基", "通路", "玩家")
+        entries = (
+            ("Trees", "Water", "Blocked", "Unknown", "Footprint", "Foundation", "Path", "Player")
+            if is_english()
+            else ("树木", "水域", "禁建", "未知", "占地", "地基", "通路", "玩家")
+        )
         for i, (key, text) in enumerate(zip([*_COLORS, "player"], entries, strict=True)):
             square = QPixmap(24, 24)
             square.setDevicePixelRatio(2)
@@ -244,14 +275,25 @@ class SiteDialog(QDialog):
         right = QVBoxLayout(panel)
         right.setContentsMargins(0, 0, 9, 0)
         right.setSpacing(10)
-        right.addWidget(_label(f"候选位置  ·  {len(project.choices)}", "group"))
+        right.addWidget(
+            _label(
+                language("候选位置  ·  {}", "Sites  ·  {}").format(len(project.choices)),
+                "group",
+            )
+        )
         self.choices = _Choices(self)
         for i, plan in enumerate(project.choices):
             s = plan.stats
-            score = f"{s['score']:.1f} 分" if "score" in s else "平地"
-            text = (
-                f"{i + 1}    朝{_ORIENTATION[plan.turns]}    高差 {s.get('relief', 0)} 格"
-                f"    地基 {s.get('foundation', 0):,} 格    {score}"
+            score = (
+                language("{:.1f} 分", "{:.1f} pts").format(s["score"])
+                if "score" in s
+                else language("平地", "Flat")
+            )
+            text = language(
+                "{}    朝{}    高差 {} 格    地基 {:,} 格    {}",
+                "{}   {}   Relief {}   Foundation {:,}   {}",
+            ).format(
+                i + 1, _direction(plan.turns), s.get("relief", 0), s.get("foundation", 0), score
             )
             button = QPushButton(text)
             button.setObjectName("nav")
@@ -262,7 +304,7 @@ class SiteDialog(QDialog):
         self.details = _label("", "secondary")
         self.details.setWordWrap(True)
         right.addWidget(self.details)
-        self.breakdown = QCheckBox("查看评分扣减")
+        self.breakdown = QCheckBox(language("查看评分扣减", "Show score deductions"))
         right.addWidget(self.breakdown)
         self.penalties = _label("")
         self.penalties.setWordWrap(True)
@@ -270,24 +312,34 @@ class SiteDialog(QDialog):
         self.breakdown.toggled.connect(self.penalties.setVisible)
         right.addWidget(self.penalties)
         right.addStretch()
-        right.addWidget(_label("调整选址条件", "group"))
+        right.addWidget(_label(language("调整选址条件", "Site preferences"), "group"))
         filters = QHBoxLayout()
         self.rotation = QComboBox()
         self.rotation.setAccessibleName(language("建筑朝向", "Building orientation"))
-        self.rotation.addItems(["自动朝向", "朝北 0°", "朝东 90°", "朝南 180°", "朝西 270°"])
+        self.rotation.addItem(language("自动朝向", "Auto orientation"))
+        for turns in range(4):
+            self.rotation.addItem(
+                language("朝{} {}°", "{} {}°").format(_direction(turns), turns * 90)
+            )
         self.level = QComboBox()
         self.level.setAccessibleName(language("最大地形高差", "Maximum elevation change"))
-        self.level.addItems(["默认高差 ≤ 28", "高差 ≤ 3", "高差 ≤ 8", "高差 ≤ 16"])
-        self.no_cut = QCheckBox("禁止浅挖")
+        self.limits = [28, 3, 8, 16]
+        for limit in self.limits:
+            self.level.addItem(
+                language("默认高差 ≤ 28", "Relief ≤ 28 (default)")
+                if limit == 28
+                else language("高差 ≤ {}", "Relief ≤ {}").format(limit)
+            )
+        self.level.setToolTip(self.level.accessibleName())
+        self.no_cut = QCheckBox(language("禁止浅挖", "No excavation"))
         configured = project.plan.stats.get("filters", {}) if project.plan else {}
         rotations = configured.get("rotations", ())
         if len(rotations) == 1:
             self.rotation.setCurrentIndex(rotations[0] // 90 + 1)
-        self.limits = [28, 3, 8, 16]
         level = configured.get("max_relief", 28)
         if level not in self.limits:
             self.limits.append(level)
-            self.level.addItem(f"高差 ≤ {level}")
+            self.level.addItem(language("高差 ≤ {}", "Relief ≤ {}").format(level))
         self.level.setCurrentIndex(self.limits.index(level))
         self.no_cut.setChecked(not configured.get("allow_cut", True))
         self.initial = self._filters()
@@ -313,7 +365,7 @@ class SiteDialog(QDialog):
         self.apply = buttons.button(QDialogButtonBox.StandardButton.Ok)
         self.apply.setObjectName("primary")
         self.apply.setEnabled(not project.activity)
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(language("取消", "Cancel"))
         footer.addWidget(buttons)
         self.choices.idClicked.connect(self.show_plan)
         if project.choices:
@@ -330,13 +382,30 @@ class SiteDialog(QDialog):
 
     def _action(self) -> None:
         recompute = bool(self.preferences()) or not self.project.choices
-        self.apply.setText("重新勘测" if recompute else "采用场地")
+        self.apply.setText(
+            language("重新勘测", "Survey again") if recompute else language("采用场地", "Use site")
+        )
         if self.project.activity:
-            self.hint.setText("此计划已有施工记录，仅可查看。")
+            self.hint.setText(
+                language(
+                    "此计划已有施工记录，仅可查看。",
+                    "View only. This plan already has a build record.",
+                )
+            )
         elif recompute:
-            self.hint.setText("按所选条件重新勘测和选址。请重新审核新计划。")
+            self.hint.setText(
+                language(
+                    "按所选条件重新勘测和选址。请重新审核新计划。",
+                    "Survey again with these preferences, then review the new plan.",
+                )
+            )
         else:
-            self.hint.setText("采用后更新三维预览。施工前仍需单独授权。")
+            self.hint.setText(
+                language(
+                    "采用后更新三维预览。施工前仍需单独授权。",
+                    "Updates the 3D preview. Building requires separate approval.",
+                )
+            )
 
     def _filters(self) -> dict:
         result = {}
@@ -361,32 +430,65 @@ class SiteDialog(QDialog):
         self.map.plan = plan
         self.map.update()
         if not plan:
-            self.details.setText(self.project.message or "没有可用场地，请重新勘测。")
+            self.details.setText(
+                message(self.project.message)
+                if self.project.message
+                else language("没有可用场地，请重新勘测。", "No suitable sites. Survey again.")
+            )
             self.breakdown.hide()
             return
         s = plan.stats
         x, y, z = plan.origin
-        entry = "入口前留空两格" if s.get("open_entry") else "仅衔接建筑外侧"
-        method = "承台支撑" if s.get("cap_columns") else "逐列补齐"
+        entry = (
+            language("入口前留空两格", "Two blocks of headroom")
+            if s.get("open_entry")
+            else language("仅衔接建筑外侧", "Exterior access only")
+        )
+        method = (
+            language("承台支撑", "Piers and caps")
+            if s.get("cap_columns")
+            else language("逐列补齐", "Column fill")
+        )
         if not s.get("foundation"):
-            method = "无需填筑"
+            method = language("无需填筑", "No fill needed")
         self.details.setText(
-            f"起点  X {x}   Y {y}   Z {z}    ·    朝{_ORIENTATION[plan.turns]} {plan.turns * 90}°\n"
-            f"占地 {s.get('footprint', len(plan.ground)):,} 列   ·   {method}\n"
-            f"浅挖 {s.get('cut', 0)} 格   ·   替换覆盖层 {s.get('clearance', 0):,} 格\n"
-            f"通路新增 {s.get('path', 0)} 格   ·   {entry}"
+            language(
+                "起点  X {}   Y {}   Z {}    ·    朝{} {}°\n"
+                "占地 {:,} 列   ·   {}\n"
+                "浅挖 {} 格   ·   替换覆盖层 {:,} 格\n"
+                "通路新增 {} 格   ·   {}",
+                "Origin   X {}   Y {}   Z {}   ·   {} {}°\n"
+                "Footprint {:,} columns   ·   {}\n"
+                "Excavated {}   ·   Ground cover replaced {:,}\n"
+                "Path blocks added {}   ·   {}",
+            ).format(
+                x,
+                y,
+                z,
+                _direction(plan.turns),
+                plan.turns * 90,
+                s.get("footprint", len(plan.ground)),
+                method,
+                s.get("cut", 0),
+                s.get("clearance", 0),
+                s.get("path", 0),
+                entry,
+            )
         )
         names = dict(
-            relief="起伏",
-            slope="坡度",
-            fill="填筑",
-            cut="浅挖",
-            cover="植被",
-            path="通路",
-            distance="距离",
-            sightline="视线",
+            relief=language("起伏", "Relief"),
+            slope=language("坡度", "Slope"),
+            fill=language("填筑", "Fill"),
+            cut=language("浅挖", "Excavation"),
+            cover=language("植被", "Vegetation"),
+            path=language("通路", "Path"),
+            distance=language("距离", "Distance"),
+            sightline=language("视线", "Sightline"),
         )
         terms = s.get("penalties", {})
         self.breakdown.setVisible(bool(terms))
         detail = "    ".join(f"{names.get(k, k)}\u00a0{v:g}" for k, v in terms.items() if v)
-        self.penalties.setText("满分 100    " + (detail or "无扣减"))
+        self.penalties.setText(
+            language("满分 100    ", "Out of 100    ")
+            + (detail or language("无扣减", "No deductions"))
+        )

@@ -14,6 +14,7 @@ from companion.config import ROOT
 from companion.paths import engine_path, frozen, model_path, node_path, resource_root
 from companion.windows import pid_alive
 
+from .i18n import is_english
 from .profiles import LauncherProfile, home_config_dir
 
 
@@ -25,6 +26,26 @@ class World:
     identity: str = ""
     reason: str = ""
     save_key: str = ""
+
+
+# Keep World equality independent of display language. A locale change must never
+# look like a new session to the connection or construction controller.
+WORLD_MESSAGES = {
+    "正在查找游戏…": "Looking for Minecraft…",
+    "请进入单人世界": "Enter a single-player world.",
+    "多人服务器请在设置中手动连接": "For multiplayer, enter connection details in Settings.",
+    "无法确认玩家，请手动配置": "Couldn’t identify the player. Enter your details manually.",
+    "自动连接仅支持 26.1": "Automatic discovery requires Minecraft 26.1.",
+    "请按 Esc → 对局域网开放": "Press Esc and select Open to LAN.",
+    "状态文件过多，请手动连接": "Too many status files. Use a manual connection.",
+    "多个世界，请在设置中手动连接": "Multiple worlds detected. Connect manually in Settings.",
+    "等待游戏 · 请确认已安装新版 Mod": "Waiting for Minecraft. Check your mod version.",
+    "读取世界失败，请检查游戏连接设置。": "Can’t read the world. Check Game connection.",
+}
+
+
+def world_message(world: World) -> str:
+    return WORLD_MESSAGES.get(world.message, world.message) if is_english() else world.message
 
 
 def read_world(path: Path) -> World | None:

@@ -34,6 +34,9 @@ def launcher(monkeypatch, tmp_path):
     app = qt.QApplication.instance() or qt.QApplication([])
     beacon = World("Mock Fabric", "Tester", identity="123/test")
     monkeypatch.setattr(launcher_app, "discover_world", lambda: beacon)
+    from desktop import i18n
+
+    initial = "en" if i18n.is_english() else "zh"
     window = launcher_app.Window(ApplicationController())
     window.show()
     window.modes.button(9).click()
@@ -43,6 +46,7 @@ def launcher(monkeypatch, tmp_path):
     finally:
         window.close()
         _spin(app, lambda: window.closed and not window.worker.thread.is_alive())
+        i18n.set_language(initial)
 
 
 def test_shared_navigation_keeps_design_and_settings(launcher):
@@ -50,10 +54,12 @@ def test_shared_navigation_keeps_design_and_settings(launcher):
     work = window.workbench
     before = window.provider_combo.currentData()
     work.backend.setCurrentIndex(2)
-    work.mode.setCurrentIndex(3)
-    assert work.mode.currentData() == "history" and work.create.text() == "打开档案"
-    work.mode.setCurrentIndex(2)
-    assert work.backend.currentData() == "offline"
+    assert [work.mode.itemData(i) for i in range(work.mode.count())] == ["landmark", "design"]
+    assert work.history_btn.isVisible() and work.import_btn.isVisible()
+    work.history_btn.click()
+    wait(lambda: not work.future)
+    assert "暂无本地建筑档案" in work.status.text()
+    assert work.backend.currentData() == "codex"  # Opening the library keeps the model.
     work.mode.setCurrentIndex(1)
     work.prompt.setCurrentText("保留这份未提交的设计")
     window._navigate(2)
@@ -172,6 +178,16 @@ def test_mock_fabric_approval_recheck_progress_and_rollback(launcher, monkeypatc
     work.pause.click()
     wait(lambda: not work.future)
     assert "暂停" in work.status.text() and work.undo.isEnabled()
+    before = list(server.calls)
+    window._navigate(7)
+    window.language_combo.setCurrentIndex(1)
+    window.navigation.button(0).click()
+    assert "Paused" in work.status.text()
+    assert work.undo.text() == "Roll back"
+    assert before == server.calls and not work.future
+    window._navigate(7)
+    window.language_combo.setCurrentIndex(0)
+    window.navigation.button(0).click()
     assert 0 < len(server.blocks) < len(bp.blocks)
     wait(lambda: work.build.isEnabled() and work.view.ready)
     QTimer.singleShot(60, lambda: review(False))
@@ -209,3 +225,75 @@ def test_installed_stage_evidence(tmp_path, monkeypatch, stage):
         "stage": stage,
         "world_survey": stage == "architect-world",
     }
+
+
+def test_switch_language_keeps_brief_and_inflight_work(launcher):
+    window, wait = launcher
+    work = window.workbench
+    assert not work.preferences_box.isVisible() and not work.header.isVisible()
+    assert work.create.isVisible() and work.import_btn.isVisible()
+    assert work.history_btn.isVisible() and work.tasks_btn.isVisible()
+    work.preferences_btn.click()
+    assert work.height_box.isVisible() and work.online.isVisible()
+    work.backend.setCurrentIndex(2)
+    work.mode.setCurrentIndex(1)
+    work.prompt.setEditText("保留入口 · Library")
+    work.height_box.setValue(115)
+    work.picture = b"mock-reference"
+    work.start(asyncio.sleep, 0.4, callback=lambda _: work.status.setText("Mock"))
+    job = work.future
+    window._navigate(7)
+    window.language_combo.setCurrentIndex(1)
+    window.navigation.button(0).click()
+    assert work.future is job and not work.create.isEnabled()
+    assert work.mode.currentText() == "Custom"
+    assert work.backend.currentData() == "codex"
+    assert work.height_box.value() == 115
+    assert work.prompt.currentText() == "保留入口 · Library" and work.picture == b"mock-reference"
+    assert work.history_btn.text() == "Library" and work.options_btn.isVisible()
+    assert work.photo.isVisible() and work.preferences_box.isVisible()
+    wait(lambda: not work.future)
+    assert work.status.text() == "Mock"
+    window._navigate(7)
+    window.language_combo.setCurrentIndex(0)
+    window.navigation.button(0).click()
+    assert work.mode.currentText() == "自由设计" and work.history_btn.text() == "建筑档案"
+    assert work.prompt.currentText() == "保留入口 · Library"
+    assert work.backend.itemText(0) == "离线设计"
+    assert work.backend.itemText(1) == "经济 · API"
+
+
+def test_bilingual_landmark_and_camera_do_not_rerun_design(launcher):
+    window, wait = launcher
+    work = window.workbench
+    window._navigate(7)
+    window.language_combo.setCurrentIndex(1)
+    window.navigation.button(0).click()
+    work.auto.setChecked(False)
+    work.prompt.setCurrentIndex(work.prompt.findText("Notre-Dame de Paris"))
+    assert work.height_box.value() == 144
+    work.prompt.setCurrentIndex(work.prompt.findText("Great Pyramid of Giza"))
+    work.height_box.setValue(32)
+    work.create.click()
+    wait(lambda: work.project and work.view.ready)
+    assert "Great Pyramid" in work.subtitle.text()
+    assert not any("\u4e00" <= c <= "\u9fff" for c in work.info.toPlainText())
+    assert not work.import_btn.isVisible() and work.header.isVisible()
+    work.preset.setCurrentIndex(4)
+    work.layer.setValue(5)
+    work.night.click()
+    wait(lambda: work.view.ready)
+    camera = work.view.camera
+    project = work.project
+    scene = work.view.scene
+    window._navigate(7)
+    window.language_combo.setCurrentIndex(0)
+    window.navigation.button(0).click()
+    assert work.project is project and work.view.scene is scene
+    assert work.view.camera == camera and work.layer.value() == 5
+    assert work.preset.currentText() == "楼层平面"
+    assert work.subtitle.text() == "胡夫金字塔"
+    assert not work.build.isEnabled() and not work.future
+    work.new_btn.click()
+    assert work.import_btn.isVisible() and not work.header.isVisible()
+    assert work.backend.isVisible() and work.history_btn.isVisible()

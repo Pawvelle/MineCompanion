@@ -15,6 +15,8 @@ from zipfile import BadZipFile, ZipFile
 
 from companion.paths import frozen, resource_root, user_paths
 
+from .i18n import is_english
+
 INSTANCES = user_paths().prism / "instances"
 TARGET = "MineCompanion-Fabric-26.1"
 LIBS = resource_root() / "client-mod/build/libs"
@@ -420,3 +422,105 @@ def review(plan: Update | None = None, instance: Path | None = None) -> tuple[st
         return current.label + " · 请退出游戏再安装或修复", current
     except (*INVALID, BadZipFile, RuntimeError, subprocess.SubprocessError) as exc:
         return f"无法安装：{exc}", None
+
+
+# Review text stays canonical for update comparisons. Translate only the text
+# rendered by the launcher, leaving file names and the update plan untouched.
+_MOD_MESSAGES = {
+    "请选择启动器的游戏实例目录": "Choose the game instance folder in your launcher.",
+    "实例配置格式错误": "Invalid instance configuration.",
+    "请先在此游戏目录配置 Minecraft 26.1 和 Fabric Loader": (
+        "Set up Minecraft 26.1 and Fabric Loader in this game folder first."
+    ),
+    "请选择真实存在的游戏实例目录": "Choose an existing game instance folder.",
+    "无法确定游戏目录，请先运行一次游戏再退出": (
+        "Game folder not found. Run the game once, then quit."
+    ),
+    "请选择 Prism、Modrinth 实例或带有 versions 的游戏目录": (
+        "Select a Prism or Modrinth instance, or a game folder containing versions."
+    ),
+    "无法确认游戏目录和版本": "Couldn’t verify the game folder and version.",
+    "不支持链接或非普通 JAR": "Choose a regular JAR file. Links are unsupported.",
+    "Mod 元数据过大": "Mod metadata is too large.",
+    "Mod 元数据无效": "Invalid mod metadata.",
+    "无法确认 MineCompanion Mod 身份或版本": "Couldn’t verify the MineCompanion mod or version.",
+    "不支持的 JAR 文件": "Unsupported JAR file.",
+    "JAR 解压大小超限": "The unpacked JAR exceeds the size limit.",
+    "Mod 不完整": "The mod is incomplete.",
+    "无法识别版本": "Unrecognized version.",
+    "不安全的 mods 目录": "The mods folder is unsafe.",
+    "Mod 数量过多，无法安全校验": "Too many mods to verify safely.",
+    "需要 Minecraft 26.1 及 Fabric Loader ≥ 0.18.4": (
+        "Requires Minecraft 26.1 and Fabric Loader 0.18.4 or later."
+    ),
+    "未找到唯一可识别的客户端构建，请重新安装客户端": (
+        "Couldn’t identify a client build. Reinstall MineCompanion."
+    ),
+    "已安装版本更高，跳过降级": "A newer version is installed. Downgrade skipped.",
+    "内置 Fabric API 不匹配，请重新安装客户端": (
+        "Incorrect bundled Fabric API. Reinstall MineCompanion."
+    ),
+    "Fabric API 版本更高，请手动确认兼容性，已跳过降级": (
+        "Newer Fabric API installed. Downgrade skipped. Check compatibility manually."
+    ),
+    "请完全退出 Minecraft 和其他 Java 程序后重试": (
+        "Quit Minecraft and all other Java apps before retrying."
+    ),
+    "复制校验失败": "Copy verification failed.",
+    "文件已变化，请重新检查": "Files have changed. Check again.",
+    "安装后校验失败": "Installation verification failed.",
+    "文件已变化": "Files have changed.",
+    "已安装并校验": "Installed and verified.",
+    "请选择下方实例，或手动选择游戏目录。": "Select an instance below or choose a game folder.",
+}
+
+
+def mod_message(message: str) -> str:
+    if not is_english():
+        return message
+    for prefix, title in (
+        ("无法安装：", "Installation failed. "),
+        ("检查失败：", "Check failed. "),
+    ):
+        if message.startswith(prefix):
+            detail = message.removeprefix(prefix)
+            for start, end, template in (
+                (
+                    "无法确认损坏的 JAR 身份，请手动移出 ",
+                    "",
+                    "Unidentified damaged JAR. Move {} out manually.",
+                ),
+                ("无法确认 JAR 身份，已保留 ", "", "Unidentified JAR. Kept {}."),
+                (
+                    "重复的 ",
+                    "，请保留一个版本再检查",
+                    "Duplicate {}. Keep one version and check again.",
+                ),
+                ("文件过大，无法安全更新 ", "", "File too large to update safely — {}"),
+                ("目标文件已存在 ", "", "Target file already exists — {}"),
+                (
+                    "内置 ",
+                    " 校验失败，请重新安装客户端",
+                    "Bundled {} failed verification. Reinstall MineCompanion.",
+                ),
+                ("自动恢复失败，请检查 ", "", "Automatic recovery failed. Check {}."),
+            ):
+                if detail.startswith(start) and detail.endswith(end):
+                    return title + template.format(detail.removeprefix(start).removesuffix(end))
+            return title + _MOD_MESSAGES.get(detail, detail)
+    if message.startswith("已安装并校验 · 备份在 "):
+        return "Installed and verified. Backup in " + message.removeprefix("已安装并校验 · 备份在 ")
+    for zh, en in (
+        (" · 已校验", " · Verified"),
+        (" · 请退出游戏再安装或修复", " · Quit the game before installing or repairing"),
+    ):
+        if message.endswith(zh):
+            return _mod_label(message.removesuffix(zh)) + en
+    return _mod_label(_MOD_MESSAGES.get(message, message))
+
+
+def _mod_label(label: str) -> str:
+    suffix = " · 源码模式需另装 Fabric API"
+    if label.endswith(suffix):
+        return label.removesuffix(suffix) + " · Install Fabric API separately for source builds"
+    return label

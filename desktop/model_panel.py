@@ -4,7 +4,7 @@ import asyncio
 from pathlib import Path
 from time import monotonic
 
-from PySide6.QtCore import QLocale, Qt, QUrl, Signal
+from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QFileDialog,
@@ -20,14 +20,8 @@ from PySide6.QtWidgets import (
 from companion.model_store import ModelStore, State
 from companion.paths import user_paths
 
+from .i18n import caption, language
 from .worker import ControllerWorker
-
-
-def language(zh: str, en: str) -> str:
-    return (
-        zh if QLocale.system().language() in (QLocale.Language.Chinese, QLocale.Language.C) else en
-    )
-
 
 STATUS = {
     State.MISSING: ("未下载", "Not downloaded"),
@@ -120,6 +114,7 @@ class ModelPanel(QWidget):
         self.change_folder.clicked.connect(self.move)
         actions.addWidget(self.change_folder)
         self.location = QLabel()
+        self.location.setProperty("i18nData", True)
         self.location.setObjectName("caption")
         self.location.setTextFormat(Qt.TextFormat.PlainText)
         self.location.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -237,11 +232,20 @@ class ModelPanel(QWidget):
                 self.worker.submit(asyncio.to_thread, self.store.is_verified),
             )
 
+    def retranslate(self) -> None:
+        self.note = caption(self.note)
+        self.previous = None
+        self._render()
+
     def refresh(self, active: bool) -> None:
         self.active = active
         if self.job and self.job.done():
             self._complete()
         self._check_file()
+        self._render()
+
+    def _render(self) -> None:
+        active = self.active
         snap = self.store.snapshot
         key = (snap, self.operation, active, self.note, self.store.directory)
         if key == self.previous:

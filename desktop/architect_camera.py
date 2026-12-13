@@ -17,8 +17,9 @@ from PySide6.QtWidgets import (
 )
 
 from .appearance import DARK, LIGHT, icon
+from .architect_text import message
 from .architect_view import Viewport
-from .model_panel import language
+from .i18n import language
 
 if TYPE_CHECKING:
     from companion.architect.agent import Project
@@ -97,7 +98,7 @@ class CameraBar(QWidget):
         self.menu = self.options.menu()
         self.bounds = self.menu.addAction(language("建筑边界与正面", "Bounds and front edge"))
         self.bounds.setCheckable(True)
-        self.parts = self.menu.addMenu(language("构件高亮", "Highlight part"))
+        self.parts = self.menu.addMenu(language("高亮构件", "Highlight part"))
         self.sections = []
         self.parts.triggered.connect(lambda action: self.view.change(focus=action.data() or ""))
         self.preset.currentIndexChanged.connect(self.angle)
@@ -180,14 +181,21 @@ class CameraBar(QWidget):
             elif index % 24 == 0:
                 menu = self.parts.addMenu(f"{index + 1} – {min(index + 24, len(components))}")
                 self.sections.append(menu)
-            label = str(part.get("label") or key).replace("&", "&&")
-            action = menu.addAction(label)
+            label = str(part.get("label") or key)
+            action = menu.addAction(message(label).replace("&", "&&"))
+            action.setProperty("partLabel", label)
             action.setCheckable(True)
             action.setData(key)
             self.group.addAction(action)
         self.relief.setChecked(bool(project.meta.get("parts") or project.meta.get("route")))
         self.setEnabled(True)
         self.reset()
+
+    def retranslate(self) -> None:
+        if hasattr(self, "group"):
+            for action in self.group.actions():
+                if label := action.property("partLabel"):
+                    action.setText(message(label).replace("&", "&&"))
 
     def reset(self) -> None:
         scene = self.view.scene

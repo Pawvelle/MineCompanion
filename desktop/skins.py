@@ -14,11 +14,18 @@ from PySide6.QtGui import QImage
 
 from companion.paths import resource_root
 
+from .i18n import language
 from .profiles import home_config_dir
 
 ASSETS = resource_root() / "brand/skins"
 LIMIT = 512 * 1024
-INVALID = "请选择完整的 64 × 64 Minecraft PNG 皮肤。"
+
+
+def _invalid() -> str:
+    return language(
+        "请选择完整的 64 × 64 Minecraft PNG 皮肤。",
+        "Choose a valid 64 × 64 Minecraft skin in PNG format.",
+    )
 
 
 @dataclass(frozen=True)
@@ -46,7 +53,9 @@ class Part:
 
 def parts(model: str) -> dict[str, Part]:
     if model not in ("classic", "slim"):
-        raise ValueError("请先选择 Classic 或 Slim 模型。")
+        raise ValueError(
+            language("请先选择 Classic 或 Slim 模型。", "Choose Classic or Slim first.")
+        )
     arm = 3 if model == "slim" else 4
     return {
         "right_leg": Part((0, 16), (0, 32), 4, 12, 4, -2, 20),
@@ -60,11 +69,16 @@ def parts(model: str) -> dict[str, Part]:
 
 def _read(path: Path, limit: int) -> bytes:
     if path.is_symlink() or not path.is_file():
-        raise ValueError(INVALID)
+        raise ValueError(_invalid())
     with path.open("rb") as f:
         data = f.read(limit + 1)
     if len(data) > limit:
-        raise ValueError("皮肤文件过大，请导出为不超过 512 KB 的 PNG。")
+        raise ValueError(
+            language(
+                "皮肤文件过大，请导出为不超过 512 KB 的 PNG。",
+                "Skin file too large. Export a PNG up to 512 KB.",
+            )
+        )
     return data
 
 
@@ -74,7 +88,7 @@ def decode(data: bytes, model: str) -> QImage:
     if len(data) > LIMIT or not data.startswith(
         b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", 64, 64)
     ):
-        raise ValueError(INVALID)
+        raise ValueError(_invalid())
     clean = bytearray(data[:8])
     pos = 8
     while pos + 12 <= len(data):
@@ -83,19 +97,19 @@ def decode(data: bytes, model: str) -> QImage:
         if end > len(data) or zlib.crc32(data[pos + 4 : end - 4]) != int.from_bytes(
             data[end - 4 : end], "big"
         ):
-            raise ValueError(INVALID)
+            raise ValueError(_invalid())
         if kind in (b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND"):
             clean.extend(data[pos:end])
         elif kind == b"acTL" or kind[0] < 97:
-            raise ValueError(INVALID)
+            raise ValueError(_invalid())
         pos = end
         if kind == b"IEND" and length == 0 and pos == len(data):
             break
     else:
-        raise ValueError(INVALID)
+        raise ValueError(_invalid())
     image = QImage.fromData(bytes(clean), "PNG").convertToFormat(QImage.Format.Format_RGBA8888)
     if image.isNull():
-        raise ValueError(INVALID)
+        raise ValueError(_invalid())
     for part in parts(model).values():
         for x, y, width, height in part.faces().values():
             if not any(
@@ -103,7 +117,12 @@ def decode(data: bytes, model: str) -> QImage:
                 for i in range(x, x + width)
                 for j in range(y, y + height)
             ):
-                raise ValueError("皮肤缺少基础层，请检查贴图和手臂模型。")
+                raise ValueError(
+                    language(
+                        "皮肤缺少基础层，请检查贴图和手臂模型。",
+                        "Incomplete base layer. Check the skin texture and arm model.",
+                    )
+                )
     return image
 
 
@@ -135,7 +154,7 @@ class Skin:
         image = decode(_read(path, LIMIT), model)
         buffer = QBuffer()
         if not buffer.open(QIODevice.OpenModeFlag.WriteOnly) or not image.save(buffer, "PNG"):
-            raise ValueError(INVALID)
+            raise ValueError(_invalid())
         return cls(model, bytes(buffer.data()))
 
     def save(self) -> None:
@@ -158,7 +177,12 @@ class Skin:
             skin.image()
             return skin
         except (OSError, TypeError, KeyError, ValueError, RecursionError) as exc:
-            raise ValueError("已保存的外观不可用，请重新导入或恢复默认。") from exc
+            raise ValueError(
+                language(
+                    "已保存的外观不可用，请重新导入或恢复默认。",
+                    "Saved skin unavailable. Import it again or restore the default.",
+                )
+            ) from exc
 
 
 @contextmanager

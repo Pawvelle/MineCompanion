@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .i18n import language
 from .skins import Skin, parts
 
 
@@ -74,7 +75,7 @@ class Portrait(QWidget):
         super().__init__()
         self.image = QImage()
         self.setMinimumSize(160, 250)
-        self.setAccessibleName("伙伴皮肤预览")
+        self.setAccessibleName(language("伙伴皮肤预览", "Companion skin preview"))
 
     def paintEvent(self, _event) -> None:
         size = min(self.height(), self.width() * 1.55, 390)
@@ -97,7 +98,7 @@ class SkinPanel(QWidget):
         scene = QVBoxLayout(stage)
         self.portrait = Portrait()
         scene.addWidget(self.portrait, 1)
-        self.turn = QPushButton("查看背面")
+        self.turn = QPushButton(language("查看背面", "Show back"))
         self.turn.setObjectName("quiet")
         self.turn.clicked.connect(self._turn)
         scene.addWidget(self.turn, alignment=Qt.AlignmentFlag.AlignHCenter)
@@ -110,15 +111,17 @@ class SkinPanel(QWidget):
         self.title.setObjectName("brand")
         options.addWidget(self.title)
         self.model = QComboBox()
-        self.model.setAccessibleName("手臂模型")
-        self.model.addItem("Slim   ·   纤细手臂", "slim")
-        self.model.addItem("Classic   ·   标准手臂", "classic")
+        self.model.setAccessibleName(language("手臂模型", "Arm model"))
+        self.model.addItem(language("Slim   ·   纤细手臂", "Slim   ·   Narrow arms"), "slim")
+        self.model.addItem(
+            language("Classic   ·   标准手臂", "Classic   ·   Standard arms"), "classic"
+        )
         options.addWidget(self.model)
-        self.upload = QPushButton("导入 PNG 皮肤")
+        self.upload = QPushButton(language("导入 PNG 皮肤", "Import PNG skin"))
         self.upload.setObjectName("primary")
         self.upload.clicked.connect(self._choose)
         options.addWidget(self.upload)
-        self.reset = QPushButton("恢复官方默认")
+        self.reset = QPushButton(language("恢复官方默认", "Restore default skin"))
         self.reset.clicked.connect(lambda: self._apply(Skin()))
         options.addWidget(self.reset)
         self.note = QLabel()
@@ -127,7 +130,13 @@ class SkinPanel(QWidget):
         self.note.setMinimumHeight(44)
         options.addWidget(self.note)
         options.addSpacing(8)
-        info = QLabel("新版官方皮肤需要 Mod 0.1.12 或更新版本。离线伙伴实时换装，仅本机可见。")
+        info = QLabel(
+            language(
+                "新版官方皮肤需要 Mod 0.1.12 或更新版本。离线伙伴实时换装，仅本机可见。",
+                "The new default skin requires mod 0.1.12 or later. "
+                "Offline companions update instantly, visible only on this device.",
+            )
+        )
         info.setWordWrap(True)
         info.setObjectName("caption")
         options.addWidget(info)
@@ -145,7 +154,9 @@ class SkinPanel(QWidget):
                 self.reset.setEnabled(True)
 
     def _choose(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "导入 64 × 64 皮肤", "", "PNG (*.png *.PNG)")
+        path, _ = QFileDialog.getOpenFileName(
+            self, language("导入 64 × 64 皮肤", "Import a 64 × 64 skin"), "", "PNG (*.png *.PNG)"
+        )
         if path:
             self.import_file(Path(path))
 
@@ -155,7 +166,12 @@ class SkinPanel(QWidget):
         except ValueError as exc:
             self.note.setText(str(exc))
         except OSError:
-            self.note.setText("无法读取该文件，请检查访问权限。")
+            self.note.setText(
+                language(
+                    "无法读取该文件，请检查访问权限。",
+                    "Couldn’t read this file. Check your permissions.",
+                )
+            )
         else:
             self._apply(skin)
 
@@ -167,7 +183,9 @@ class SkinPanel(QWidget):
         if self.skin is None:
             return
         self.back = not self.back
-        self.turn.setText("查看正面" if self.back else "查看背面")
+        self.turn.setText(
+            language("查看正面", "Show front") if self.back else language("查看背面", "Show back")
+        )
         self._apply(self.skin, save=False)
 
     def _apply(self, skin: Skin, save: bool = True) -> None:
@@ -177,16 +195,29 @@ class SkinPanel(QWidget):
                 skin.save()
         except (OSError, ValueError) as exc:
             self.note.setText(
-                str(exc) if isinstance(exc, ValueError) else "无法保存，请检查目录权限。"
+                str(exc)
+                if isinstance(exc, ValueError)
+                else language(
+                    "无法保存，请检查目录权限。", "Couldn’t save. Check folder permissions."
+                )
             )
         else:
             self.skin = skin
-            self.title.setText("自定义皮肤" if skin.png else "官方皮肤")
+            self.title.setText(
+                language("自定义皮肤", "Custom skin")
+                if skin.png
+                else language("官方皮肤", "Default skin")
+            )
             self.portrait.image = image
             self.portrait.update()
             self.reset.setEnabled(skin != Skin())
             self.note.setText(
-                "已保存到本机。" if save else "选择匹配的手臂模型，导入 64 × 64 PNG。"
+                language("已保存到本机。", "Saved on this device.")
+                if save
+                else language(
+                    "选择匹配的手臂模型，导入 64 × 64 PNG。",
+                    "Choose the matching arm model, then import a 64 × 64 PNG.",
+                )
             )
         self.turn.setEnabled(self.skin is not None)
         with QSignalBlocker(self.model):

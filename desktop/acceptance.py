@@ -99,6 +99,8 @@ def installed_ui(window: Window, stage: str) -> dict:
     home = user_paths().data
     _require(os.getenv("MINECOMPANION_NO_KEYRING") == "1", "test keyring required")
     _require(home.name.startswith("MC-验收-"), "disposable test home required")
+    if stage == "language":
+        return {"stage": stage, **_architect(window, home, world=False, bilingual=True)}
     if stage in ("architect", "architect-world"):
         return {"stage": stage, **_architect(window, home, world=stage == "architect-world")}
     window.navigation.button(2).click()
@@ -165,7 +167,7 @@ def installed_ui(window: Window, stage: str) -> dict:
     return result
 
 
-def _architect(window: Window, home: Path, *, world: bool) -> dict:
+def _architect(window: Window, home: Path, *, world: bool, bilingual: bool = False) -> dict:
     """Opt-in native UI QA. Only read an existing NBT, a disposable world and CLI status."""
     from PySide6.QtWidgets import QDialog
 
@@ -204,6 +206,7 @@ def _architect(window: Window, home: Path, *, world: bool) -> dict:
     _require(window.home.isVisible() and window.modes.checkedId() == 0, "survival mode")
     capture("companion")
     window.navigation.button(7).click()
+    initial = window.language_combo.currentData()
     capture("settings")
     window.navigation.button(0).click()
     window.modes.button(9).click()
@@ -211,7 +214,6 @@ def _architect(window: Window, home: Path, *, world: bool) -> dict:
     _require(panel.isVisible() and panel.backend.currentData() == "offline", "mode switch failed")
     capture("entry")
     window.resize(1050, 710)
-    panel.mode.setCurrentIndex(panel.mode.findData("import"))
     panel.auto.setChecked(False)
     panel.start(
         panel.harness.design, DeterministicBackend(), Request("import", str(fixture), 96, False)
@@ -240,6 +242,23 @@ def _architect(window: Window, home: Path, *, world: bool) -> dict:
         world_survey=False,
         review_shown=False,
     )
+    if bilingual:
+        # Intentionally stop before the CLI and real-world probes.
+        next_code = "en" if initial == "zh" else "zh"
+        window.navigation.button(7).click()
+        window.language_combo.setCurrentIndex(window.language_combo.findData(next_code))
+        _require(window.language_combo.currentData() == next_code, "language save failed")
+        window.navigation.button(0).click()
+        expected = "Local import" if next_code == "en" else "本地导入"
+        _require(
+            panel.project is project
+            and panel.version.text().startswith(expected)
+            and not panel.build.isEnabled()
+            and not panel.future,
+            "language switch lost the current preview",
+        )
+        capture("translated")
+        return dict(result, initial=initial, selected=next_code)
     if world:
         panel.scan.click()
         _wait(lambda: panel.future is None)

@@ -12,6 +12,10 @@ from companion.paths import resource_root
 from .profiles import home_config_dir
 
 PATHS = {
+    "import": "M3 9V6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5"
+    "a2 2 0 0 1-2-2V9h18M12 11v6m-3-3 3 3 3-3",
+    "language": "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-6 6-6 14 0 20"
+    "M12 2c6 6 6 14 0 20",
     "appearance": "M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20Z M12 2v20M16 5v14M19 8v8",
     "arrow": "M5 12h14m-6-6 6 6-6 6",
     "close": "M6 6l12 12M6 18 18 6",
@@ -160,12 +164,28 @@ QPushButton#switch:hover { background: $hover; color: $text; }
 QPushButton#switch:checked { background: $selected; color: $text; font-weight: 600; }
 QPushButton#switch:focus { color: $accent; }
 QWidget#composer {
-    background: $control; border: 1px solid $border; border-radius: 16px;
+    background: $control; border: 1px solid $border; border-radius: 22px;
+}
+QWidget#split { background: $border; }
+QComboBox#intent {
+    padding: 5px 8px; background: transparent; border: 1px solid transparent;
+    color: $secondary; border-radius: 9px;
+}
+QComboBox#intent:hover { background: $hover; color: $text; }
+QComboBox#intent:focus { border: 1px solid $focus; }
+QPushButton#design {
+    min-height: 34px; padding: 0 16px; border-radius: 17px;
+    background: $primary; border-color: $primary; color: $ink; font-weight: 600;
+}
+QPushButton#design:hover { background: $strong; }
+QPushButton#design:disabled { background: $disabled; border-color: $border; color: $dim; }
+QPushButton#quiet:checked {
+    background: $selected; color: $text;
 }
 QComboBox#request, QComboBox#request QLineEdit {
     font-size: 16px; color: $text; background: transparent; border: none; padding: 5px;
 }
-QComboBox#request:focus { border: 1px solid $focus; padding: 4px; }
+QComboBox#request:focus { background: $hover; }
 QComboBox#compact, QSpinBox#compact { padding: 5px 8px; }
 QLabel#accent { color: $accent; font-weight: 500; }
 QLabel#sectionTitle { font-size: 17px; font-weight: 600; }
