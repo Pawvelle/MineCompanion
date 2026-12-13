@@ -158,6 +158,14 @@ def test_inventory_excludes_weights_and_local_paths(tmp_path, monkeypatch):
     ):
         with ZipFile(libs / f"{name}.jar", "w") as archive:
             metadata = {"id": identifier, "version": "fixture", "license": "Mock"}
+            if identifier == "fabric-api":
+                buffer = io.BytesIO()
+                with ZipFile(buffer, "w") as nested:
+                    module = {"id": "fixture-module", "version": "1", "license": "Apache-2.0"}
+                    nested.writestr("fabric.mod.json", json.dumps(module))
+                    nested.writestr("LICENSE-example", "Mock nested notice")
+                archive.writestr("META-INF/jars/example.jar", buffer.getvalue())
+                metadata["jars"] = [{"file": "META-INF/jars/example.jar"}]
             archive.writestr("fabric.mod.json", json.dumps(metadata))
     _npm_fixture(tmp_path / "bridge")
     for method in ("_qt_notices", "_llama_notices", "_native_notices", "_python_notices"):
@@ -170,4 +178,95 @@ def test_inventory_excludes_weights_and_local_paths(tmp_path, monkeypatch):
     (optional,) = [entry for entry in bom["components"] if entry.get("scope") == "optional"]
     assert optional["hashes"][0]["content"] == json.loads(model)["sha256"]
     assert "vec3" in (folder / "inventory.tsv").read_text("utf-8")
+    (nested,) = [entry for entry in bom["components"] if entry["name"] == "fixture-module"]
+    assert nested["hashes"][0]["alg"] == "SHA-256"
+    assert "llama.cpp" in (folder / "REVIEW.txt").read_text("utf-8")
     assert not list(tmp_path.rglob("*.gguf"))
+
+
+def test_llama_collects_licence_and_comments_without_implementation(tmp_path, monkeypatch):
+    archive = tmp_path / "fixture.tar.gz"
+    with tarfile.open(archive, "w:gz") as files:
+        for name, data in (
+            ("vendor/LICENCE.md", b"mock licence"),
+            ("vendor/example.h", b"mock code\nmock embedded notice\nmock code\n"),
+            ("cmake/license.cmake", b"mock code"),
+        ):
+            entry = tarfile.TarInfo(f"fixture/{name}")
+            entry.size = len(data)
+            files.addfile(entry, io.BytesIO(data))
+    folder = tmp_path / "licenses"
+    folder.mkdir()
+    (tmp_path / "runtime-manifest.json").write_text('{"tag":"b13065"}', "utf-8")
+    monkeypatch.setattr(notices, "_fetch", lambda *args: archive)
+    monkeypatch.setattr(notices, "LLAMA_COMMENTS", {"vendor/example.h": (2, 2)})
+    notices._llama_notices(folder)
+    text = (folder / "llama-vendors.txt").read_text("utf-8")
+    assert "mock licence" in text and "mock embedded notice" in text
+    assert "mock code" not in text
+
+
+def test_archive_only_verified_sources_and_notices(tmp_path, monkeypatch):
+    import hashlib
+
+    from scripts import license_archive as export
+
+    folder = tmp_path / "licenses"
+    folder.mkdir()
+    out = tmp_path / "output"
+    for name in export.REQUIRED:
+        (folder / name).write_bytes(b"synthetic license")
+    assert len(notices.QT_ARCHIVES) == 5
+    assert "qttranslations" in notices.QT_ARCHIVES
+    source = tmp_path / f"test-everywhere-src-{notices.QT_VERSION}.tar.xz"
+    source.write_bytes(b"mock source")
+    monkeypatch.setattr(
+        export, "QT_ARCHIVES", {"test": hashlib.sha256(source.read_bytes()).hexdigest()}
+    )
+    export.archive(tmp_path, out, "macOS-arm64", tmp_path)
+    with ZipFile(next(out.glob("*-qt-sources.zip"))) as archive:
+        assert archive.read(source.name) == b"mock source"
+        assert source.name.encode() in archive.read("SHA256SUMS")
+    with ZipFile(next(out.glob("*-notices.zip"))) as archive:
+        assert set(archive.namelist()) == export.REQUIRED
+    assert next(out.glob("*.review.txt")).read_bytes() == b"synthetic license"
+    assert len(list(out.glob("*.sha256"))) == 3
+    source.write_bytes(b"wrong")
+    with pytest.raises(ValueError, match="unverified"):
+        export._sources(tmp_path)
+    with pytest.raises(ValueError, match="llvm-openmp"):
+        export.archive(tmp_path, out, "Windows-arm64")
+    (folder / "user-private.txt").write_text("fixture", "utf-8")
+    with pytest.raises(ValueError, match="Unexpected license"):
+        export.archive(tmp_path, out, "macOS-arm64")
+
+
+def test_npm_sbom_references_pinned_archive_integrity(tmp_path):
+    import base64
+
+    _npm_fixture(tmp_path, "BSD")
+    path = tmp_path / "package-lock.json"
+    lock = json.loads(path.read_bytes())
+    pin = lock["packages"]["node_modules/vec3"]
+    pin["integrity"] = "sha512-" + base64.b64encode(bytes(64)).decode("ascii")
+    pin["resolved"] = "https://registry.npmjs.org/vec3/-/vec3-0.1.10.tgz"
+    path.write_text(json.dumps(lock), "utf-8")
+    (package,) = notices._npm_notices(tmp_path, tmp_path)
+    assert package["hashes"] == [{"alg": "SHA-512", "content": bytes(64).hex()}]
+    assert package["externalReferences"][1]["url"] == pin["resolved"]
+    pin["integrity"] = "sha512-AQ=="
+    path.write_text(json.dumps(lock), "utf-8")
+    with pytest.raises(ValueError, match="npm integrity"):
+        notices._npm_notices(tmp_path, tmp_path)
+
+
+def test_qt_inventory_tracks_translations_and_flags_extra_native_modules(tmp_path):
+    (tmp_path / "licenses").mkdir()
+    qt = tmp_path / "PySide6"
+    qt.mkdir()
+    for name in ("Qt6Core.dll", "Qt6Qml.dll", "opengl32sw.dll", "qtbase_zh_CN.qm"):
+        (qt / name).write_bytes(b"fixture")
+    review = "\n".join(notices._qt_inventory(tmp_path))
+    assert "Qt6Qml.dll" in review and "opengl32sw.dll" in review
+    assert "Qt6Core.dll" not in review
+    assert "qtbase_zh_CN.qm" in (tmp_path / "licenses/qt-deployed.txt").read_text()

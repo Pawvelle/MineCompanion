@@ -1,6 +1,8 @@
 """Generate notices and a CycloneDX inventory from the staged, native distribution."""
 
+import base64
 import hashlib
+import io
 import json
 import os
 import platform
@@ -27,6 +29,7 @@ QT_ARCHIVES = {
     "qtbase": "d9594a31228aa23ad6b531719a29b45f0f3989fe6c136d45767ea179f233c1ac",
     "qtsvg": "7f3cf02f4824bf03c2c5859ea6db173bf1482a1daf24e6cdf7bc78cfa26a8a94",
     "qtimageformats": "b2bf6c6845ac175ed7f819145483ba4676f617aaa6a5012c8efee63c8bbac413",
+    "qttranslations": "37c02c81206594c7bb4edca85ac93e8e55a9836b70c960fde6cb0f8623ec5677",
     "pyside-setup": "6ffd9835bb0dd2c56f061d62f1616bb1707cfc0202b80e3165d6be087f3965e2",
 }
 
@@ -64,10 +67,13 @@ def _qt_notices(folder: Path) -> None:
                     "LICENSES" in entry.name.split("/")
                     or re.search(r"licen[cs]e|copyright|copying|notice", name, re.I)
                     or name in {"qt_attribution.json", "PSF-3.7.0.txt", "bufferprocs_py37.h"}
+                    or entry.name.endswith("/translations/README")
                 ):
                     continue
                 with files.extractfile(entry) as source:
                     text = source.read()
+                if name == "bufferprocs_py37.h":
+                    text = text.split(b"*/", 1)[0] + b"*/\n"
                 # Ignore test images and compiled examples whose names mention licenses.
                 if b"\0" in text:
                     continue
@@ -83,6 +89,38 @@ def _qt_notices(folder: Path) -> None:
     for name in ("GPL-3.0-only.txt", "LGPL-3.0-only.txt", "CC0-1.0.txt"):
         if not (folder / name).is_file():
             raise ValueError(f"Missing Qt license: {name}")
+
+
+def _qt_inventory(root: Path) -> list[str]:
+    """List actual Qt modules and plugins, including platform-specific extras."""
+    framework = root.parent / "Frameworks" if root.name == "Resources" else root
+    files = set()
+    review = []
+    for location in {framework, root}:
+        for entry in (location / "PySide6").rglob("*"):
+            if entry.is_symlink() or entry.suffix.lower() not in {
+                ".dll",
+                ".framework",
+                ".pyd",
+                ".so",
+                ".dylib",
+                ".qm",
+            }:
+                continue
+            relative = entry.relative_to(location).as_posix()
+            files.add(relative)
+            if entry.suffix in {".dll", ".framework"} and entry.name.startswith("Qt"):
+                if not re.fullmatch(
+                    r"Qt6?(?:Core|Gui|DBus|Network|Widgets|Svg|SvgWidgets|OpenGL|OpenGLWidgets)",
+                    entry.stem,
+                ):
+                    review.append(f"Qt · Check corresponding source for {relative}")
+            elif entry.suffix == ".dll" and not entry.name.lower().startswith("q"):
+                review.append(f"Qt · Check additional native library {relative}")
+    (root / "licenses/qt-deployed.txt").write_text(
+        "\n".join(sorted(files)) + "\n", encoding="utf-8"
+    )
+    return review
 
 
 def _python_notices(folder: Path) -> list[dict]:
@@ -262,12 +300,23 @@ def _npm_notices(bridge: Path, folder: Path) -> list[dict]:
                     **{"bom-ref": relative},
                 )
             )
+            if integrity := pin.get("integrity"):
+                algorithm, digest = integrity.split("-", 1)
+                value = base64.b64decode(digest, validate=True)
+                if algorithm != "sha512" or len(value) != 64:
+                    raise ValueError(f"Unexpected npm integrity: {relative}")
+                packages[-1]["hashes"] = [{"alg": "SHA-512", "content": value.hex()}]
+                packages[-1]["externalReferences"] = [
+                    {"type": "distribution", "url": pin["resolved"]}
+                ]
             output.write(f"\n\n=== {spec} · {declared} ===\n".encode())
             if spec in NPM_CREDITS:
                 repository, commit, author = NPM_CREDITS[spec]
                 url = f"https://github.com/{repository}/blob/{commit}/package.json"
                 packages[-1]["authors"] = [{"name": author}]
-                packages[-1]["externalReferences"] = [{"type": "vcs", "url": url}]
+                packages[-1].setdefault("externalReferences", []).insert(
+                    0, {"type": "vcs", "url": url}
+                )
                 output.write(f"Published author · {author}\n{url}\n\n".encode())
             else:
                 author = meta.get("author", "")
@@ -298,8 +347,13 @@ def _npm_notices(bridge: Path, folder: Path) -> list[dict]:
                     review.append(f"{spec} · MIT declared. Review the new release's attribution.")
                 if spec == "minecraft-data@3.119.0":
                     review.append(
-                        f"{spec} · Check original data-source terms before redistribution."
+                        f"{spec} · Verify rights to wiki-derived data and game text "
+                        "including pc/26.1/language.json. See DISTRIBUTION_LICENSES.md."
                     )
+                    readme = package / "minecraft-data/README.md"
+                    if readme.is_file():
+                        output.write(b"\n\n=== minecraft-data submodule ===\n")
+                        output.write(readme.read_bytes())
             elif declared == "CC0-1.0":
                 output.write((folder / "CC0-1.0.txt").read_bytes())
             elif declared == "BSD" and name == "vec3":
@@ -399,6 +453,24 @@ def _runtime_components(root: Path) -> list[dict]:
         (jar,) = libs.glob(pattern)
         with ZipFile(jar) as files:
             metadata = json.loads(files.read("fabric.mod.json"))
+            if expected == "fabric-api":
+                for nested in metadata.get("jars", []):
+                    raw = files.read(nested["file"])
+                    with ZipFile(io.BytesIO(raw)) as component:
+                        module = json.loads(component.read("fabric.mod.json"))
+                        if module["license"] != "Apache-2.0" or not any(
+                            name.startswith("LICENSE") for name in component.namelist()
+                        ):
+                            raise ValueError(f"Review Fabric module notices: {module['id']}")
+                    result.append(
+                        _component(
+                            module["id"],
+                            module["version"],
+                            module["license"],
+                            hashes=[{"alg": "SHA-256", "content": hashlib.sha256(raw).hexdigest()}],
+                            description=f"Nested in {jar.name} at {nested['file']}",
+                        )
+                    )
         if metadata["id"] != expected:
             raise ValueError(f"Unexpected Mod: {jar.name}")
         result.append(
@@ -426,6 +498,20 @@ def _runtime_components(root: Path) -> list[dict]:
     return result
 
 
+# Inclusive, 1-based ranges of license comments in the hash-pinned b13065 tree.
+# These authors do not all have a separate vendor LICENSE file.
+LLAMA_COMMENTS = {
+    "common/base64.hpp": (2, 25),
+    "ggml/src/ggml-cpu/llamafile/sgemm.cpp": (1, 21),
+    "vendor/cpp-httplib/httplib.h": (4, 5),
+    "vendor/hash/sha1/sha1.c": (2, 4),
+    "vendor/hash/sha256/sha256.c": (1, 3),
+    "vendor/miniaudio/miniaudio.h": (96906, 96948),
+    "vendor/sheredom/subprocess.h": (7, 30),
+    "vendor/stb/stb_image.h": (7776, 7810),
+}
+
+
 def _llama_notices(folder: Path) -> None:
     """Include the vendors' actual text omitted from upstream binary bundles."""
     tag = json.loads((folder.parent / "runtime-manifest.json").read_bytes())["tag"]
@@ -437,15 +523,41 @@ def _llama_notices(folder: Path) -> None:
         CACHE / "licenses" / f"llama-{tag}.tar.gz",
         "05f2e487780e4b02027eabe80ab4bb834ed482c989555ddfaf072868a83a96e5",
     )
+    found = set()
     with (
         tarfile.open(source, "r|gz") as files,
         (folder / "llama-vendors.txt").open("wb") as output,
     ):
         for file in files:
-            if file.isfile() and file.name.rsplit("/", 1)[-1].startswith("LICENSE"):
-                output.write(f"\n\n=== {file.name} ===\n\n".encode())
-                with files.extractfile(file) as stream:
-                    shutil.copyfileobj(stream, output)
+            if not file.isfile():
+                continue
+            path = file.name.partition("/")[2]
+            if path in LLAMA_COMMENTS:
+                start, end = LLAMA_COMMENTS[path]
+                data = b"".join(files.extractfile(file).readlines()[start - 1 : end])
+                found.add(path)
+            elif path in {
+                "vendor/nlohmann/json.hpp",
+                "ggml/src/ggml-cpu/ops.cpp",
+                "ggml/src/ggml-metal/kernels/rope.metal",
+            }:
+                lines = files.extractfile(file).readlines()
+                data = b"".join(
+                    dict.fromkeys(
+                        line
+                        for line in lines
+                        if line.startswith((b"// SPDX-", b"// MIT licensed. Copyright"))
+                    )
+                )
+            elif not path.endswith(".cmake") and re.match(
+                r"licen[cs]e|notice|copying", Path(path).name, re.I
+            ):
+                data = files.extractfile(file).read()
+            else:
+                continue
+            output.write(f"\n\n=== {file.name} ===\n\n".encode() + data)
+    if found != LLAMA_COMMENTS.keys():
+        raise ValueError("Missing embedded llama.cpp license comments")
 
 
 def _portable_notices(folder: Path) -> None:
@@ -497,6 +609,23 @@ def generate(root: Path) -> None:
         + _runtime_components(root)
         + _native_notices(root, folder)
     )
+    with (folder / "REVIEW.txt").open("a", encoding="utf-8") as review:
+        for issue in _qt_inventory(root):
+            review.write(issue + "\n")
+        review.write(
+            "llama.cpp · Reconcile the release build's embedded UI and static libraries "
+            "against llama-vendors.txt before redistribution.\n"
+        )
+        if sys.platform == "win32":
+            review.write(
+                "Microsoft Visual C++ · Verify distributor eligibility and provenance "
+                "of each CRT binary under the applicable Visual Studio REDIST terms.\n"
+            )
+        if not (folder / "portable-python.txt").exists():
+            review.write(
+                "CPython · Reconcile platform library versions and notices against the "
+                "build interpreter's distribution, including OpenSSL.\n"
+            )
     project = tomllib.loads((root / "pyproject.toml").read_text("utf-8"))["project"]
     product = _component("MineCompanion", project["version"], "MIT", "application")
     bom = {
