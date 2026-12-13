@@ -1456,7 +1456,12 @@ class Window(QMainWindow):
                 ),
                 fix=language("配置模型", "Model settings"),
             )
-        if status.auth != "device_login":
+        # The queued code can arrive after the worker took this frame's snapshot.
+        # Clear it only when the live login prompt has ended.
+        if (
+            not self.sign_in.isHidden()
+            and self.worker.controller.get_status().auth != "device_login"
+        ):
             self.sign_in.clear()
             self.sign_in.hide()
         self.status.setText(view.title)
