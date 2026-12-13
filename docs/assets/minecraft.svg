@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="198" height="24" viewBox="0 0 198 24">
+  <title>Minecraft Java 26.1 · Fabric</title>
+  <rect width="198" height="24" rx="6" fill="#30383B"/>
+  <path fill="#D9E6DD" d="M106 0h86q6 0 6 6v12q0 6-6 6H106Z"/>
+  <g font-family="Helvetica Neue, Arial, sans-serif" font-size="12" font-weight="500" text-anchor="middle">
+    <text fill="#FAFCFB" x="53.0" y="16.5">Minecraft Java</text>
+    <text fill="#213B30" x="152.0" y="16.5">26.1 · Fabric</text>
+  </g>
+</svg>

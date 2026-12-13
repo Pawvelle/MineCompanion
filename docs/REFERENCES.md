@@ -17,7 +17,9 @@ Fabric Loader 0.20.1 和 Fabric API 0.145.1+26.1 的包内声明均为 Apache-2.
 
 十二个参考项目的固定提交、许可证、核心路径与采用范围见[运行架构研究](agent-v3/runtime-research.md)和[认知研究](agent-v3/situated-research.md)。[客户端说明](../client-mod/README.md)记录 Numen 的参考范围。下方保留开发阶段原始记录。
 
-读取了下列提交中列出的实际源码。借鉴范围为接口和行为设计。项目生产代码为独立实现，直接复制第三方源码 0 行。Mineflayer 和 Pathfinder 通过 npm 依赖使用，授权信息可在包内查看。
+## 早期源码阅读记录
+
+下表记录初期的接口和行为设计参考。后续 Python 模块对部分上游实现做了移植与改写，详见下方 Agent Core 表格及[上游版权与许可声明](THIRD_PARTY_NOTICES.md)。Mineflayer 和 Pathfinder 通过 npm 依赖使用。
 
 | 项目 | 源码 / 提交 | 许可证 | 阅读与借鉴 |
 |---|---|---|---|

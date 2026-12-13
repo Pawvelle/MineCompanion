@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1280 340" width="1280" height="340" role="img" aria-labelledby="name">
+  <title id="name">MineCompanion</title>
+  <desc>Our cube companion between a grove and a rocky hill.</desc>
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      #eyes rect { animation: blink .18s .8s ease-in-out both }
+      @keyframes blink { 0%,100% { transform:scaleY(1) } 48% { transform:scaleY(.13) } }
+    }
+  </style>
+  <rect width="1280" height="340" rx="25" fill="#14181B"/>
+  <defs>
+    <g id="grass" stroke="#95AF99" stroke-width="3" stroke-linecap="round">
+      <path d="M-3 0v-9m7 12v-6"/>
+    </g>
+    <path id="cloud" d="M0 0h18v-13h16v-14h40v14h15V0h15v12H0z"/>
+  </defs>
+  <g fill="none" stroke="#3D484B" stroke-width="2.4" stroke-linejoin="round">
+    <use xlink:href="#cloud" transform="translate(251 91) scale(.78)"/>
+    <use xlink:href="#cloud" transform="translate(940 72) scale(1.08)"/>
+    <path d="M209 113h53m48-2h13m728-8h32m-146-5h47"/>
+  </g>
+  <g stroke="#66736F" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+    <g transform="translate(17 18) scale(.89)">
+    <g transform="translate(150 171)">
+      <path fill="#242B2E" d="M-56 0 0 28v64l-56-28Z"/>
+      <path fill="#1A2124" d="M56 0 0 28v64l56-28Z"/>
+      <path fill="#485F51" d="M-56 0 0-28 56 0 0 28Z"/>
+      <path d="M-56 0 0 28 56 0v9L28 23v6l-14 7v-6L0 37l-14-7v5l-14-7v-5L-56 9Z" fill="#30433B"/>
+      <path d="M0 28v9"/>
+    </g>
+    <g transform="translate(94 192)">
+      <path fill="#242B2E" d="M-56 0 0 28v46l-56-28Z"/>
+      <path fill="#1A2124" d="M56 0 0 28v46l56-28Z"/>
+      <path fill="#485F51" d="M-56 0 0-28 56 0 0 28Z"/>
+      <path d="M-56 0 0 28 56 0v9L28 23v6l-14 7v-6L0 37l-14-7v5l-14-7v-5L-56 9Z" fill="#30433B"/>
+      <path d="M0 28v9"/>
+    </g>
+    <g transform="translate(206 203)">
+      <path fill="#242B2E" d="M-56 0 0 28v34l-56-28Z"/>
+      <path fill="#1A2124" d="M56 0 0 28v34l56-28Z"/>
+      <path fill="#485F51" d="M-56 0 0-28 56 0 0 28Z"/>
+      <path d="M-56 0 0 28 56 0v9L28 23v6l-14 7v-6L0 37l-14-7v5l-14-7v-5L-56 9Z" fill="#30433B"/>
+      <path d="M0 28v9"/>
+    </g>
+    <g transform="translate(150 232)">
+      <path fill="#242B2E" d="M-56 0 0 28v32l-56-28Z"/>
+      <path fill="#1A2124" d="M56 0 0 28v32l56-28Z"/>
+      <path fill="#485F51" d="M-56 0 0-28 56 0 0 28Z"/>
+      <path d="M-56 0 0 28 56 0v9L28 23v6l-14 7v-6L0 37l-14-7v5l-14-7v-5L-56 9Z" fill="#30433B"/>
+      <path d="M0 28v9"/>
+    </g>
+    <g transform="translate(262 229)">
+      <path fill="#242B2E" d="M-56 0 0 28v21l-56-28Z"/>
+      <path fill="#1A2124" d="M56 0 0 28v21l56-28Z"/>
+      <path fill="#30383A" d="M-56 0 0-28 56 0 0 28Z"/>
+    </g>
+    <g transform="translate(145 116)">
+      <path fill="#30383A" d="M-14 0 0 7v54l-14-7Z"/>
+      <path fill="#242B2E" d="M14 0 0 7v54l14-7Z"/>
+      <path fill="#1A2124" d="M-14 0 0-7 14 0 0 7Z"/>
+    </g>
+    <g transform="translate(145 89)">
+      <path fill="#30433B" d="M-52 0 0 26v42l-52-26Z"/>
+      <path fill="#242B2E" d="M52 0 0 26v42l52-26Z"/>
+      <path fill="#485F51" d="M-52 0 0-26 52 0 0 26Z"/>
+    </g>
+    <g transform="translate(145 51)">
+      <path fill="#30433B" d="M-34 0 0 17v37l-34-17Z"/>
+      <path fill="#242B2E" d="M34 0 0 17v37l34-17Z"/>
+      <path fill="#485F51" d="M-34 0 0-17 34 0 0 17Z"/>
+    </g>
+    <use xlink:href="#grass" x="84" y="189"/>
+    <use xlink:href="#grass" x="220" y="199"/>
+    <use xlink:href="#grass" x="156" y="240"/>
+    </g><g transform="translate(127 18) scale(.89)">
+    <g transform="translate(1108 133)">
+      <path fill="#242B2E" d="M-56 0 0 28v91l-56-28Z"/>
+      <path fill="#1A2124" d="M56 0 0 28v91l56-28Z"/>
+      <path fill="#30383A" d="M-56 0 0-28 56 0 0 28Z"/>
+    </g>
+    <g transform="translate(1164 167)">
+      <path fill="#242B2E" d="M-56 0 0 28v53l-56-28Z"/>
+      <path fill="#1A2124" d="M56 0 0 28v53l56-28Z"/>
+      <path fill="#485F51" d="M-56 0 0-28 56 0 0 28Z"/>
+      <path d="M-56 0 0 28 56 0v9L28 23v6l-14 7v-6L0 37l-14-7v5l-14-7v-5L-56 9Z" fill="#30433B"/>
+      <path d="M0 28v9"/>
+    </g>
+    <g transform="translate(1052 182)">
+      <path fill="#242B2E" d="M-56 0 0 28v66l-56-28Z"/>
+      <path fill="#1A2124" d="M56 0 0 28v66l56-28Z"/>
+      <path fill="#30383A" d="M-56 0 0-28 56 0 0 28Z"/>
+    </g>
+    <g transform="translate(1108 197)">
+      <path fill="#242B2E" d="M-56 0 0 28v63l-56-28Z"/>
+      <path fill="#1A2124" d="M56 0 0 28v63l56-28Z"/>
+      <path fill="#485F51" d="M-56 0 0-28 56 0 0 28Z"/>
+      <path d="M-56 0 0 28 56 0v9L28 23v6l-14 7v-6L0 37l-14-7v5l-14-7v-5L-56 9Z" fill="#30433B"/>
+      <path d="M0 28v9"/>
+    </g>
+    <g transform="translate(996 233)">
+      <path fill="#242B2E" d="M-56 0 0 28v26l-56-28Z"/>
+      <path fill="#1A2124" d="M56 0 0 28v26l56-28Z"/>
+      <path fill="#30383A" d="M-56 0 0-28 56 0 0 28Z"/>
+    </g>
+    <g transform="translate(1052 241)">
+      <path fill="#242B2E" d="M-56 0 0 28v26l-56-28Z"/>
+      <path fill="#1A2124" d="M56 0 0 28v26l56-28Z"/>
+      <path fill="#485F51" d="M-56 0 0-28 56 0 0 28Z"/>
+      <path d="M-56 0 0 28 56 0v9L28 23v6l-14 7v-6L0 37l-14-7v5l-14-7v-5L-56 9Z" fill="#30433B"/>
+      <path d="M0 28v9"/>
+    </g>
+    <g transform="translate(1158 210)">
+      <path fill="#242B2E" d="M-30 0 0 15v23l-30-15Z"/>
+      <path fill="#1A2124" d="M30 0 0 15v23l30-15Z"/>
+      <path fill="#30383A" d="M-30 0 0-15 30 0 0 15Z"/>
+    </g>
+    <use xlink:href="#grass" x="1166" y="162"/>
+    <use xlink:href="#grass" x="1114" y="198"/>
+    <use xlink:href="#grass" x="1043" y="240"/>
+    </g></g>
+  <g transform="translate(537.4 23) scale(1.14)">
+  <g fill="#FFADC7" fill-opacity=".22">
+    <path id="top" d="M25 51 L90 18 L155 51 L90 84 Z"/>
+    <path id="cap" d="M25 75 L51 88.2 Q56 90.7 59 84.2 L63 90.4 Q65 95.3 71 98.35 L90 108 V84 L25 51 Z"/>
+  </g>
+  <g fill="none" stroke="#FFF9FB" stroke-width="5.7" stroke-linejoin="round" stroke-linecap="round">
+    <path id="fringe" stroke-width="4.4" d="M25 75 L51 88.2 Q56 90.7 59 84.2 L63 90.4 Q65 95.3 71 98.35 L90 108"/>
+    <path id="outline" d="M25 51 L90 18 L155 51 V122 L90 155 L25 122 Z"/>
+    <path id="planes" d="M25 51 L90 84 L155 51 M90 84 V155"/>
+    <g stroke="#FFADC7">
+      <path id="clip" stroke-width="6.2" d="M106 95 L121 103 M121 87 L106 111"/>
+      <path id="blush" stroke-width="4.6" d="M34 107 L38 109 M77 128.8 L81 130.8"/>
+    </g>
+  </g>
+  <g id="eyes" fill="#FFF9FB">
+    <g transform="rotate(-7 46 102) translate(46 102.5)">
+      <rect id="left-eye" x="-4" y="-6.5" width="8" height="13" rx="4" transform="scale(1 1)"/>
+    </g>
+    <g transform="rotate(-7 69 114) translate(69 114.5)">
+      <rect id="right-eye" x="-4" y="-6.5" width="8" height="13" rx="4" transform="scale(1 1)"/>
+    </g>
+  </g>
+  </g>
+  <text x="640" y="276" text-anchor="middle" fill="#F3F5F6" font-family="Inter, Helvetica Neue, Arial, sans-serif" font-size="71" letter-spacing="-3.3" font-weight="700">MineCompanion</text>
+</svg>

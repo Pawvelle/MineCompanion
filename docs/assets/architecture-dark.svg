@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 526" width="1160" height="526" role="img" aria-labelledby="title">
+  <title id="title">MineCompanion runtime and game connections</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10Z" fill="#B4BEBF"/>
+    </marker>
+  </defs>
+  <rect width="1160" height="526" fill="#14181B" rx="22"/>
+  <g stroke="#B4BEBF" stroke-width="2" fill="none" marker-end="url(#arrow)">
+    <path d="M296 99H380"/>
+    <path d="M164 232V156" stroke-dasharray="5 5"/>
+    <path d="M298 289H380" marker-start="url(#arrow)"/>
+    <path d="M862 99H780" marker-start="url(#arrow)"/>
+    <path d="M862 289H780" marker-start="url(#arrow)"/>
+    <path d="M164 347V455H380" marker-start="url(#arrow)"/>
+    <path d="M996 347V455H780" marker-start="url(#arrow)"/>
+  </g>
+  <g font-family="Inter, Helvetica Neue, Arial, sans-serif" text-anchor="middle">
+    <rect x="32" y="44" width="264" height="110" rx="16" fill="#1F2528" stroke="#424B50" stroke-width="2"/>
+    <text x="164" y="90" fill="#EDF1F3" font-size="23" font-weight="650">Desktop Launcher</text>
+    <text x="164" y="124" fill="#B4BEBF" font-size="20" font-weight="500">PySide6 · Lifecycle</text>
+    <rect x="32" y="234" width="264" height="110" rx="16" fill="#1F2528" stroke="#424B50" stroke-width="2"/>
+    <text x="164" y="280" fill="#EDF1F3" font-size="23" font-weight="650">Fabric Client</text>
+    <text x="164" y="314" fill="#B4BEBF" font-size="20" font-weight="500">Chat · Status · API v1</text>
+    <rect x="864" y="44" width="264" height="110" rx="16" fill="#1F2528" stroke="#424B50" stroke-width="2"/>
+    <text x="996" y="90" fill="#EDF1F3" font-size="23" font-weight="650">LLM Providers</text>
+    <text x="996" y="124" fill="#B4BEBF" font-size="20" font-weight="500">llama.cpp · Online APIs</text>
+    <rect x="864" y="234" width="264" height="110" rx="16" fill="#1F2528" stroke="#424B50" stroke-width="2"/>
+    <text x="996" y="280" fill="#EDF1F3" font-size="23" font-weight="650">Node.js Bridge</text>
+    <text x="996" y="314" fill="#B4BEBF" font-size="20" font-weight="500">Mineflayer · Pathfinder</text>
+    <text x="263" y="201" fill="#B4BEBF" font-size="19" font-weight="500">World info</text>
+    <rect x="382" y="44" width="396" height="300" rx="16" fill="#1F2528" stroke="#424B50" stroke-width="2"/>
+    <text x="580" y="98" fill="#EDF1F3" font-size="29" font-weight="680">Python Agent Runtime</text>
+    <text x="580" y="134" fill="#B4BEBF" font-size="21" font-weight="500">Controller · Agent · Scheduler</text>
+    <rect x="406" y="165" width="168" height="62" rx="11" fill="#272F33" stroke="#272F33" stroke-width="2"/>
+    <text x="490" y="204" fill="#EDF1F3" font-size="22" font-weight="500">Planning</text>
+    <rect x="586" y="165" width="168" height="62" rx="11" fill="#272F33" stroke="#272F33" stroke-width="2"/>
+    <text x="670" y="204" fill="#EDF1F3" font-size="22" font-weight="500">Memory</text>
+    <rect x="406" y="244" width="168" height="62" rx="11" fill="#272F33" stroke="#272F33" stroke-width="2"/>
+    <text x="490" y="283" fill="#EDF1F3" font-size="22" font-weight="500">World Model</text>
+    <rect x="586" y="244" width="168" height="62" rx="11" fill="#272F33" stroke="#272F33" stroke-width="2"/>
+    <text x="670" y="283" fill="#EDF1F3" font-size="22" font-weight="500">Skills</text>
+    <rect x="382" y="414" width="396" height="82" rx="14" fill="#23342B" stroke="#23342B" stroke-width="2"/>
+    <text x="580" y="464" fill="#BCD7BF" font-size="26" font-weight="660">Minecraft World</text>
+    <text x="272" y="439" fill="#B4BEBF" font-size="20" font-weight="500">Player</text>
+    <text x="887" y="439" fill="#B4BEBF" font-size="20" font-weight="500">Companion</text>
+  </g>
+</svg>
