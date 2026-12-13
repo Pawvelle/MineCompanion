@@ -123,7 +123,7 @@ def test_windows_offline_staging(monkeypatch, tmp_path, arch, code):
 def test_mac_rejects_escaping_library_link_and_wrong_cpu(tmp_path, monkeypatch):
     source = tmp_path / "test.tar.gz"
     with tarfile.open(source, "w:gz") as files:
-        entry = tarfile.TarInfo("llama-b1/libllama.1.dylib")
+        entry = tarfile.TarInfo(f"llama.cpp-{engine.COMMIT}/libllama.1.dylib")
         entry.type = tarfile.SYMTYPE
         entry.linkname = "../external"
         files.addfile(entry)
