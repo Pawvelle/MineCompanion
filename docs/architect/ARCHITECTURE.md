@@ -1,5 +1,7 @@
 # MineCompanion Architect
 
+第三阶段从 [统一任务](AGENT_HARNESS.md)、[后端](BACKEND_PROTOCOL.md)、[现场地形](TERRAIN.md)、[验收](END_TO_END_VALIDATION.md) 和 [展示](SHOWCASE.md) 开始。下文保留前两轮的设计与历史验证条件。
+
 建筑工作台在桌面主页内提供地标复刻、自由设计、本地导入和档案修改。当前开发分支是
 `feature/architect`。公开的 v0.2.0-preview.1 安装包不含这项功能。本分支保留原有版本号，
 核对本地客户端和配套 Mod 时请使用构建提交与散列。

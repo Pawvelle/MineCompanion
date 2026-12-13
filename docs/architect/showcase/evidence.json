@@ -1,0 +1,502 @@
+{
+  "codex": {
+    "trial": "codex",
+    "version": "c1d470a847a37928fa708cd5def4869e3e90b2d5f30bf90aacc91516d3890e58",
+    "size": [
+      25,
+      25,
+      28
+    ],
+    "count": 4368,
+    "changes": 5080,
+    "stats": {
+      "rotation": 270,
+      "score": 87.39,
+      "floor": 67,
+      "foundation": 707,
+      "bearing_columns": 700,
+      "footprint": 700,
+      "path": 3,
+      "cut": 0,
+      "clearance": 274,
+      "relief": 2,
+      "materials": {
+        "short_grass": 185,
+        "tall_grass[half=lower]": 40,
+        "tall_grass[half=upper]": 40,
+        "bush": 9
+      },
+      "biomes": {
+        "minecraft:plains": 59297,
+        "minecraft:river": 5600,
+        "minecraft:forest": 1152
+      },
+      "known": 66049,
+      "unknown": 0,
+      "protected": 50,
+      "penalties": {
+        "relief": 2,
+        "slope": 1,
+        "fill": 2.02,
+        "cut": 0.0,
+        "cover": 0.39,
+        "path": 4,
+        "distance": 0.2,
+        "sightline": 3
+      },
+      "bridged": 0,
+      "open_entry": true
+    },
+    "build": {
+      "ground_changes": 1,
+      "original_states_checked": 274,
+      "restored_non_air": 0,
+      "light": "指定范围普查共 1261 点、27 层，方块光均值 5.62，天空光均值 13.88。",
+      "phase": "verified",
+      "checked": 5080,
+      "changed": 5080,
+      "seconds": 0.43,
+      "mismatches": 0
+    },
+    "undo": {
+      "ground_changes": 5,
+      "original_states_checked": 274,
+      "restored_non_air": 274,
+      "light": null,
+      "phase": "reverted",
+      "checked": 5080,
+      "changed": 5080,
+      "seconds": 0.283,
+      "mismatches": 0
+    }
+  },
+  "nd": {
+    "trial": "nd",
+    "version": "bd0446c38843c777f6826e939c359812e6ae40f5a293f673df24cc5ba02abc54",
+    "size": [
+      60,
+      120,
+      159
+    ],
+    "count": 92458,
+    "changes": 113233,
+    "stats": {
+      "rotation": 0,
+      "score": 7.076,
+      "floor": 98,
+      "foundation": 20713,
+      "bearing_columns": 1011,
+      "footprint": 8654,
+      "path": 62,
+      "cut": 0,
+      "clearance": 271,
+      "relief": 23,
+      "materials": {
+        "short_grass": 243,
+        "dandelion": 1,
+        "tall_grass[half=lower]": 10,
+        "tall_grass[half=upper]": 10,
+        "azure_bluet": 2,
+        "bush": 5
+      },
+      "biomes": {
+        "minecraft:plains": 63180,
+        "minecraft:forest": 2224,
+        "minecraft:river": 624,
+        "minecraft:dripstone_caves": 21
+      },
+      "known": 66049,
+      "unknown": 0,
+      "protected": 9,
+      "penalties": {
+        "relief": 23,
+        "slope": 5,
+        "fill": 29.279,
+        "cut": 0.0,
+        "cover": 0.244,
+        "path": 20,
+        "distance": 15.401,
+        "sightline": 0
+      },
+      "bridged": 1,
+      "open_entry": true
+    },
+    "build": {
+      "ground_changes": 61,
+      "original_states_checked": 271,
+      "restored_non_air": 0,
+      "light": "指定范围普查共 22114 点、91 层，方块光均值 0.00，天空光均值 7.27。",
+      "phase": "verified",
+      "checked": 113233,
+      "changed": 113233,
+      "seconds": 7.011,
+      "mismatches": 0
+    },
+    "undo": {
+      "ground_changes": 168,
+      "original_states_checked": 271,
+      "restored_non_air": 271,
+      "light": null,
+      "phase": "reverted",
+      "checked": 113233,
+      "changed": 113233,
+      "seconds": 7.719,
+      "mismatches": 0
+    }
+  },
+  "plains": {
+    "trial": "plains",
+    "version": "bd0446c38843c777f6826e939c359812e6ae40f5a293f673df24cc5ba02abc54",
+    "size": [
+      60,
+      120,
+      159
+    ],
+    "count": 92458,
+    "changes": 114391,
+    "stats": {
+      "rotation": 0,
+      "score": 61.439,
+      "floor": 71,
+      "foundation": 21930,
+      "bearing_columns": 8247,
+      "footprint": 8654,
+      "path": 3,
+      "cut": 0,
+      "clearance": 2187,
+      "relief": 8,
+      "materials": {
+        "short_grass": 1960,
+        "dandelion": 6,
+        "bush": 28,
+        "tall_grass[half=lower]": 95,
+        "tall_grass[half=upper]": 95,
+        "cornflower": 1,
+        "oxeye_daisy": 1,
+        "azure_bluet": 1
+      },
+      "biomes": {
+        "minecraft:plains": 59297,
+        "minecraft:river": 5600,
+        "minecraft:forest": 1152
+      },
+      "known": 66049,
+      "unknown": 0,
+      "protected": 3,
+      "penalties": {
+        "relief": 8,
+        "slope": 4,
+        "fill": 5.316,
+        "cut": 0.0,
+        "cover": 0.265,
+        "path": 4,
+        "distance": 12.98,
+        "sightline": 4
+      },
+      "bridged": 13,
+      "open_entry": true
+    },
+    "build": {
+      "ground_changes": 531,
+      "original_states_checked": 2187,
+      "restored_non_air": 0,
+      "light": "指定范围普查共 22106 点、83 层，方块光均值 0.00，天空光均值 7.26。",
+      "phase": "verified",
+      "checked": 114391,
+      "changed": 114391,
+      "seconds": 6.278,
+      "mismatches": 0
+    },
+    "undo": {
+      "ground_changes": 5083,
+      "original_states_checked": 2187,
+      "restored_non_air": 2187,
+      "light": null,
+      "phase": "reverted",
+      "checked": 114391,
+      "changed": 114391,
+      "seconds": 5.399,
+      "mismatches": 0
+    }
+  },
+  "palette": {
+    "trial": "palette",
+    "version": "190a286504cd65e1d63315357d9e9dc1e0830c6afc63cbfa04e777559c5e8c80",
+    "size": [
+      33,
+      2,
+      32
+    ],
+    "count": 2086,
+    "changes": 3929,
+    "stats": {
+      "rotation": 270,
+      "score": 84.569,
+      "floor": 68,
+      "foundation": 1836,
+      "bearing_columns": 1056,
+      "footprint": 1056,
+      "path": 6,
+      "cut": 22,
+      "clearance": 367,
+      "relief": 4,
+      "materials": {
+        "short_grass": 264,
+        "oxeye_daisy": 1,
+        "dandelion": 2,
+        "poppy": 2,
+        "tall_grass[half=lower]": 45,
+        "tall_grass[half=upper]": 45,
+        "bush": 8,
+        "dirt": 11,
+        "grass_block[snowy=false]": 11
+      },
+      "biomes": {
+        "minecraft:plains": 59297,
+        "minecraft:river": 5600,
+        "minecraft:forest": 1152
+      },
+      "known": 66049,
+      "unknown": 0,
+      "protected": 3,
+      "penalties": {
+        "relief": 4,
+        "slope": 1,
+        "fill": 3.477,
+        "cut": 0.208,
+        "cover": 0.346,
+        "path": 6,
+        "distance": 0.4,
+        "sightline": 0
+      },
+      "bridged": 0,
+      "open_entry": false
+    },
+    "build": {
+      "ground_changes": 2,
+      "original_states_checked": 389,
+      "restored_non_air": 0,
+      "light": "指定范围普查共 561 点、5 层，方块光均值 2.22，天空光均值 15.00。",
+      "phase": "verified",
+      "checked": 3929,
+      "changed": 3929,
+      "seconds": 0.29,
+      "mismatches": 0
+    },
+    "undo": {
+      "ground_changes": 7,
+      "original_states_checked": 389,
+      "restored_non_air": 389,
+      "light": null,
+      "phase": "reverted",
+      "checked": 3929,
+      "changed": 3929,
+      "seconds": 0.197,
+      "mismatches": 0
+    }
+  },
+  "design": {
+    "model": "gpt-6.3-astra",
+    "effort": "medium",
+    "revisions": [
+      {
+        "blocks": 4102,
+        "version": "493aae7f5e23dd22e804955f6b531285ad036abededcd82ff98d9e5b0c5f8666"
+      },
+      {
+        "blocks": 4216,
+        "version": "ad05201e817219043f6138c250c36e0341fd55c260262aaecad81fb2b7356e0a"
+      },
+      {
+        "blocks": 4252,
+        "version": "b4bf47397a375ef8de2cad6c8f4634fdc6941c872e20a5a4747fd217020c1e95"
+      },
+      {
+        "blocks": 4252,
+        "version": "b4bf47397a375ef8de2cad6c8f4634fdc6941c872e20a5a4747fd217020c1e95"
+      },
+      {
+        "blocks": 4368,
+        "version": "e2e8bd6d268ab300b04f4cb970fd303b643d463b0607b4e79d949997f9c434c4"
+      },
+      {
+        "blocks": 4393,
+        "version": "a191ddd4e77833e49c663eb78f013216d4f79772685448daac8671c030430a49"
+      },
+      {
+        "blocks": 4368,
+        "version": "c1d470a847a37928fa708cd5def4869e3e90b2d5f30bf90aacc91516d3890e58"
+      }
+    ],
+    "usage": {
+      "totalTokens": 500558,
+      "inputTokens": 495296,
+      "cachedInputTokens": 454144,
+      "cacheWriteInputTokens": 0,
+      "outputTokens": 5262,
+      "reasoningOutputTokens": 387
+    },
+    "source_sha256": "b92eaf45b81f5a2253dc32b4f2b3c48b093b59bad31f2c55ba9aeb9569f2fb16",
+    "review": {
+      "passed": true,
+      "checks": {
+        "底层接地": true,
+        "无脱离底层的悬空体": true
+      },
+      "metrics": {
+        "size": [
+          25,
+          25,
+          28
+        ],
+        "blocks": 4368,
+        "work": 4579,
+        "steps": 184313,
+        "components": 1,
+        "disconnected_cells": 0,
+        "risks": {}
+      },
+      "summary": "蓝图共 1 个面连通部分，0 格未连接最低实体层。门 0 扇，梯块 0 格，玻璃 280 格，常用灯具 20 格，待复核 0 处。需人工核对外观与场地。",
+      "inspection": {
+        "summary": "蓝图共 1 个面连通部分，0 格未连接最低实体层。门 0 扇，梯块 0 格，玻璃 280 格，常用灯具 20 格，待复核 0 处。",
+        "components": 1,
+        "disconnected_cells": 0,
+        "circulation": {
+          "declared": 0,
+          "reachable": null
+        },
+        "counts": {
+          "fixtures": 20,
+          "glazing": 280
+        },
+        "risks": {},
+        "examples": {},
+        "limits": "未标记格保持原状。连通性和净空是静态筛查，实际支撑、碰撞、通路和光照需回读。"
+      }
+    },
+    "tools_before_submission": [
+      {
+        "tool": "get_task_status",
+        "status": "completed"
+      },
+      {
+        "tool": "get_design_sdk",
+        "status": "completed"
+      },
+      {
+        "tool": "get_building_reference",
+        "status": "completed"
+      },
+      {
+        "tool": "get_terrain_summary",
+        "status": "completed"
+      },
+      {
+        "tool": "read_program",
+        "status": "completed"
+      },
+      {
+        "tool": "read_program",
+        "status": "completed"
+      },
+      {
+        "tool": "find_candidate_sites",
+        "status": "completed"
+      },
+      {
+        "tool": "render_blueprint",
+        "status": "completed"
+      },
+      {
+        "tool": "read_program",
+        "status": "completed"
+      },
+      {
+        "tool": "inspect_blueprint",
+        "status": "completed"
+      },
+      {
+        "tool": "patch_program",
+        "status": "completed"
+      },
+      {
+        "tool": "render_blueprint",
+        "status": "completed"
+      },
+      {
+        "tool": "render_blueprint",
+        "status": "completed"
+      },
+      {
+        "tool": "find_candidate_sites",
+        "status": "completed"
+      },
+      {
+        "tool": "read_program",
+        "status": "completed"
+      },
+      {
+        "tool": "read_program",
+        "status": "completed"
+      },
+      {
+        "tool": "compile_program",
+        "status": "completed"
+      },
+      {
+        "tool": "find_candidate_sites",
+        "status": "completed"
+      },
+      {
+        "tool": "patch_program",
+        "status": "completed"
+      },
+      {
+        "tool": "inspect_blueprint",
+        "status": "completed"
+      },
+      {
+        "tool": "render_blueprint",
+        "status": "completed"
+      },
+      {
+        "tool": "render_blueprint",
+        "status": "completed"
+      },
+      {
+        "tool": "render_blueprint",
+        "status": "completed"
+      },
+      {
+        "tool": "find_candidate_sites",
+        "status": "completed"
+      },
+      {
+        "tool": "render_blueprint",
+        "status": "completed"
+      },
+      {
+        "tool": "inspect_region",
+        "status": "completed"
+      },
+      {
+        "tool": "inspect_region",
+        "status": "completed"
+      },
+      {
+        "tool": "inspect_region",
+        "status": "completed"
+      },
+      {
+        "tool": "inspect_region",
+        "status": "completed"
+      },
+      {
+        "tool": "inspect_region",
+        "status": "completed"
+      }
+    ],
+    "trailing_blank_lines": 1,
+    "published_sha256": "a91c26ceb6f82fb603760c80a5a2e59fde2c2b6a4cd088ce0623b6a31c847e36"
+  }
+}

@@ -244,3 +244,23 @@ async def test_economy_site_selection_is_revision_scoped():
     assert "site_index" not in meter.stats()
     with pytest.raises(ModelError):
         await _tool("select_site", chosen, meter)
+
+
+def test_archived_observatory_replay_without_network():
+    import hashlib
+    from pathlib import Path
+
+    from companion.architect.formats import decode
+    from companion.architect.sdk import compile_program
+
+    root = Path(__file__).resolve().parents[1] / "docs/architect/showcase"
+    record = json.loads((root / "evidence.json").read_bytes())
+    source = (root / "observatory.drawing.txt").read_bytes()
+    assert hashlib.sha256(source).hexdigest() == record["design"]["published_sha256"]
+    source += b"\n" * record["design"]["trailing_blank_lines"]
+    assert hashlib.sha256(source).hexdigest() == record["design"]["source_sha256"]
+    drawing = compile_program("星潮观测馆", source.decode())
+    nbt = decode((root / "observatory.nbt").read_bytes(), "observatory")
+    assert drawing.blueprint.version == record["codex"]["version"]
+    assert drawing.blueprint.blocks == nbt.blocks
+    assert len(drawing.assembly.components) == 48 and len(nbt.blocks) == 4368

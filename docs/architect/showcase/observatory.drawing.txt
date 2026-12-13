@@ -1,0 +1,142 @@
+stone='stone_bricks'
+sand='smooth_sandstone'
+rim='cut_sandstone'
+w='smooth_quartz'
+blue='lapis_block'
+teal='cyan_concrete'
+dark='gray_concrete'
+gold='gold_block'
+lamp='sea_lantern'
+def b(n,x,y,z,a,h,d,m):
+    box(n,[x,y,z],[a,h,d],m)
+b('quay',0,0,0,25,1,28,stone)
+b('ledge',1,1,3,23,1,25,rim)
+b('floor',1,2,4,23,1,23,sand)
+for i in range(3):
+    b('step'+str(i),7+i,0,i,11-2*i,i+1,3,w)
+for x in range(2,23):
+    for z in range(5,26):
+        r=hypot(x-12,z-15)
+        if abs(r-5)<0.45 or abs(r-6.5)<0.4:
+            put('tide',x,2,z,teal)
+        if x==12 or z==15:
+            put('axis',x,2,z,gold if r%3==0 else blue)
+def facade(side,f,lo,hi,p):
+    for u in range(lo,hi+1):
+        x=f if side else u
+        z=u if side else f
+        t=min(u-lo,hi-u)
+        span=hi-lo
+        top=10 if span==8 else 9
+        base=6
+        for y in range(3,11):
+            v=hypot(u-(hi+lo)/2,max(0,y-base))
+            if t==0 or v>=span/2-0.45 or (y==7 and t==1):
+                m=sand
+                if y==3 or y==base:
+                    m=rim
+                if y>base:
+                    m=w if v<span/2+0.6 else rim
+                if y==top and u*2==hi+lo:
+                    m=gold
+                put('arcade',x,y,z,m)
+                if y>=7 and y<=top and (v<span/2+0.68 or y==7 and t==1):
+                    out=-1 if f<12 else 1
+                    put('voussoir',x+side*out,y,z+(1-side)*out,gold if y==top and abs(u*2-hi-lo)<=1 else w)
+for j in range(2):
+    for i in range(3):
+        facade(0,5+20*j,[2,8,16][i],[8,16,22][i],0)
+    for i in range(3):
+        facade(1,2+20*j,[5,12,18][i],[12,18,25][i],0)
+    for x in [2,8,16,22]:
+        for y in [3,6]:
+            put('caps',x,y,4+22*j,w)
+        put('beacon',x,5,4+22*j,lamp)
+    for z in [5,12,18,25]:
+        for y in [3,6]:
+            put('caps',1+22*j,y,z,w)
+        put('beacon',1+22*j,5,z,lamp)
+for x in range(5,20):
+    for z in range(8,23):
+        if x==5 or x==19 or z==8 or z==22:
+            for y in range(3,11):
+                m='glass'
+                if y==3 or y==10:
+                    m=blue
+                elif (x-5)%7==0 and (z-8)%7==0:
+                    m=teal
+                elif y==4 or y==9:
+                    m='light_blue_concrete'
+                if z==8 and abs(x-12)==3:
+                    m=w
+                if not (z==8 and abs(x-12)<=2 and y<8):
+                    put('gallery',x,y,z,m)
+for x in range(1,24):
+    for z in range(4,27):
+        r=hypot(x-12,z-15)
+        edge=min(x-1,23-x,z-4,26-z)
+        if r>5.5 and not (z>=19 and z<=21 and x>=9 and x<=16):
+            put('terrace',x,11,z,w if edge==0 else stone)
+        if edge==1:
+            put('rail',x,12,z,teal)
+for i in range(9):
+    b('stair'+str(i),8+i,3,19,1,i+1,3,rim)
+for x in range(3,22):
+    for z in range(6,25):
+        dx=x-12
+        dz=z-15
+        r=hypot(dx,dz)
+        if r>=7.25 and r<=8.55 and not (dx>=6 and abs(dz)<=1):
+            for y in range(12,16):
+                m=sand
+                if y==13 or y==14:
+                    m='glass' if min(abs(dx),abs(dz),abs(abs(dx)-abs(dz)))>0 else rim
+                if y==15:
+                    m=dark
+                put('drum',x,y,z,m)
+        if r>=7 and r<=9:
+            put('belt',x,16,z,teal if r<8.5 else gold)
+        for y in range(17,25):
+            q=hypot(r,y-16)
+            if q>=7.15 and q<=8.55 and not (abs(dx)<=2 and dz<=3):
+                m=teal
+                if abs(dx)==3 and dz<=3:
+                    m=rim
+                elif dx==0 or dz==0 or abs(dx)==abs(dz):
+                    m=blue
+                put('shell',x,y,z,m)
+b('plinth',10,3,13,5,1,5,stone)
+b('seat',11,4,14,3,2,3,teal)
+b('shaft',12,6,15,1,17,1,gold)
+for x in range(8,17):
+    for y in range(14,23):
+        if abs(hypot(x-12,y-18)-4)<0.7:
+            put('meridian',x,y,15,gold)
+for i in range(8):
+    b('scope'+str(i),11,16+i,16-i,3,2,1,gold if i%3==1 else dark)
+b('lens',12,23,8,1,1,1,lamp)
+
+for x in range(6,19):
+    for z in range(9,22):
+        r=hypot(x-12,z-15)
+        if r>5.5 and r<=6.55 and z<19:
+            put('guard',x,12,z,teal)
+for x in [3,21]:
+    b('bollard'+str(x),x,1,1,1,2,1,rim)
+    b('light'+str(x),x,3,1,1,1,1,lamp)
+for k in range(6):
+    half=[6,5,4,3,2,0][k]
+    for dx in range(-half,half+1):
+        x=12+dx
+        y=10+k
+        put('pediment',x,y,4,rim)
+        put('pediment',x,y,3,w if k==0 or abs(dx)==half else blue)
+        if hypot(dx,k-2)<=2.35:
+            mat='light_blue_concrete' if abs(dx)==1 and abs(k-2)==1 else blue
+            if dx==0 or k==2:
+                mat=gold
+            if dx==0 and k==2:
+                mat=lamp
+            put('astrolabe',x,y,2,mat)
+        elif k==0 or abs(dx)==half:
+            put('cornice',x,y,2,w)
