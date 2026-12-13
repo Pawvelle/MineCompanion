@@ -372,8 +372,14 @@ def test_selector_popup_spacing_and_mouse_vs_keyboard_focus(launcher, choice):
     assert view.isVisible()
     popup = view.window().geometry()
     assert popup.width() >= box.width()
-    assert popup.left() == box.mapToGlobal(QPoint()).x()
-    assert popup.top() >= box.mapToGlobal(QPoint(0, box.height())).y()
+    screen = box.screen().availableGeometry()
+    origin = box.mapToGlobal(QPoint())
+    assert screen.contains(popup) and popup.left() == origin.x()
+    below = origin.y() + box.height() + 4
+    if below + popup.height() <= screen.bottom() + 1:
+        assert popup.top() == below
+    else:
+        assert popup.bottom() + 1 == origin.y() - 4
     for i in range(box.count()):
         rect = view.visualRect(box.model().index(i, 0))
         assert rect.height() >= 28
