@@ -54,6 +54,10 @@ def sign_mac(app: Path, identity: str) -> None:
         if path.is_file() and not path.is_symlink():
             flags = ["--entitlements", str(jit)] if path.name == "node" and identity != "-" else []
             run("codesign", *options, *flags, path)
+    manifest = RESOURCES / "runtime-manifest.json"
+    metadata = json.loads(manifest.read_bytes())
+    metadata.update(sha256=sha256(FRAMEWORKS / "runtime/llama/llama-server"), hash_scope="signed")
+    manifest.write_text(json.dumps(metadata, indent=2), "utf-8")
     run("codesign", *options, app)
     verify_signature(app)
 
