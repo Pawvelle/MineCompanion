@@ -79,3 +79,17 @@ Arnis 的 `NOTICE` 另指向 `src/gui/js/license.js`，部分测绘数据有独�
 沿用上表的 Minecraft 版本快照。复查 Workbench 的 tests/preview.test.mjs 中多视图资产和路径校验、Builder Skill 的 preview.mjs、Lodestone 的 Mesh.test.ts（索引宽度）、mcbuild 的多朝向渲染测试、minecraft-agentic 的 preflight.js 与 critic.js。视图需绑定同一版蓝图，材料/几何预检与主观评价分别展示。Voyager 的 critic.py 有次数限制，Mindcraft 的 coder.js 将程序落地，CE 的 terrain_queries.test.js 独立表达水面和河床。这里仅接受受限绘图语言。
 
 GDPC 的 world_slice.py 按用途解码多张高度图，Arnis 的 data_processing.rs 将地表数据引入空间处理。Litematica 的 SchematicPlacement.java 先变换局部原点再确定区域端点，WorldEdit 的 EditSession.undo/redo 依赖变更记录。取其分层与可回溯原则，权威状态由本地 Fabric 服务提供。Trimesh 的 voxel/creation.py 有细分、射线及外部程序路径，继续沿用现有离线网格导入，不给模型提供启动外部程序的能力。
+
+## 第四阶段复核
+
+沿用表中快照和许可。只读核对设计与测试思路，未引入或执行上游程序，没有新增依赖、安装脚本、模型权重或再分发内容。
+
+| 对照来源 | 本轮采用的判断 |
+| --- | --- |
+| [Workbench 的多视图测试](https://github.com/richard20061103-gif/minecraft-architecture-workbench/blob/3fda2cbe33108c7f6cd4567a2d7377ff5eb28e77/tests/preview.test.mjs) | 复用相同蓝图上的检查结果，限制过期视角输出 |
+| [Voyager](https://github.com/MineDojo/Voyager/tree/55e45a880755d0c8c66ca7fb5fe7962ac8974f89) 的 critic.py 与 [Mindcraft](https://github.com/mindcraft-bots/mindcraft/tree/e1c1fc3ffa481506c2445fc639e16dba504b5920) 的 coder.js | 限制重复无效修正，取消时作废后续回调。程序解释继续在本地受限语言内 |
+| [Mindcraft CE 的地形测试](https://github.com/mindcraft-ce/mindcraft-ce/blob/4b19b55299c14aaa583d39d8551725805dabfb15/tests/terrain_queries.test.js) 与 [GDPC](https://github.com/avdstaaij/gdpc/tree/d93406efabecb3eb4af5b7b2de6d2e0983415c36) 的 world_slice.py | 区分表面与承重层，对过期切片和水下状态保守处理 |
+| [Codex App Server](https://github.com/openai/codex/blob/50c90d2e9294930c2a5ee77eb106498f1e2a096e/codex-rs/app-server/README.md) | 会话归属、订阅窗口与中断处置。使用本机安装的可选官方进程 |
+| 上表 LangGraph 与 Pydantic AI 两个相同 blob | 用实际检查点和调用前限额支持恢复，保留既有 Python 控制器 |
+
+此次查看的六个文件按表内项目顺序取 Git blob 前缀 `af0b1d5e`、`34639bb8`、`f3ed726d`、`7f5cee10`、`3223d284`、`8d035293`。没有重新评估全部既有软件的漏洞状态。依赖一致性检查与构建许可校验的范围见本地验收报告。
