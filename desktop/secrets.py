@@ -2,17 +2,40 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import sys
 from contextlib import contextmanager
 from typing import Any
 
+from companion.providers import PROVIDER_PRESETS, validate_base_url
+
 SERVICE_NAME = "MineCompanion"
 _MEMORY_FALLBACK: dict[str, str] = {}
 
 
-def _account_name(provider: str) -> str:
-    return f"api_key:{provider}"
+def key_account(provider: str, base_url: str | None = None) -> str | None:
+    """Bind keys to the same normalized service root the HTTP client uses.
+
+    Older provider-only entries could belong to *any* server. Leave them untouched
+    and require re-entry. Callers omitting a URL use the provider's preset only.
+    """
+    if provider == "local":
+        return None
+    if base_url is None:
+        preset = PROVIDER_PRESETS.get(provider)
+        if preset is None:
+            # Preserve private, non-provider keyring namespaces.
+            return f"api_key:v2:private:{provider}"
+        base_url = preset.default_base_url
+    try:
+        url = validate_base_url(base_url.strip(), allow_empty_message="请填写模型地址")
+    except ValueError:
+        return None
+    # Keep case-sensitive paths and non-default ports distinct. Never store the
+    # server URL in the account label or rely on credential-store case folding.
+    digest = hashlib.sha256(str(url).rstrip("/").encode("utf-8")).hexdigest()
+    return f"api_key:v2:{provider}:{digest}"
 
 
 def _keyring_backend() -> Any | None:
@@ -36,12 +59,14 @@ def _keyring_backend() -> Any | None:
     return None
 
 
-def store_api_key(provider: str, value: str) -> bool:
+def store_api_key(provider: str, value: str, base_url: str | None = None) -> bool:
     """Persist an API key to the system Keychain (or memory fallback in test mode).
 
     Returns True when saved (or cleared), False if OS Keychain failed and fallback was used.
     """
-    account = _account_name(provider)
+    account = key_account(provider, base_url)
+    if account is None:
+        return False
     cleaned = value.strip()
     backend = _keyring_backend()
     if backend is None:
@@ -64,9 +89,11 @@ def store_api_key(provider: str, value: str) -> bool:
         return False
 
 
-def load_api_key(provider: str) -> str:
-    """Load a stored API key for the selected provider without exposing it to logs."""
-    account = _account_name(provider)
+def load_api_key(provider: str, base_url: str | None = None) -> str:
+    """Load only the key that belongs to this provider and service root."""
+    account = key_account(provider, base_url)
+    if account is None:
+        return ""
     if account in _MEMORY_FALLBACK:
         return _MEMORY_FALLBACK[account]
     backend = _keyring_backend()
@@ -80,8 +107,10 @@ def load_api_key(provider: str) -> str:
     return _MEMORY_FALLBACK.get(account, "")
 
 
-def delete_api_key(provider: str) -> None:
-    account = _account_name(provider)
+def delete_api_key(provider: str, base_url: str | None = None) -> None:
+    account = key_account(provider, base_url)
+    if account is None:
+        return
     _MEMORY_FALLBACK.pop(account, None)
     backend = _keyring_backend()
     if backend is not None:

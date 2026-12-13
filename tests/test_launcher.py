@@ -119,6 +119,107 @@ def test_reject_url_credentials_before_persisting(tmp_path):
     assert not target.exists()
 
 
+@pytest.mark.parametrize("memory", [True, False], ids=["memory", "mock-keyring"])
+def test_keys_are_scoped_to_normalized_provider_endpoint(monkeypatch, memory):
+    from desktop import secrets
+
+    class MockKeyring:
+        def get_password(self, service, account):
+            assert account != "api_key:openai"
+            return vault.get(account)
+
+        def set_password(self, service, account, value):
+            vault[account] = value
+
+        def delete_password(self, service, account):
+            del vault[account]
+
+    monkeypatch.setenv("MINECOMPANION_NO_KEYRING", "1")
+    monkeypatch.setattr(secrets, "_keyring_backend", lambda: None if memory else MockKeyring())
+    with temporary_memory_secrets():
+        vault = secrets._MEMORY_FALLBACK if memory else {}
+        vault["api_key:openai"] = "mock-legacy-unknown-destination"
+        url = "https://custom.example.invalid/Team/v1"
+        assert not load_api_key("openai")
+        assert not load_api_key("openai", url)
+        assert store_api_key("openai", "mock-default")
+        assert store_api_key("openai", "mock-custom", url)
+        assert load_api_key("openai", "https://CUSTOM.example.invalid:443/Team/v1/") == (
+            "mock-custom"
+        )
+        assert load_api_key("openai", "https://api.openai.com/v1/") == "mock-default"
+        assert not load_api_key("openai_compatible", url)
+        assert not load_api_key("openai", url.lower())
+        assert not load_api_key("openai", url.replace(".invalid", ".invalid:8443"))
+        for invalid in ("", "https://", "http://example.invalid/", url + "?key=value"):
+            assert not load_api_key("openai", invalid)
+            assert not store_api_key("openai", "mock-rejected", invalid)
+        delete_api_key("openai", url)
+        assert not load_api_key("openai", url)
+        assert load_api_key("openai") == "mock-default"
+        assert vault["api_key:openai"] == "mock-legacy-unknown-destination"
+
+
+def test_launcher_switching_addresses_never_reuses_another_servers_key(monkeypatch, tmp_path):
+    monkeypatch.setenv("MINECOMPANION_HOME", str(tmp_path))
+    monkeypatch.setenv("MINECOMPANION_NO_KEYRING", "1")
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    qt = pytest.importorskip("PySide6.QtWidgets")
+    from PySide6.QtTest import QTest
+
+    from companion.mock_controller import MockController
+    from desktop.app import Window
+
+    app = qt.QApplication.instance() or qt.QApplication([])
+    custom = "https://custom.example.invalid/v1"
+    with temporary_memory_secrets():
+        window = Window(MockController())
+        try:
+            combo, url, key = window.provider_combo, window.base_url_edit, window.api_key_edit
+            combo.setCurrentIndex(combo.findData("openai"))
+            url.setText(custom)
+            key.setText("mock-custom")
+            assert window._save_current_profile()
+            saved = load_profile()
+            assert saved.base_url == custom
+            combo.setCurrentIndex(combo.findData("local"))
+            combo.setCurrentIndex(combo.findData("openai"))
+            assert url.text() == "https://api.openai.com/v1"
+            assert not key.text() and not window.saved_key
+            key.setText("mock-default")
+            assert window._save_current_profile()
+            window._apply_profile_to_form(saved)
+            assert key.text() == "mock-custom"
+
+            window.show()
+            window._navigate(2)
+            url.setFocus()
+            app.processEvents()
+            url.setText(custom + "/")
+            assert key.text() == "mock-custom"
+            url.setText("https://other.example.invalid/v1")
+            assert not key.text() and not key.isUndoAvailable()
+            key.setText("mock-unsaved")
+            url.setText("https://api.openai.com/v1")
+            assert "mock-unsaved" != key.text()
+            url.editingFinished.emit()
+            assert key.text() == "mock-default"
+            key.clear()
+            assert window._save_current_profile()
+            assert not load_api_key("openai")
+            assert load_api_key("openai", custom) == "mock-custom"
+            url.clear()
+            key.setText("mock-invalid")
+            assert window._save_current_profile() is None
+            assert "mock-" not in (tmp_path / "launcher-config.json").read_text()
+        finally:
+            window.close()
+            deadline = monotonic() + 4
+            while not window.closed and monotonic() < deadline:
+                QTest.qWait(20)
+            assert window.closed
+
+
 def test_launcher_releases_failed_session_and_rotates_credentials(tmp_path, monkeypatch):
     import asyncio
     from contextlib import asynccontextmanager

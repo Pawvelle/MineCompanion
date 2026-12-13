@@ -15,6 +15,7 @@ import httpx
 from pydantic import ValidationError
 
 from .models import CompatibleModel, ModelClient, ModelError
+from .paths import frozen
 from .schemas import Decision
 
 if TYPE_CHECKING:
@@ -121,7 +122,7 @@ def resolve_provider_api_key(provider: str, settings: ModelSettings) -> str:
     preset = PROVIDER_PRESETS[kind]
     if settings.api_key:
         return settings.api_key.get_secret_value()
-    if kind == "local":
+    if kind == "local" or frozen():
         return ""
     env = settings.api_key_env
     if env == "MINECOMPANION_API_KEY":

@@ -113,6 +113,18 @@ async def bridge(
 def child_env(key_env: str) -> dict[str, str]:
     strip_keys = {key_env, *PROVIDER_KEY_ENV_VARS}
     if frozen():
+        # An unrelated llama installation can set the listener, model, logging or
+        # accelerator globally. Only the installed acceptance probe opts into diagnostics.
+        strip_keys.update(
+            name
+            for name in os.environ
+            if name.upper().startswith(("LLAMA_", "GGML_"))
+            and not (
+                sys.argv[1:2] == ["--smoke-test"]
+                and name == "LLAMA_ARG_LOG_VERBOSITY"
+                and os.environ[name] == "4"
+            )
+        )
         strip_keys.update(
             {
                 "NODE_OPTIONS",

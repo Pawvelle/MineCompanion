@@ -61,7 +61,7 @@ from .launch_view import brief, model_name, overview
 from .model_panel import ModelPanel, language
 from .prism import inventory, review
 from .profiles import LauncherProfile, build_settings, home_config_dir, load_profile, save_profile
-from .secrets import load_api_key, store_api_key
+from .secrets import key_account, load_api_key, store_api_key
 from .skin_panel import SkinPanel
 from .skins import skin_session
 from .worker import ControllerWorker
@@ -504,9 +504,13 @@ class Window(QMainWindow):
         form.addRow("模型名称", self.model_edit)
 
         self.base_url_edit = QLineEdit()
-        self.base_url_edit.textChanged.connect(self._mark_dirty)
+        self.base_url_edit.textChanged.connect(self._on_base_url_changed)
+        self.base_url_edit.editingFinished.connect(self._sync_api_key)
         form.addRow("Base URL", self.base_url_edit)
 
+        self._key_account: str | None = None
+        self._key_pending = False
+        self.saved_key = ""
         self.api_key_edit = QLineEdit()
         self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.api_key_edit.setPlaceholderText("保存在系统钥匙串中")
@@ -846,10 +850,7 @@ class Window(QMainWindow):
             c_idx = self.cognitive_combo.findData(profile.cognitive_mode)
             if c_idx >= 0:
                 self.cognitive_combo.setCurrentIndex(c_idx)
-            self.api_key_edit.setText(
-                "" if profile.provider == "local" else load_api_key(profile.provider)
-            )
-            self.saved_key = self.api_key_edit.text()
+            self._sync_api_key()
             self.gguf_edit.setText(profile.gguf_path)
             self.llama_server_edit.setText(profile.llama_server_path)
             self.manual.setChecked(profile.manual)
@@ -885,12 +886,34 @@ class Window(QMainWindow):
                 c_idx = self.cognitive_combo.findData(preset.default_cognitive_mode)
                 if c_idx >= 0:
                     self.cognitive_combo.setCurrentIndex(c_idx)
-                self.api_key_edit.setText("" if kind == "local" else load_api_key(kind))
-                self.saved_key = self.api_key_edit.text()
+                self._sync_api_key()
             finally:
                 self._loading_form = False
             self._mark_dirty()
         self._update_provider_field_states()
+
+    def _on_base_url_changed(self) -> None:
+        if not self._loading_form:
+            self._sync_api_key(editing=self.base_url_edit.hasFocus())
+            self.test_result_label.clear()
+            self._mark_dirty()
+
+    def _sync_api_key(self, *, editing: bool = False) -> None:
+        provider = self.provider_combo.currentData() or "local"
+        url = self.base_url_edit.text().strip()
+        account = key_account(provider, url)
+        if account is None or account != self._key_account:
+            # Invalidate the old secret immediately, including the line edit's
+            # undo history. Avoid querying the OS keyring on every keystroke.
+            self._key_account = account
+            self._key_pending = account is not None
+            self.saved_key = ""
+            self.api_key_edit.setText("")
+        if self._key_pending and not editing:
+            self._key_pending = False
+            if not self.api_key_edit.text():
+                self.saved_key = load_api_key(provider, url)
+                self.api_key_edit.setText(self.saved_key)
 
     def _update_provider_field_states(self) -> None:
         kind = self.provider_combo.currentData() or "local"
@@ -906,7 +929,11 @@ class Window(QMainWindow):
                 "Download, import a GGUF or choose an online provider. You can skip this step.",
             )
             if is_local
-            else "切换供应商后，请核对模型名称和服务地址。密钥仅保存在本机钥匙串。"
+            else language(
+                "密钥按供应商和服务地址分别保存。首次升级后请核对地址并重新填写密钥。",
+                "Keys are saved per provider and URL. After upgrading, check the URL "
+                "and re-enter your key.",
+            )
         )
         self.cost_note.setText(
             "启动时会自动检查本地模型，无需提前测试。"
@@ -945,6 +972,8 @@ class Window(QMainWindow):
     def _save_current_profile(self) -> LauncherProfile | None:
         profile = self._collect_profile()
         try:
+            if profile.provider != "local" and not profile.base_url:
+                raise ValueError("请填写并确认模型服务地址。")
             build_settings(profile)
             save_profile(profile)
         except (OSError, ValueError) as exc:
@@ -953,10 +982,11 @@ class Window(QMainWindow):
             self.pages.setCurrentIndex(1)
             self.tabs.setCurrentIndex(0)
             return None
+        self._sync_api_key()
         if (
             profile.provider != "local"
             and self.api_key_edit.text() != self.saved_key
-            and not store_api_key(profile.provider, self.api_key_edit.text())
+            and not store_api_key(profile.provider, self.api_key_edit.text(), profile.base_url)
         ):
             self.statusBar().showMessage("钥匙串不可用，密钥更改仅在本次运行中生效。", 9000)
         else:

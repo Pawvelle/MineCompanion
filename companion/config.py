@@ -110,6 +110,5 @@ def merge(data: dict, source: dict) -> None:
 
 
 def api_key(settings: ModelSettings) -> str:
-    return os.environ.get(settings.api_key_env) or (
-        settings.api_key.get_secret_value() if settings.api_key else ""
-    )
+    explicit = settings.api_key.get_secret_value() if settings.api_key else ""
+    return explicit if frozen() else os.environ.get(settings.api_key_env) or explicit

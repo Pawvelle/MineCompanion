@@ -6,8 +6,9 @@ import sys
 import pytest
 
 from companion import paths
-from companion.config import ModelSettings
+from companion.config import ModelSettings, api_key
 from companion.processes import child_env, runtime_path
+from companion.providers import resolve_provider_api_key
 from desktop import profiles
 
 
@@ -31,6 +32,8 @@ def test_moved_bundle_no_path_fallback(tmp_path, monkeypatch):
     monkeypatch.setenv("MINECOMPANION_HOME", str(tmp_path / "user"))
     monkeypatch.setenv("NODE_OPTIONS", "--inspect")
     monkeypatch.setenv("OPENAI_API_KEY", "dummy")
+    monkeypatch.setenv("LLAMA_ARG_HOST", "0.0.0.0")
+    monkeypatch.setenv("GGML_BACKEND_PATH", "another-installation")
     monkeypatch.chdir(tmp_path)
     assert paths.model_path("models/demo.gguf") == tmp_path / "user/models/demo.gguf"
     assert paths.node_path() is None
@@ -40,8 +43,21 @@ def test_moved_bundle_no_path_fallback(tmp_path, monkeypatch):
     server.parent.mkdir(parents=True)
     server.touch(mode=0o755)
     assert runtime_path(ModelSettings(model_path="x")) == server
-    assert not {"OPENAI_API_KEY", "NODE_OPTIONS"} & child_env("").keys()
+    assert (
+        not {"OPENAI_API_KEY", "NODE_OPTIONS", "LLAMA_ARG_HOST", "GGML_BACKEND_PATH"}
+        & child_env("").keys()
+    )
     assert paths.user_paths().models != paths.resource_root() / "models"
+
+
+def test_frozen_credentials_never_inherited_from_shell(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "shell-fixture")
+    settings = ModelSettings(model_path="x", api_key_env="OPENAI_API_KEY")
+    assert resolve_provider_api_key("openai", settings) == api_key(settings) == "shell-fixture"
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert resolve_provider_api_key("openai", settings) == api_key(settings) == ""
+    explicit = ModelSettings(model_path="x", api_key_env="OPENAI_API_KEY", api_key="ui-fixture")
+    assert resolve_provider_api_key("openai", explicit) == api_key(explicit) == "ui-fixture"
 
 
 def test_profile_upgrade_retains_original(tmp_path, monkeypatch):
