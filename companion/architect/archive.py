@@ -67,10 +67,20 @@ class Archive:
                 (plan.key, plan.blueprint.version, zlib.compress(json.dumps(plan.pack()).encode())),
             )
 
-    def latest(self, version: str) -> dict | None:
+    def entries(self) -> list[tuple]:
+        with closing(self.open()) as db:
+            return db.execute("""
+            SELECT d.title,d.version,d.parent,p.id,
+                    (SELECT phase FROM events WHERE id=p.id ORDER BY rowid DESC LIMIT 1)
+            FROM designs d LEFT JOIN plans p ON p.version=d.version
+            ORDER BY d.rowid DESC,p.rowid DESC LIMIT 200""").fetchall()
+
+    def latest(self, version: str, plan_id: str | None = None) -> dict | None:
         with closing(self.open()) as db:
             result = db.execute(
-                "SELECT data FROM plans WHERE version=? ORDER BY rowid DESC LIMIT 1", (version,)
+                "SELECT data FROM plans WHERE version=? AND (? IS NULL OR id=?) "
+                "ORDER BY rowid DESC LIMIT 1",
+                (version, plan_id, plan_id),
             ).fetchone()
             return json.loads(zlib.decompress(result[0])) if result else None
 

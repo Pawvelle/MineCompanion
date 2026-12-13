@@ -49,6 +49,8 @@ async def execute(
     archive.stage(plan)
     events = archive.events(key)
     phases = {phase for _, phase, _ in events}
+    if any(name == "reverted" and "checked" in data for _, name, data in events):
+        raise GameError("已完成回滚，原计划已关闭")
     if not rollback and "rollback_start" in phases:
         raise GameError("已启动回滚，请重新勘测并审批新计划")
     if rollback and "intent" not in phases:
@@ -56,9 +58,12 @@ async def execute(
     targets = plan.targets()
     attempted = set()
     confirmed = set()
+    undo_attempted = set()
     for _, phase, event in events:
         if phase == "intent":
             attempted.update(tuple(row[:3]) for row in event["changes"])
+        elif phase == "undo_intent":
+            undo_attempted.update(tuple(row[:3]) for row in event["changes"])
         elif phase == "commit":
             confirmed.update(map(tuple, event["positions"]))
     total = plan.count
@@ -100,7 +105,13 @@ async def execute(
                 if b.state != "air" and not (p in attempted and b.state == target):
                     raise GameError(f"现场冲突 {p}，已停止")
                 if rollback:
-                    if p in attempted and b.state == target and target != "air":
+                    if p in confirmed and b.state == "air" and p not in undo_attempted:
+                        raise GameError(f"已放置方块被外部移除 {p}")
+                    if (
+                        p in confirmed
+                        or p in undo_attempted
+                        or (p in attempted and b.state == target and target != "air")
+                    ):
                         edits.append((*p, target, "air"))
                 elif target != "air":
                     if p in confirmed and b.state != target:
@@ -108,6 +119,8 @@ async def execute(
                     # Revalidate even already-sent cells against server-side ownership on retry.
                     edits.append((*p, "air", target))
             check()
+            if rollback and not edits:
+                raise GameError("未确认任何可撤回的施工方块")
             if controls.pause:
                 update("已暂停", 0)
                 return {"phase": "paused", "changed": 0}
@@ -150,7 +163,7 @@ async def execute(
                     raise GameError(receipt.result.message if receipt else "批次中止，需重新预检")
                 pre = receipt.after
                 positions = [row[:3] for row in batch]
-                archive.record(key, "reverted" if rollback else "commit", positions=positions)
+                archive.record(key, "undo_commit" if rollback else "commit", positions=positions)
                 done += len(batch)
                 update("回滚" if rollback else "施工", done)
             check()

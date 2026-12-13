@@ -163,12 +163,19 @@ async def test_partial_reopen_recheck_and_rollback(setup, mode):
     assert report["checked"] == 289 and report["mismatches"] == 0 and report["light"]
     with pytest.raises(GameError):
         await execute(ctrl, game, p, p.approval(), db, Controls(), rollback=True)
+    server.blocks[p.origin] = "air"
+    with pytest.raises(GameError, match="外部移除"):
+        await execute(ctrl, game, p, p.approval(True), db, Controls(), rollback=True)
     server.blocks[p.origin] = "glass"
     with pytest.raises(GameError):
         await execute(ctrl, game, p, p.approval(True), db, Controls(), rollback=True)
     server.blocks[p.origin] = "stone"
     result = await execute(ctrl, game, p, p.approval(True), db, Controls(), rollback=True)
     assert result["phase"] == "reverted" and set(server.blocks.values()) == {"air"}
+    server.blocks[p.origin] = "stone"
+    with pytest.raises(GameError, match="计划已关闭"):
+        await execute(ctrl, game, p, p.approval(True), db, Controls(), rollback=True)
+    assert server.blocks[p.origin] == "stone"
     assert "architect_batch" not in ctrl.registry.skills
 
 
