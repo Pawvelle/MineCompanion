@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from .knowledge import RESOURCE_CATEGORIES
 from .schemas import State
 
 HelpKind = Literal["tool", "mine", "materials", "route", "player", "safety"]
@@ -33,6 +34,10 @@ class HelpRequest:
     @classmethod
     def materials(cls, goal: str | None, name: str, deficit: int, held: int) -> HelpRequest:
         return cls("materials", goal, (name,), deficit, minimum_count=held + deficit)
+
+    @property
+    def seeking_trees(self) -> bool:
+        return self.kind == "materials" and self.options == RESOURCE_CATEGORIES["wood"]
 
     def can_resume(self, state: State, player: str) -> bool:
         if self.kind in {"tool", "materials"}:

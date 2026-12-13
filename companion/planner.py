@@ -107,8 +107,10 @@ def _normalize_tools(text: str) -> str:
     return re.sub(r"(?:使用|用|拿着)(?:钻石|木|石|铁|金|铜)镐(?:去|来)?(?=挖|采集)", "", text)
 
 
-def _craft_batch(data: GameData, text: str) -> tuple[tuple[str, int], ...]:
-    """Accept coordinated outputs only, not tool descriptions, questions or alternatives."""
+def _craft_batch(
+    data: GameData, text: str, *, allow_single: bool = False
+) -> tuple[tuple[str, int], ...]:
+    """Bind only complete crafting requests with named outputs and exact quantities."""
     match = re.fullmatch(
         r"(?:请|帮我|给我|从零开始|采集|收集|先|你|自己|\s)*"
         r"(?:制作|做|合成|打造)(.+?)(?:并|然后|再)?(?:拿给我|交给我|给我)?[。！!]*",
@@ -117,7 +119,7 @@ def _craft_batch(data: GameData, text: str) -> tuple[tuple[str, int], ...]:
     if not match:
         return ()
     parts = re.split(r"以及|和|、|还有|及|[，,](?:再|然后)?(?:做|制作|合成)?", match[1])
-    if not 2 <= len(parts) <= 6:
+    if not (1 if allow_single else 2) <= len(parts) <= 6:
         return ()
     counts: dict[str, int] = {}
     for part in parts:
@@ -130,6 +132,9 @@ def _craft_batch(data: GameData, text: str) -> tuple[tuple[str, int], ...]:
         if not data.recipes_for(name):
             return ()
         amount = entry[1] or ""
+        digits = amount.rstrip("个把块根份张支")
+        if digits.isdecimal() and not 1 <= int(digits) <= 64:
+            return ()
         counts[name] = counts.get(name, 0) + (parse_chinese_number(amount + "个") or 1)
         if counts[name] > 64:
             return ()
@@ -617,6 +622,21 @@ class TaskRunner:
                     else:
                         schema = TransferObjective if plan.deliver_to else InventoryObjective
                         objective = schema.model_validate(decision.arguments)
+                        # Bind an unambiguous named product before the model can
+                        # substitute a raw ingredient or an unrelated quantity.
+                        if (
+                            offered == ["obtain"]
+                            and plan.owner
+                            and not plan.deliver_to
+                            and not plan.generic_plank_goal
+                            and not plan.generic_wood_goal
+                            and self._explicit_item_request(plan)
+                        ):
+                            exact = plan.batch or _craft_batch(
+                                self.data, plan.goal, allow_single=True
+                            )
+                            if exact:
+                                objective = InventoryObjective(items=dict(exact))
                         transfer = isinstance(objective, TransferObjective) and objective.deliver
                         if references and (
                             focus is not self.runtime.world.focus

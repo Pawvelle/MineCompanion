@@ -12,12 +12,13 @@ from .action_runtime import ActionRuntime, TaskPlan, state_fingerprint
 from .cooperation import QUARRY_BLOCKS, STATIONS, HelpRequest, safe_to_work
 from .dialogue import english_for, item_label
 from .item_goal import GoalStep, plan_item_batch
+from .knowledge import RESOURCE_CATEGORIES
 from .mcdata import GameData
 from .objectives import SurveyObjective
 from .registry import Skill, SkillContext, SkillRegistry
 from .schemas import SkillResult, State
 from .verifier import VerificationOutcome
-from .world import Cell, block_cell
+from .world import STAIR_SEGMENT, Cell, block_cell
 
 
 def _build_skill_args(
@@ -76,16 +77,20 @@ class WorldPolicy:
         if not plan.target_item:
             return
         nearby = {r.name for r in state.resources}
+        if plan.space.last_discovery:
+            cell, name = plan.space.last_discovery
+            if cell == block_cell(state.position):
+                nearby.add(name)
         inv = self.data.normalize_inventory(state.inventory)
         if plan.generic_plank_goal:
             if inv.get("oak_log", 0) == 0 and "oak_log" not in nearby:
-                for wood in ("birch_log", "spruce_log", "dark_oak_log", "jungle_log"):
+                for wood in RESOURCE_CATEGORIES["wood"]:
                     if inv.get(wood, 0) > 0 or wood in nearby:
                         plan.target_item = wood.removesuffix("_log") + "_planks"
                         return
         if plan.generic_wood_goal:
             if "oak_log" not in nearby:
-                for wood in ("birch_log", "spruce_log", "dark_oak_log", "jungle_log"):
+                for wood in RESOURCE_CATEGORIES["wood"]:
                     if wood in nearby:
                         plan.target_item = wood
                         return
@@ -152,11 +157,25 @@ class WorldPolicy:
                     return self._wait_for_help(plan, HelpRequest("route", plan.target_item))
                 continue
 
-            nearby = [r.name for r in state.resources]
+            # A stone face directly under a return step is not a usable source.
+            footing = {(x, y - 1, z) for x, y, z in plan.space.shaft_trail}
+            nearby = [
+                r.name
+                for r in state.resources
+                if not footing or block_cell(r.position) not in footing
+            ]
+            # The stair scan checks reachability and line of sight at the
+            # landing. A cached perception frame can still show the old face.
+            if plan.space.unusable_face is not None:
+                landing, name = plan.space.unusable_face
+                if landing == cell:
+                    nearby = [block for block in nearby if block != name]
+                plan.space.unusable_face = None
             if plan.space.last_discovery is not None:
                 discovered_at, discovered = plan.space.last_discovery
                 if discovered_at == cell and discovered not in blocked_blocks:
                     nearby.append(discovered)
+                plan.space.last_discovery = None
             goals = plan.outstanding()
             if plan.batch:
                 plan.target_item, plan.target_count = next(
@@ -171,6 +190,43 @@ class WorldPolicy:
                 source_evidence=self.runtime.world.confidence(state),
             )
             next_step = dependencies.steps[0] if dependencies.steps else None
+            # Digging the stairs can satisfy one product before the rest.
+            # Finish harvesting the same visible material while still here.
+            if plan.space.shaft_entry and plan.batch and safe_to_work(state):
+                next_step = next(
+                    (
+                        step
+                        for step in dependencies.steps
+                        if step.action == "collect"
+                        and step.source_blocks
+                        and (face := step.source_blocks[0]) in QUARRY_BLOCKS
+                        and face in nearby
+                        and face not in blocked_blocks
+                        and step.required_tool
+                        and self.data.can_harvest(face, ready_inventory)
+                    ),
+                    next_step,
+                )
+            # Pick up an independent, visible raw input before leaving the
+            # surface to look for rock. Recompute quantities after every pickup.
+            if (
+                next_step
+                and next_step.required_tool
+                and QUARRY_BLOCKS.intersection(next_step.source_blocks)
+                and not plan.space.shaft_entry
+                and safe_to_work(state)
+                and not set(next_step.source_blocks).intersection(nearby)
+            ):
+                next_step = next(
+                    (
+                        step
+                        for step in dependencies.steps
+                        if step.action == "collect"
+                        and not step.required_tool
+                        and any(b in nearby and b not in blocked_blocks for b in step.source_blocks)
+                    ),
+                    next_step,
+                )
             ore_step = next(
                 (
                     step
@@ -215,19 +271,50 @@ class WorldPolicy:
 
             if (
                 next_step
-                and next_step.item in STATIONS
-                and next_step.item != plan.target_item
-                and next_step.item not in nearby
-                and next_step.item not in station_tried
-                and navigation is not None
-                and cell is not None
-                and plan.space.shaft_entry is None
+                and navigation
+                and cell
+                and not plan.space.shaft_entry
+                and safe_to_work(state)
             ):
-                vantage = self.runtime.stations.approach(next_step.item, cell)
-                if vantage is not None:
-                    station_tried.add(next_step.item)
+                # A forgotten workbench also creates a spurious bill for its
+                # ingredients. Revisit if using it would change the next action.
+                for step in dependencies.steps:
+                    station = step.item
+                    if (
+                        station not in STATIONS
+                        or station in dict(goals)
+                        or station in nearby
+                        or station in station_tried
+                        or station in blocked_blocks
+                    ):
+                        continue
+                    vantage = self.runtime.stations.approach(station, cell)
+                    if not vantage and station not in plan.space.resource_views:
+                        continue
+                    with_station = plan_item_batch(
+                        self.data,
+                        goals,
+                        ready_inventory,
+                        [*nearby, station],
+                        blocked_blocks=blocked_blocks,
+                        source_evidence=self.runtime.world.confidence(state),
+                    )
+                    if with_station.steps and with_station.steps[0] == dependencies.steps[0]:
+                        # Don't prefetch wood solely to duplicate a distant
+                        # table. Keep looking for rock until we need the table.
+                        if next_step not in with_station.steps:
+                            next_step = dependencies.steps[0]
+                        continue
+                    vantage = vantage or plan.space.revisit(station)
+                    if not vantage:
+                        continue
+                    station_tried.add(station)
                     if await self._approach(plan, context, state, navigation, vantage) is None:
                         return plan
+                    break
+                else:
+                    vantage = None
+                if vantage:
                     continue
 
             if (
@@ -317,6 +404,7 @@ class WorldPolicy:
             skill: Skill | None = None
             args: dict[str, Any] = {}
             chosen_block: str | None = None
+            wood_search = False
 
             if next_step.action == "collect":
                 if collect_skill is None:
@@ -331,8 +419,18 @@ class WorldPolicy:
                             inv.get(next_step.item, 0),
                         ),
                     )
+                # A recipe that accepts different planks can use any observed
+                # log. Never change a player's named species or collect on faith.
+                wood_search = (
+                    next_step.item in RESOURCE_CATEGORIES["wood"]
+                    and explore_skill is not None
+                    and "category" in explore_skill.parameters.model_fields
+                    and self._flexible_timber(plan, next_step.item, dependencies.steps)
+                )
                 if navigation and not plan.space.shaft_entry and safe_to_work(state):
-                    sources = next_step.source_blocks
+                    sources = (
+                        RESOURCE_CATEGORIES["wood"] if wood_search else next_step.source_blocks
+                    )
                     if not any(b in nearby for b in sources):
                         for source in sources:
                             if source in blocked_blocks:
@@ -359,6 +457,7 @@ class WorldPolicy:
                         context,
                         state,
                         next_step,
+                        collect_skill,
                         ready_inventory,
                         nearby,
                         blocked_blocks,
@@ -378,20 +477,43 @@ class WorldPolicy:
                         next_step.source_blocks[0] if next_step.source_blocks else next_step.item
                     )
                     if explore_skill is not None and (nearby or state.game_session):
+                        if wood_search and not safe_to_work(state):
+                            return self._wait_for_help(plan, HelpRequest("safety", next_step.item))
                         search = plan.space.search(
-                            primary,
+                            "wood" if wood_search else primary,
                             state,
+                            surface_limit=4 if wood_search else 2,
                             underground=primary in QUARRY_BLOCKS
                             and bool(next_step.required_tool)
                             and safe_to_work(state),
                         )
                         if search is not None:
                             outcome = await self._explore_goal(
-                                plan, context, state, explore_skill, primary, search
+                                plan,
+                                context,
+                                state,
+                                explore_skill,
+                                primary,
+                                search,
+                                category="wood" if wood_search else None,
+                                relocate=wood_search
+                                and bool(set(blocked_blocks) & set(RESOURCE_CATEGORIES["wood"])),
                             )
                             if outcome is None:
                                 return plan
                             continue
+                    if wood_search:
+                        logs = RESOURCE_CATEGORIES["wood"]
+                        return self._wait_for_help(
+                            plan,
+                            HelpRequest(
+                                "materials",
+                                plan.target_item,
+                                logs,
+                                next_step.count,
+                                minimum_count=sum(inv.get(b, 0) for b in logs) + next_step.count,
+                            ),
+                        )
                     if self.is_ore(primary):
                         return self._wait_for_help(
                             plan,
@@ -453,6 +575,13 @@ class WorldPolicy:
             if receipt is None:
                 return plan
             outcome = receipt.verdict
+            if (
+                receipt.result.data.get("placed_table") is True
+                and outcome.status in {"succeeded", "partial"}
+                and (here := block_cell(receipt.after.position)) is not None
+            ):
+                # Perception can still show the cached, pre-placement frame.
+                plan.space.resource_views["crafting_table"] = here
             if chosen_block and not plan.space.shaft_entry:
                 self.runtime.world.learn_source(state, chosen_block, next_step.item, receipt)
             plan.seen_fingerprints.add(step_key)
@@ -523,6 +652,8 @@ class WorldPolicy:
             ):
                 # Re-solve first. An alternative recipe can remove this dependency.
                 # With no local alternative the normal search budget still applies.
+                continue
+            if wood_search and outcome.recoverable:
                 continue
             if next_step.action == "collect" and chosen_block and explore_skill is not None:
                 search = plan.space.search(
@@ -658,12 +789,28 @@ class WorldPolicy:
                     return plan
         return self.runtime.cancel_plan(plan)
 
+    def _flexible_timber(self, plan: TaskPlan, log: str, steps: list[GoalStep]) -> bool:
+        if plan.generic_wood_goal or plan.generic_plank_goal:
+            return True
+        plank = log.removesuffix("_log") + "_planks"
+        if {plank, log}.intersection(dict(plan.outstanding())):
+            return False
+        return any(
+            plank in step.needs
+            and any(
+                any(k.endswith("_planks") and k != plank for k in recipe.ingredients)
+                for recipe in self.data.recipes_for(step.item)
+            )
+            for step in steps
+        )
+
     async def _prepare_quarry(
         self,
         plan: TaskPlan,
         context: SkillContext,
         state: State,
         step: GoalStep,
+        collect: Skill,
         inventory: Mapping[str, int],
         nearby: list[str],
         blocked: list[str],
@@ -674,7 +821,31 @@ class WorldPolicy:
         source = step.source_blocks[0]
         visible = source in nearby and source not in blocked
         safe = safe_to_work(state)
-        if plan.space.shaft_entry and navigation and (not safe or not visible):
+        # Budget an exit before authorizing any further work below the entry.
+        can_descend = (
+            navigation is not None
+            and explore is not None
+            and len(plan.steps) + 3 <= plan.max_steps
+            and plan.deadline - time.monotonic() >= explore.timeout + navigation.timeout
+        )
+        if plan.space.shaft_entry and navigation:
+            usable = safe and self.data.can_harvest(source, inventory)
+            if (
+                usable
+                and visible
+                and len(plan.steps) + 2 <= plan.max_steps
+                and plan.deadline - time.monotonic() >= collect.timeout + navigation.timeout
+            ):
+                return True
+            if usable and not visible and can_descend and explore:
+                extension = plan.space.extend_shaft(source)
+                if extension:
+                    outcome = await self._explore_goal(
+                        plan, context, state, explore, source, extension, relocate=True
+                    )
+                    if outcome and outcome.status == "succeeded" and source in blocked:
+                        blocked.remove(source)
+                    return False
             if not await self._return_from_shaft(plan, context, navigation):
                 return False
             if safe:
@@ -691,7 +862,7 @@ class WorldPolicy:
         if not explore or not (nearby or state.game_session or blocked):
             # A minimal adapter may only expose the collect skill's own local search.
             return True
-        search = plan.space.search(source, state, underground=bool(navigation))
+        search = plan.space.search(source, state, underground=can_descend)
         relocate = source in blocked
         if search is None:
             search = plan.space.relocate_for_quarry(source)
@@ -760,13 +931,16 @@ class WorldPolicy:
         search: tuple[Literal["surface", "stairs"], int],
         *,
         relocate: bool = False,
+        category: str | None = None,
     ) -> VerificationOutcome | None:
         strategy, heading = search
-        args = _build_skill_args(skill, target=material)
+        args = {"category": category} if category else _build_skill_args(skill, target=material)
         if "strategy" in skill.parameters.model_fields:
             args["strategy"] = strategy
         if "heading" in skill.parameters.model_fields:
             args["heading"] = heading
+        if strategy == "stairs" and "distance" in skill.parameters.model_fields:
+            args["distance"] = STAIR_SEGMENT
         if self.is_ore(material) and "distance" in skill.parameters.model_fields:
             args["distance"] = 12
         if relocate and "relocate" in skill.parameters.model_fields:
@@ -776,9 +950,50 @@ class WorldPolicy:
             result = SkillResult.model_validate_json(plan.last_result_json)
             if strategy == "stairs":
                 effective_heading = result.data.get("heading", heading)
-                plan.space.record_stairs(result.data.get("trail", []), effective_heading)
+                trail = result.data.get("trail")
+                start = block_cell(state.position)
+                end = plan.space.last_cell
+                if (
+                    isinstance(trail, list)
+                    and trail
+                    and isinstance(trail[0], dict)
+                    and block_cell(trail[0]) == start
+                ):
+                    # One tentative step without excavation is not evidence that the
+                    # terrain can be traversed further. A blocked step never extends.
+                    progress = len(trail) >= 3 or any(
+                        v > 0 for v in outcome.inventory_delta.values()
+                    )
+                    plan.space.record_stairs(
+                        trail,
+                        effective_heading,
+                        target=material if outcome.status == "succeeded" and progress else None,
+                    )
+                    if (
+                        end
+                        and plan.space.shaft_target
+                        and result.data.get("found_target") is False
+                        and end == plan.space.shaft_trail[-1]
+                    ):
+                        plan.space.unusable_face = (end, material)
+                if start and end and end[1] < start[1] and not plan.space.shaft_entry:
+                    # A failed movement may still have changed elevation.
+                    plan.space.shaft_entry = start
+                    plan.space.shaft_trail = [start]
             found_at = block_cell(result.data.get("position"))
             if outcome.status == "succeeded" and found_at and result.data.get("found_target"):
+                if category:
+                    # The wider exploration scan may see a tree beyond the
+                    # regular snapshot. Replan using its actual species.
+                    for observation in result.data.get("discovered") or []:
+                        if (
+                            isinstance(observation, dict)
+                            and observation.get("name") in RESOURCE_CATEGORIES[category]
+                        ):
+                            material = observation["name"]
+                            break
+                    else:
+                        return outcome
                 plan.space.last_discovery = (found_at, material)
         return outcome
 
@@ -851,22 +1066,27 @@ class WorldPolicy:
         current = await self.runtime.observe(plan)
         if plan.space.shaft_entry != entry:
             return True
-        # Try the full walking route first. If it is blocked or too long, use
-        # the exact cells previously traversed, from the closest back to entry.
+        # A failed long walk can still have climbed most of the stairs.
+        # Only choose fallback waypoints after observing where that walk ended.
+        if block_cell(current.position) != entry and len(plan.steps) < plan.max_steps:
+            direct = await self._approach(plan, context, current, navigation, entry)
+            if direct is None:
+                return False
+            current = await self.runtime.observe(plan)
+            if plan.space.shaft_entry != entry:
+                return False
+        here = block_cell(current.position)
+        if here == entry:
+            plan.space.leave_shaft()
+            return True
         trail = plan.space.shaft_trail
-        start_cell = block_cell(current.position)
-        waypoints = [entry]
-        if trail and start_cell:
-            closest = min(
-                range(len(trail)),
-                key=lambda index: sum(
-                    (a - b) ** 2 for a, b in zip(trail[index], start_cell, strict=True)
-                ),
-            )
-            waypoints.extend(reversed(trail[1 : closest + 1]))
-            waypoints.append(entry)
-
-        for index, waypoint in enumerate(waypoints):
+        # Do not send a bot back down to a waypoint it already passed.
+        waypoints = []
+        if here and current.connected:
+            waypoints = [point for point in reversed(trail) if point[1] >= here[1]]
+        for waypoint in waypoints:
+            if len(plan.steps) >= plan.max_steps:
+                break
             if block_cell(current.position) == waypoint:
                 if waypoint == entry:
                     plan.space.leave_shaft()
@@ -880,10 +1100,12 @@ class WorldPolicy:
             )
             if outcome is None:
                 return False
-            if outcome.status != "succeeded" and index > 0:
-                if "walk_only" not in args:
+            if outcome.status != "succeeded":
+                if "walk_only" not in args or len(plan.steps) >= plan.max_steps:
                     break
                 current = await self.runtime.observe(plan)
+                if not safe_to_work(current) or plan.space.shaft_entry != entry:
+                    break
                 del args["walk_only"]
                 outcome = await self._execute_deterministic_step(
                     plan, navigation, args, context, current

@@ -308,3 +308,203 @@ async def test_return_to_previous_stone_view_after_logging():
         assert [s.tool for s in agent.last_plan.steps].count("navigate_to") == 1
     finally:
         await agent.scheduler.close()
+
+
+@pytest.mark.parametrize("found_on", [3, None])
+async def test_finished_stone_is_not_a_reason_to_ask_for_handle_material(found_on):
+    world = SimulatedWorld(inventory={"wooden_pickaxe": 1}, resources=["stone", "crafting_table"])
+    agent = make_agent(world)
+    # Simulate the small model naming an ingredient in place of the product.
+    agent.runner.model = MockModel(
+        [Decision(tool="obtain", arguments={"items": {"minecraft:stone": 1}}, reply="")]
+    )
+    terrain(agent, world, None)
+    calls = []
+
+    async def look_for_trees(context, params):
+        calls.append(params)
+        world.snapshot.position["x"] += 8
+        found = len(calls) == found_on
+        if found:
+            world.world_blocks.append("spruce_log")
+        return SkillResult(
+            status="succeeded",
+            data={"position": world.snapshot.position, "found_target": found},
+        )
+
+    skills = agent.registry.skills
+    skills["explore_area"] = replace(skills["explore_area"], execute=look_for_trees)
+    try:
+        await agent.handle("Steve", "制作一把石镐", 0)
+        plan = agent.last_plan
+        assert len(calls) == (found_on or 4)
+        assert all(p.category == "wood" and not p.target and p.strategy == "surface" for p in calls)
+        assert plan.steps[0].arguments == {"block": "stone", "count": 3}
+        assert plan.model_calls == 1
+        if found_on:
+            assert plan.termination == "completed" and not plan.help
+            assert world.inv["stone_pickaxe"] == 1
+            assert any(s.arguments.get("block") == "spruce_log" for s in plan.steps)
+        else:
+            assert plan.termination == "waiting_for_player" and not plan.target_verified
+            assert plan.help.seeking_trees and "坐标" in world.replies[-1]
+            await agent.handle("Steve", "坐标 90 64 0", 0)
+            assert agent.paused_task.plan is plan
+            world.snapshot.player_positions["Steve"] = {"x": 36, "y": 64, "z": 0}
+            world.world_blocks.append("birch_log")
+            await agent.handle("Steve", "坐标 36 64 0", 0)
+            assert agent.last_plan.goal_id == plan.goal_id
+            assert agent.last_plan.termination == "completed"
+            assert world.inv["stone_pickaxe"] == 1
+    finally:
+        await agent.scheduler.close()
+
+
+@pytest.mark.parametrize("scenario", ["success", "exhausted", "unsafe", "interrupted", "repair"])
+async def test_layered_soil_preserves_an_exit_and_shares_one_quarry(scenario):
+    world = SimulatedWorld(
+        inventory={"wooden_pickaxe": 1, "stick": 4, "crafting_table": 1},
+        resources=["dirt"],
+    )
+    agent = make_agent(world)
+    terrain(agent, world, None)
+    skills = agent.registry.skills
+    navigate = skills["navigate_to"]
+    depths = []
+    moves = []
+
+    async def descend(context, params):
+        pos = world.snapshot.position
+        trail = [pos.copy()]
+        if params.strategy == "surface":
+            pos["x"] += 8
+        else:
+            for _ in range(params.distance):
+                pos["x"] += 1
+                pos["y"] -= 1
+                trail.append(pos.copy())
+            depths.append(64 - pos["y"])
+            if scenario == "unsafe":
+                world.snapshot.health = 5
+            if scenario in {"success", "repair"} and len(depths) == 1:
+                # Stale visible block conflicts with the landing's negative face check.
+                world.world_blocks.append("stone")
+                return SkillResult(
+                    status="succeeded",
+                    data={"position": pos, "trail": trail, "found_target": False},
+                )
+            if len(depths) == 2 and scenario in {"success", "repair"}:
+                # Stair excavation itself has already paid for the first product.
+                world.inv["cobblestone"] = 3
+            if scenario == "interrupted":
+                return SkillResult(
+                    status="failed",
+                    data={"position": pos, "trail": trail, "code": "route_interrupted"},
+                )
+        return SkillResult(
+            status="succeeded", data={"position": pos, "trail": trail, "heading": params.heading}
+        )
+
+    async def recover(context, params):
+        moves.append(params)
+        if scenario == "repair" and len(moves) <= 2:
+            if len(moves) == 1:
+                # The long walk failed after ascending three steps.
+                world.snapshot.position.update(x=13, y=59)
+            return SkillResult(status="failed", data={"code": "no_safe_route"})
+        return await navigate.execute(context, params)
+
+    skills["explore_area"] = replace(skills["explore_area"], execute=descend)
+    skills["navigate_to"] = replace(navigate, execute=recover)
+    try:
+        await agent.handle("Steve", REQUEST, 0)
+        plan = agent.last_plan
+        assert moves and moves[0].walk_only and moves[0].y == 64
+        assert not plan.space.shaft_entry and world.snapshot.position["y"] == 64
+        if scenario in {"success", "repair"}:
+            assert depths == [4, 8]
+            assert plan.termination == "completed"
+            assert world.inv["stone_axe"] == world.inv["stone_pickaxe"] == 1
+            assert [s.arguments for s in plan.steps if s.tool == "collect_block"] == [
+                {"block": "stone", "count": 3}
+            ]
+            if scenario == "repair":
+                assert moves[1].walk_only and not moves[2].walk_only
+                assert moves[1].y == moves[2].y == 60
+                assert all(move.y >= 60 for move in moves)
+        else:
+            assert not plan.target_verified
+            if scenario == "unsafe":
+                assert depths == [4] and plan.help.kind == "safety"
+            if scenario == "exhausted":
+                assert depths == [4, 8, 12] * 2 and plan.help.kind == "mine"
+            if scenario == "interrupted":
+                assert depths == [4, 4]
+    finally:
+        await agent.scheduler.close()
+
+
+async def test_use_previous_workbench_before_spending_wood_again():
+    world = SimulatedWorld(
+        inventory={"wooden_pickaxe": 1, "stick": 2},
+        resources=["stone", "crafting_table"],
+    )
+    agent = make_agent(world)
+    searches = terrain(agent, world, None)
+    skills = agent.registry.skills
+    collect, navigate = skills["collect_block"], skills["navigate_to"]
+
+    async def gather(context, params):
+        result = await collect.execute(context, params)
+        world.snapshot.position["x"] = 14
+        world.world_blocks.remove("crafting_table")
+        return result
+
+    async def travel(context, params):
+        result = await navigate.execute(context, params)
+        if params.x == 0:
+            world.world_blocks.append("crafting_table")
+        return result
+
+    skills["collect_block"] = replace(collect, execute=gather)
+    skills["navigate_to"] = replace(navigate, execute=travel)
+    try:
+        await agent.handle("Steve", "做一个石铲", 0)
+        assert not searches
+        assert world.inv["stone_shovel"] == 1
+        assert [s.tool for s in agent.last_plan.steps] == [
+            "collect_block",
+            "navigate_to",
+            "craft_item",
+        ]
+    finally:
+        await agent.scheduler.close()
+
+
+async def test_shallow_step_budget_cannot_pay_for_a_descent_and_exit():
+    world = SimulatedWorld(
+        inventory={"wooden_pickaxe": 1, "stick": 2, "crafting_table": 1},
+        resources=["dirt"],
+    )
+    agent = make_agent(world, steps=3)
+    calls = terrain(agent, world, None)
+    try:
+        await agent.handle("Steve", "做一把石镐", 0)
+        assert calls and all(p.strategy == "surface" for p in calls)
+        assert world.snapshot.position["y"] == 64
+        assert not agent.last_plan.target_verified
+    finally:
+        await agent.scheduler.close()
+
+
+async def test_named_planks_do_not_accept_an_unrequested_species():
+    world = SimulatedWorld(inventory={"wooden_pickaxe": 1}, resources=["spruce_log"])
+    agent = make_agent(world)
+    calls = terrain(agent, world, None)
+    try:
+        await agent.handle("Steve", "制作四块橡木木板", 0)
+        assert calls and all(p.target == "oak_log" and not p.category for p in calls)
+        assert not agent.last_plan.target_verified
+        assert "spruce_planks" not in world.inv
+    finally:
+        await agent.scheduler.close()

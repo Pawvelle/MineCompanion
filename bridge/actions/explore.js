@@ -10,7 +10,7 @@ const point = ({ x, y, z }) => ({ x, y, z })
 
 const CATEGORY_BLOCKS = {
   food: ['sweet_berry_bush', 'melon', 'pumpkin', 'wheat', 'carrots', 'potatoes', 'beetroots', 'hay_block', 'red_mushroom', 'brown_mushroom'],
-  wood: ['oak_log', 'birch_log', 'spruce_log', 'dark_oak_log', 'jungle_log', 'acacia_log', 'mangrove_log', 'cherry_log'],
+  wood: ['pale_oak_log', 'oak_log', 'birch_log', 'spruce_log', 'dark_oak_log', 'jungle_log', 'acacia_log', 'mangrove_log', 'cherry_log'],
   ore: ['coal_ore', 'deepslate_coal_ore', 'iron_ore', 'deepslate_iron_ore', 'copper_ore', 'deepslate_copper_ore', 'gold_ore', 'deepslate_gold_ore', 'diamond_ore', 'deepslate_diamond_ore'],
   any: ['sweet_berry_bush', 'melon', 'pumpkin', 'wheat', 'carrots', 'oak_log', 'birch_log', 'spruce_log', 'coal_ore', 'iron_ore', 'crafting_table', 'chest']
 }
@@ -105,7 +105,17 @@ async function explore(bot, { target, category, distance = 16, strategy = 'surfa
     for (const direction of ranked) {
       for (let i = 0; i < steps && Date.now() < deadline; i++) {
         signal.throwIfAborted()
-        if (!await staircaseStep(bot, direction, -1, signal)) break
+        try {
+          if (!await staircaseStep(bot, direction, -1, signal)) break
+        } catch (error) {
+          signal.throwIfAborted()
+          // Report actual progress even if the next move failed. Python needs
+          // the entry and traversed cells to recover, not a fresh search site.
+          const here = bot.entity.position.floored()
+          if (trail.length === 1 && here.equals(start.floored())) throw error
+          return { ...metrics({ found: null, discovered: [] }), strategy, trail,
+            heading: directions.indexOf(direction), code: 'route_interrupted' }
+        }
         trail.push(point(bot.entity.position.floored()))
         const found = inspect(bot, target, true)
         if (found) {
@@ -166,7 +176,8 @@ module.exports = {
     registerDrain(() => active.catch(() => {}))
     active.then(result => {
       if (signal.aborted) return
-      if (result) complete('succeeded', null, result)
+      if (result?.code === 'route_interrupted') complete('failed', '阶梯移动受阻。', result)
+      else if (result) complete('succeeded', null, result)
       else complete('failed', '周围没有可安全继续的路线。', { code: 'no_safe_route' })
     }, () => {
       if (!signal.aborted) complete('failed', '探索移动受阻。', { code: 'route_interrupted' })

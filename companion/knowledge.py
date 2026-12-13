@@ -48,6 +48,7 @@ RESOURCE_CATEGORIES: dict[str, tuple[str, ...]] = {
         "acacia_log",
         "mangrove_log",
         "cherry_log",
+        "pale_oak_log",
     ),
     "ore": (
         "coal_ore",

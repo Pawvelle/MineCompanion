@@ -532,10 +532,13 @@ class Agent:
             if not await self._resume_pending(generation, retry_quarry=True):
                 await self.report("现在还不能安全继续采石。", generation=generation)
             return True
-        if self.help_needed.kind not in {"mine", "route", "player"}:
+        match = WAYPOINT.fullmatch(text.strip())
+        if self.help_needed.kind not in {"mine", "route", "player"} and not (
+            self.help_needed.seeking_trees and match
+        ):
             return False
         english = english_for(text)
-        if match := WAYPOINT.fullmatch(text.strip()):
+        if match:
             point = tuple(map(int, match.groups()))
             current = block_cell(state.position)
             if current is None or math.dist(point, current) > 32:

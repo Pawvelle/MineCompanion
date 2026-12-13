@@ -66,3 +66,21 @@ def test_recovery_requires_real_progress_and_usable_durability():
     assert not HelpRequest("safety").can_resume(state, "Steve")
     state.food = 15
     assert HelpRequest("safety").can_resume(state, "Steve")
+
+
+def test_stair_continuations_require_matching_position_material_and_safe_geometry():
+    memory = SpatialMemory()
+    start = {"x": 0, "y": 64, "z": 0}
+    end = {"x": 1, "y": 63, "z": 0}
+    below = {"x": 0, "y": 63, "z": 0}
+    memory.record_stairs([start, below], 0, target="stone")
+    assert memory.shaft_entry is None
+    memory.record_stairs([start, end], 0, target="stone")
+    assert memory.extend_shaft("stone") is None
+    memory.last_cell = (1, 63, 0)
+    assert memory.extend_shaft("andesite") is None
+    assert memory.extend_shaft("stone") == ("stairs", 0)
+    assert memory.extend_shaft("stone") is None
+    memory.record_stairs([start, end], 0, target="stone")
+    assert memory.extend_shaft("stone") is None
+    assert memory.shaft_trail == [(0, 64, 0), (1, 63, 0)]

@@ -12,6 +12,8 @@ from .cooperation import QUARRY_BLOCKS, STATIONS
 from .schemas import State
 
 Cell = tuple[int, int, int]
+STAIR_SEGMENT = 4
+MAX_SHAFT_SEGMENTS = 3
 _AXES = ("x", "y", "z")
 _HEADINGS = ((1, 0), (0, 1), (-1, 0), (0, -1))
 
@@ -36,6 +38,9 @@ class SpatialMemory:
     attempted_views: set[tuple[str, Cell]] = field(default_factory=set)
     shaft_entry: Cell | None = None
     shaft_heading: int | None = None
+    shaft_segments: int = 0
+    shaft_target: str | None = None
+    unusable_face: tuple[Cell, str] | None = None
     shaft_trail: list[Cell] = field(default_factory=list)
     last_cell: Cell | None = None
     last_discovery: tuple[Cell, str] | None = None
@@ -84,7 +89,7 @@ class SpatialMemory:
         return None
 
     def search(
-        self, target: str, state: State, *, underground: bool
+        self, target: str, state: State, *, underground: bool, surface_limit: int = 2
     ) -> tuple[Literal["surface", "stairs"], int] | None:
         surface = self.searches[(target, "surface")]
         cell = block_cell(state.position)
@@ -99,7 +104,7 @@ class SpatialMemory:
         ):
             self.quarries.add(self.region(cell))
             strategy = "stairs"
-        elif surface < 2 and self.shaft_entry is None:
+        elif surface < surface_limit and self.shaft_entry is None:
             strategy = "surface"
         else:
             return None
@@ -148,21 +153,61 @@ class SpatialMemory:
         self.searches[key] += 1
         return "surface", heading
 
-    def record_stairs(self, trail: list[dict[str, float]], heading: int) -> None:
-        if len(trail) < 2:
+    def record_stairs(
+        self,
+        trail: list[dict[str, float]],
+        heading: int,
+        *,
+        target: str | None = None,
+    ) -> None:
+        """Only join consecutive one-block descents, never arbitrary reported waypoints."""
+        self.shaft_target = None
+        if not trail or not isinstance(trail[0], dict):
+            return
+        first = block_cell(trail[0])
+        if first is None or (self.shaft_trail and self.shaft_trail[-1] != first):
+            return
+        cells = [first]
+        for point in trail[1 : STAIR_SEGMENT + 1]:
+            cell = block_cell(point) if isinstance(point, dict) else None
+            x, y, z = cells[-1]
+            if not cell or cell[1] != y - 1 or abs(cell[0] - x) + abs(cell[2] - z) != 1:
+                break
+            cells.append(cell)
+        if len(cells) < 2:
             return
         if self.shaft_entry is None:
-            self.shaft_entry = block_cell(trail[0])
+            self.shaft_entry = first
+            self.shaft_trail.append(first)
+        self.shaft_trail.extend(cells[1:])
+        self.visited.update(self.region(c) for c in cells)
+        self.shaft_segments += 1
+        if type(heading) is int and heading in range(4):
             self.shaft_heading = heading
-        for position in trail:
-            if (cell := block_cell(position)) is not None:
-                self.visited.add(self.region(cell))
-                if cell not in self.shaft_trail:
-                    self.shaft_trail.append(cell)
+            if len(cells) == len(trail):
+                self.shaft_target = target
+
+    def extend_shaft(self, target: str) -> tuple[Literal["stairs"], int] | None:
+        """A permit is consumed once. Only a new verified descent can grant another."""
+        if (
+            target not in QUARRY_BLOCKS
+            or target != self.shaft_target
+            or self.shaft_heading is None
+            or self.shaft_segments >= MAX_SHAFT_SEGMENTS
+            or not self.shaft_trail
+            or self.last_cell != self.shaft_trail[-1]
+            or len(self.shaft_trail) - 1 + STAIR_SEGMENT > STAIR_SEGMENT * MAX_SHAFT_SEGMENTS
+        ):
+            return None
+        self.shaft_target = None
+        return "stairs", self.shaft_heading
 
     def leave_shaft(self) -> None:
         self.shaft_entry = self.shaft_heading = None
         self.shaft_trail.clear()
+        self.unusable_face = None
+        self.shaft_target = None
+        self.shaft_segments = 0
 
 
 @dataclass

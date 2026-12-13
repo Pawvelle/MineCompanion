@@ -127,6 +127,10 @@ def mining_knowledge(text: str, data: GameData) -> str | None:
 
 def help_reply(request: HelpRequest, data: GameData, *, english: bool) -> str:
     target = request.target
+    if request.seeking_trees:
+        if english:
+            return "I couldn't reach a tree nearby. Send tree coordinates within 32 blocks."
+        return "附近没找到能安全砍的树。能告诉我 32 格内的树在哪儿吗？发「坐标 X Y Z」就行。"
     if request.kind == "mine" and target == "cobblestone":
         if english:
             return f"I still need {request.count} cobblestone. Can you show me exposed stone?"

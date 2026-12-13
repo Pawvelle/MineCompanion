@@ -2,7 +2,7 @@
 
 const { Vec3 } = require('vec3')
 const { Movements, goals } = require('mineflayer-pathfinder')
-const { safeGoto, stopMovement, findBestTool } = require('./helpers')
+const { safeGoto, stopMovement, findBestTool, delay } = require('./helpers')
 
 const directions = [[1, 0], [0, 1], [-1, 0], [0, -1]]
 const natural = new Set([
@@ -93,6 +93,10 @@ function safeToExcavate(bot, block) {
   })
 }
 
+function safeQuarryFace(bot, block) {
+  return !returnTrails.has(bot) || !natural.has(block?.name) || safeToExcavate(bot, block)
+}
+
 function visibleBlock(bot, block) {
   return Boolean(block && bot.canSeeBlock(block))
 }
@@ -128,8 +132,18 @@ async function staircaseStep(bot, direction, rise, signal, protectedFloor) {
     await bot.dig(block, true, 'raycast')
     if (!open(bot.blockAt(block.position))) return false
   }
+  // A falling player can satisfy GoalBlock before landing. Digging then is
+  // slower, and the next ray may still hit the lip of the previous stair.
+  if (!stable(bot.blockAt(to.offset(0, -1, 0)))) return false
+  signal.throwIfAborted()
   await safeGoto(bot, new goals.GoalBlock(to.x, to.y, to.z), signal, 2500)
   if (rise < 0) rememberStair(bot, from, to)
+  for (let tick = 0; bot.entity.onGround === false && tick < 16; tick++) {
+    await delay(50, signal)
+    signal.throwIfAborted()
+  }
+  if (bot.entity.onGround === false || !bot.entity.position.floored().equals(to) ||
+      !stable(bot.blockAt(to.offset(0, -1, 0)))) throw new Error('未能在台阶上站稳。')
   return true
 }
 
@@ -334,11 +348,57 @@ async function recoverDryStep(bot, signal, toward) {
   return true
 }
 
+// A full path can stall while trying to sprint up a low staircase. For
+// the recorded adjacent return step only, jump once without sprint or digging.
+async function climbReturnStep(bot, to, signal) {
+  if (!to || !bot.setControlState || !bot.lookAt) return false
+  const from = bot.entity.position.floored()
+  if (to.y !== from.y + 1 || Math.abs(to.x - from.x) + Math.abs(to.z - from.z) !== 1 ||
+      ![from, to].every(p => protectsFooting(bot, p.offset(0, -1, 0)))) return false
+  const clear = () => {
+    const [base, feet, head, above] = frame(bot, from)
+    const [step, body, top] = frame(bot, to)
+    return stable(base) && stable(step) && [feet, head, above, body, top].every(open)
+  }
+  if (!clear() || !bot.entity.onGround) return false
+  stopMovement(bot)
+  try {
+    await bot.lookAt(to.offset(0.5, 0.6, 0.5), true)
+    signal.throwIfAborted()
+    if (!clear() || !bot.entity.position.floored().equals(from)) return false
+    bot.setControlState('jump', true)
+    bot.setControlState('forward', true)
+    for (let tick = 0; tick < 22; tick++) {
+      await delay(50, signal)
+      signal.throwIfAborted()
+      if (!clear()) break
+      const pos = bot.entity.position
+      if (!bot.entity.onGround) bot.setControlState('jump', false)
+      const cell = pos.floored()
+      if (cell.equals(to)) {
+        if (Math.hypot(pos.x - to.x - 0.5, pos.z - to.z - 0.5) < 0.3) {
+          bot.setControlState('forward', false)
+          if (bot.entity.onGround) return true
+        }
+      } else if (!cell.equals(from) && !cell.equals(from.offset(0, 1, 0))) {
+        break
+      }
+    }
+    return false
+  } finally {
+    stopMovement(bot)
+  }
+}
+
 async function walkWithRecovery(bot, goal, signal, timeout) {
   const deadline = Date.now() + timeout
   const destination = Number.isFinite(goal.x) && Number.isFinite(goal.y) && Number.isFinite(goal.z)
     ? new Vec3(goal.x, goal.y, goal.z)
     : undefined
+  if (returnTrails.has(bot) && goal instanceof goals.GoalBlock &&
+      await climbReturnStep(bot, destination, signal)) {
+    return 'walk'
+  }
   const swimming = bot.entity?.isInWater
   const leftWater = swimming && timeout >= 2400 && await recoverInWater(bot, signal, destination)
   try {
@@ -428,5 +488,5 @@ async function navigate(bot, goal, signal) {
 module.exports = {
   clearLeafNear, clearReturnTrail, directions, leaveCanopy, limitDescent, navigate, protectsFooting,
   recoverInWater,
-  recoverDryStep, staircaseStep, visibleBlock, walkMovements, walkWithRecovery
+  recoverDryStep, safeQuarryFace, staircaseStep, visibleBlock, walkMovements, walkWithRecovery
 }

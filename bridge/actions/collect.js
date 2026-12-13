@@ -30,7 +30,7 @@ function isMatureCrop(block, blockName) {
   return Number(rawAge) >= minAge
 }
 
-const { clearLeafNear, leaveCanopy, limitDescent, protectsFooting, visibleBlock, walkWithRecovery } = require('./terrain')
+const { clearLeafNear, leaveCanopy, limitDescent, protectsFooting, safeQuarryFace, visibleBlock, walkWithRecovery } = require('./terrain')
 
 function distanceToCenter(origin, pos) {
   return Math.hypot(pos.x + 0.5 - origin.x, pos.y + 0.5 - origin.y, pos.z + 0.5 - origin.z)
@@ -135,7 +135,7 @@ module.exports = {
         const seen = (bot.findBlocks({
           matching: blockDef.id, point: origin, maxDistance: 24, count: 16,
           useExtraInfo: block => !isUnderBotFeet(bot, block.position) &&
-            !protectsFooting(bot, block.position) && visibleBlock(bot, block) &&
+            !protectsFooting(bot, block.position) && safeQuarryFace(bot, block) && visibleBlock(bot, block) &&
             isMatureCrop(block, blockName)
         })).filter(pos => !failedKeys.has(posKey(pos)) && !isUnderBotFeet(bot, pos) &&
           !protectsFooting(bot, pos) &&
@@ -218,6 +218,10 @@ module.exports = {
         targetBlock = bot.blockAt?.(targetPos)
         if (!targetBlock || targetBlock.name !== blockName || !visibleBlock(bot, targetBlock)) {
           recordFailure(key, `目标 ${blockName} 已消失。`)
+          continue
+        }
+        if (!safeQuarryFace(bot, targetBlock)) {
+          recordFailure(key, '采集面附近存在危险或无法确认安全。')
           continue
         }
         if (isUnderBotFeet(bot, targetPos) || protectsFooting(bot, targetPos) ||
