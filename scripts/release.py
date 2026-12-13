@@ -22,6 +22,7 @@ from .freeze import (
     audit,
     run,
     sha256,
+    validate_installed,
 )
 
 LIMIT = 2 * 1024**3
@@ -96,7 +97,9 @@ def mac_installer(out: Path) -> Path:
     return dmg
 
 
-def test_mac_install(dmg: Path, model: Path | None = None) -> None:
+def test_mac_install(
+    dmg: Path, model: Path | None = None, *, exercise_ui: bool = False, download: bool = False
+) -> None:
     with TemporaryDirectory(prefix="MineCompanion 验收 ") as temp:
         home = Path(temp).resolve()
         mount = home / "mounted"
@@ -110,6 +113,8 @@ def test_mac_install(dmg: Path, model: Path | None = None) -> None:
         finally:
             run("hdiutil", "detach", mount)
         verify_signature(installed)
+        checked = None
+        ui = home / "MC-验收-安装"
         for index in range(2):
             if index:
                 new = home / "移动后 App" / APP.name
@@ -139,6 +144,7 @@ def test_mac_install(dmg: Path, model: Path | None = None) -> None:
                     print(failure.read_text("utf-8"), flush=True)
                 raise
             data = json.loads(report.read_bytes())
+            validate_installed(data)
             if (
                 data["arch"] != "arm64"
                 or data["version"] != VERSION
@@ -157,24 +163,41 @@ def test_mac_install(dmg: Path, model: Path | None = None) -> None:
                     ][:3],
                 )
             print("Moved" if index else "Fresh", data, flush=True)
+            if not index and exercise_ui:
+                from .installed_checks import exercise
+
+                checked = exercise(executable, ui, env, download)
+                # Replace the entire app with a second copy. User storage stays external.
+                installed.rename(home / "prior.app")
+                run("ditto", APP, installed)
+            if index and checked:
+                from .installed_checks import reuse
+
+                reuse(executable, ui, env, checked)
         verify_signature(installed)
 
 
-def release(jar: Path | None = None, model: Path | None = None) -> Path:
+def release(
+    jar: Path | None = None,
+    model: Path | None = None,
+    *,
+    exercise_ui: bool = False,
+    download: bool = False,
+) -> Path:
     assemble(WORK / "downloads", jar)
     audit(APP)
     out = DIST / "release"
     out.mkdir(exist_ok=True)
     if MAC:
         installer = mac_installer(out)
-        test_mac_install(installer, model)
+        test_mac_install(installer, model, exercise_ui=exercise_ui or download, download=download)
     else:
         from .windows_setup import installer as windows_installer
         from .windows_setup import smoke
 
         arch = {"AMD64": "x64", "ARM64": "arm64"}[platform.machine()]
         installer = windows_installer(APP, VERSION, arch, out)
-        smoke(installer, model)
+        smoke(installer, model, exercise_ui=exercise_ui or download, download=download)
     inventory = out / f"{installer.stem}.cdx.json"
     shutil.copyfile(RESOURCES / "sbom.json", inventory)
     for attachment in (installer, inventory):
@@ -186,5 +209,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jar", type=Path, help="CI only: project JAR built from this checkout")
     parser.add_argument("--model", type=Path, help="Optional external GGUF for installed test")
+    parser.add_argument("--exercise-ui", action="store_true", help="Test the installed Mod manager")
+    parser.add_argument("--download", action="store_true", help="Test a full 3.03 GB Qt download")
     args = parser.parse_args()
-    release(args.jar, args.model)
+    release(args.jar, args.model, exercise_ui=args.exercise_ui, download=args.download)

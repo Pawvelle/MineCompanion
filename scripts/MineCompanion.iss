@@ -1,11 +1,12 @@
 ; Inno Setup 7.1.1. Windows on Arm emulates the x64 wizard only.
-#define ClientDir "{app}\versions\" + ReleaseVersion
+#define ClientDir "{app}\versions\" + PayloadVersion
 #define ClientExe ClientDir + "\MineCompanion.exe"
 
 [Setup]
 AppId=com.minecompanion.desktop
 AppName=MineCompanion
 AppVersion={#ReleaseVersion}
+AppVerName=MineCompanion {#ReleaseTag}
 AppPublisher=MineCompanion
 AppPublisherURL=https://github.com/Pawvelle/MineCompanion
 DefaultDirName={localappdata}\Programs\MineCompanion

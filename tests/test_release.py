@@ -25,7 +25,18 @@ def test_attachment_size_limit_and_hash(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "name", ["weights.GGuF", "interrupted.part", "memory.json", ".env", "renamed.bin"]
+    "name",
+    [
+        "weights.GGuF",
+        "interrupted.part",
+        "memory.json",
+        ".env",
+        ".env.local",
+        "world-1.json",
+        "credentials.key",
+        "client-v1-1.json",
+        "renamed.bin",
+    ],
 )
 def test_payload_rejects_private_or_model_files(tmp_path, name):
     assets = tmp_path / "Resources" / "models"
@@ -35,3 +46,16 @@ def test_payload_rejects_private_or_model_files(tmp_path, name):
     (assets / name).write_bytes(b"GGUF\x03\0\0\0" if name == "renamed.bin" else b"fixture")
     with pytest.raises(ValueError):
         audit(tmp_path)
+
+
+def test_installed_identity_rejects_stale_revision(tmp_path, monkeypatch):
+    import json
+
+    from scripts import freeze
+
+    monkeypatch.setattr(freeze, "RESOURCES", tmp_path)
+    identity = {"tag": freeze.TAG, "commit": "a" * 40, "clean": True}
+    (tmp_path / "build-info.json").write_text(json.dumps(identity))
+    freeze.validate_installed({"tag": freeze.TAG, "build": identity})
+    with pytest.raises(RuntimeError, match="staged build"):
+        freeze.validate_installed({"tag": freeze.TAG, "build": dict(identity, commit="b" * 40)})

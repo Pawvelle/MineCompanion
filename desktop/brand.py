@@ -1,6 +1,5 @@
 """MineCompanion artwork. The same vector paths feed Qt, Fabric and the ICNS."""
 
-import tomllib
 from functools import lru_cache
 
 from PySide6.QtCore import QRectF, Qt
@@ -8,9 +7,7 @@ from PySide6.QtGui import QColorSpace, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
 from companion.paths import resource_root
-
-with (resource_root() / "pyproject.toml").open("rb") as metadata:
-    APP_VERSION = tomllib.load(metadata)["project"]["version"]
+from companion.version import DISPLAY_VERSION as APP_VERSION  # noqa: F401
 
 ASSETS = resource_root() / "desktop/assets"
 MARK = ASSETS / "companion.svg"

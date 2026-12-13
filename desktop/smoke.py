@@ -14,12 +14,12 @@ from PySide6.QtWidgets import QApplication
 
 from companion.config import GameSettings, load_settings
 from companion.controller import ApplicationController
-from companion.paths import engine_path, resource_root, user_paths
+from companion.paths import engine_path, frozen, resource_root, user_paths
 from companion.processes import bridge, managed_process
 from companion.providers import check_model_connection
+from companion.version import TAG, VERSION
 
 from .app import Window
-from .brand import APP_VERSION
 from .discovery import check_bridge
 from .prism import mod_version
 
@@ -55,7 +55,9 @@ async def probe(model: str | None) -> dict:
         if not result.ok:
             raise RuntimeError(result.message)
     return dict(
-        version=APP_VERSION,
+        version=VERSION,
+        tag=TAG,
+        build=json.loads((resource_root() / "build-info.json").read_bytes()) if frozen() else None,
         arch=platform.machine(),
         qt=qVersion(),
         mod=version,
@@ -75,7 +77,26 @@ def smoke(args: list[str]) -> int:
         for index in (2, 3, 4, 0):
             window.navigation.button(index).click()
             app.processEvents()
-        result = asyncio.run(probe(args[0] if args else None))
+        if args and args[0].startswith("--ui-"):
+            from .acceptance import installed_ui
+
+            result = asyncio.run(probe(None))
+            result.update(installed_ui(window, args[0].removeprefix("--ui-")))
+        else:
+            imported = bool(args and user_paths().data.name == "MC-验收-外部引用")
+            if imported:
+                from .acceptance import _wait
+                from .profiles import load_profile
+
+                panel = window.local_models
+                _wait(lambda: panel.job is None)
+                model = Path(args[0]).resolve(strict=True)
+                panel.start("import_model", model)
+                _wait(lambda: panel.job is None)
+                if not panel.note or Path(load_profile().gguf_path).resolve() != model:
+                    raise RuntimeError("installed import failed")
+            result = asyncio.run(probe(args[0] if args else None))
+            result["imported"] = imported
     finally:
         window.close()
         end = time.monotonic() + 12

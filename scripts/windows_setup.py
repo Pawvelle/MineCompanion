@@ -12,7 +12,8 @@ import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from scripts.freeze import WORK, audit
+from companion.version import DISPLAY_VERSION, TAG
+from scripts.freeze import WORK, audit, validate_installed
 from scripts.stage_runtime import _verify_machine
 
 SCRIPT = Path(__file__).with_name("MineCompanion.iss").resolve()
@@ -90,6 +91,8 @@ def installer(app: Path, version: str, arch: str, out: Path) -> Path:
                 f"--output-dir={stage}",
                 f"--define=PackageName={name}",
                 f"--define=ReleaseVersion={version}",
+                f"--define=ReleaseTag={TAG}",
+                f"--define=PayloadVersion={DISPLAY_VERSION}",
                 f"--define=HostArchitecture={MACHINES[arch][2]}",
                 f"--define=PayloadRoot={app}",
                 f"--define=ProductIcon={icon}",
@@ -116,9 +119,7 @@ def _installed() -> bool:
         return False
 
 
-def _launch(folder: Path, home: Path, version: str, arch: str, model: Path | None = None) -> None:
-    client = folder / "versions" / version / "MineCompanion.exe"
-    _verify_machine(client, f"Windows-{MACHINES[arch][0]}")
+def _client_env(home: Path) -> dict[str, str]:
     env = {
         k: v
         for k, v in os.environ.items()
@@ -141,6 +142,13 @@ def _launch(folder: Path, home: Path, version: str, arch: str, model: Path | Non
         LOCALAPPDATA=str(home / "Local"),
         APPDATA=str(home / "Roaming"),
     )
+    return env
+
+
+def _launch(folder: Path, home: Path, version: str, arch: str, model: Path | None = None) -> None:
+    client = folder / "versions" / DISPLAY_VERSION / "MineCompanion.exe"
+    _verify_machine(client, f"Windows-{MACHINES[arch][0]}")
+    env = _client_env(home)
     report = home / "cache/smoke.json"
     report.unlink(missing_ok=True)
     failure = home / "smoke-error.txt"
@@ -153,6 +161,7 @@ def _launch(folder: Path, home: Path, version: str, arch: str, model: Path | Non
             print(failure.read_text("utf-8"), flush=True)
         raise
     info = json.loads(report.read_bytes())
+    validate_installed(info)
     if not (
         info.get("version") == version
         and info.get("arch", "").upper() == MACHINES[arch][0]
@@ -166,7 +175,13 @@ def _launch(folder: Path, home: Path, version: str, arch: str, model: Path | Non
     print("Windows installed smoke", info, flush=True)
 
 
-def smoke(installer_path: Path, model: Path | None = None) -> None:
+def smoke(
+    installer_path: Path,
+    model: Path | None = None,
+    *,
+    exercise_ui: bool = False,
+    download: bool = False,
+) -> None:
     """Run on a disposable Windows account. Never overlay a user's existing installation."""
     installer_path = installer_path.resolve(strict=True)
     match = PACKAGE.fullmatch(installer_path.name)
@@ -178,9 +193,11 @@ def smoke(installer_path: Path, model: Path | None = None) -> None:
         raise RuntimeError("Use a clean Windows account for installation tests")
     initial = installer_path
     if previous := os.getenv("MC_PREVIOUS_SETUP"):
+        if exercise_ui or download:
+            raise ValueError("Run the installed UI check separately from MC_PREVIOUS_SETUP")
         initial = Path(previous).resolve(strict=True)
         old = PACKAGE.fullmatch(initial.name)
-        if not old or old[2] != arch or old[1] == version:
+        if not old or old[2] != arch or initial.samefile(installer_path):
             raise ValueError("Expected a previous setup for the same architecture")
     with TemporaryDirectory(prefix="MineCompanion 安装 ") as tmp:
         root = Path(tmp)
@@ -199,20 +216,35 @@ def smoke(installer_path: Path, model: Path | None = None) -> None:
             home / "launcher-config.json": b"{}",
             home / "models/retained.gguf": b"retention fixture only",
         }
+        checked = None
+        ui = root / "MC-验收-安装"
+        client = folder / "versions" / DISPLAY_VERSION / "MineCompanion.exe"
         try:
             subprocess.run([initial, *args], cwd=root, check=True, timeout=600)
             if not _installed():
                 raise RuntimeError("Missing current-user uninstall registration")
             if initial == installer_path:
                 _launch(folder, home, version, arch)
+                if exercise_ui:
+                    from scripts.installed_checks import exercise
+
+                    checked = exercise(client, ui, _client_env(ui), download)
+                    if checked:
+                        profile = ui / "launcher-config.json"
+                        sentinels[profile] = profile.read_bytes()
             for file, data in sentinels.items():
                 file.parent.mkdir(exist_ok=True)
-                file.write_bytes(data)
+                if not file.exists():
+                    file.write_bytes(data)
             print("Testing", "repair" if initial == installer_path else "upgrade", flush=True)
             subprocess.run([installer_path, *args], cwd=root, check=True, timeout=600)
             if any(file.read_bytes() != data for file, data in sentinels.items()):
                 raise RuntimeError("Installation changed user data")
             _launch(folder, home, version, arch, model)
+            if checked:
+                from scripts.installed_checks import reuse
+
+                reuse(client, ui, _client_env(ui), checked)
         finally:
             if (uninstaller := folder / "unins000.exe").is_file():
                 subprocess.run([uninstaller, *SILENT], cwd=root, check=True, timeout=600)
@@ -227,4 +259,10 @@ def smoke(installer_path: Path, model: Path | None = None) -> None:
             raise RuntimeError("Uninstall left the client installed")
         if any(file.read_bytes() != data for file, data in sentinels.items()):
             raise RuntimeError("Uninstall changed user data")
+        if checked:
+            from companion.model_store import ModelSpec
+            from scripts.freeze import sha256
+
+            if sha256(checked) != ModelSpec.read().sha256:
+                raise RuntimeError("Uninstall changed verified weights")
         print("Windows uninstall and data retention passed", flush=True)

@@ -89,6 +89,7 @@ def test_mock_install_sequence(tmp_path, monkeypatch, upgrade):
         path.write_bytes(b"mock")
         return path.resolve()
 
+    monkeypatch.setattr(setup, "validate_installed", lambda info: None)
     target = fixture("0.2.0")
     model = tmp_path / "模型 fixture.gguf" if upgrade else None
     if model:
@@ -137,7 +138,7 @@ def test_mock_install_sequence(tmp_path, monkeypatch, upgrade):
         else:
             assert "/NOICONS" in args and "/NORESTART" in args
             folder = Path(next(arg[5:] for arg in args if str(arg).startswith("/DIR=")))
-            path = folder / "versions" / setup.PACKAGE.fullmatch(exe.name)[1]
+            path = folder / "versions" / (setup.DISPLAY_VERSION if exe == target else "0.1.0")
             path.mkdir(parents=True, exist_ok=True)
             (path / "MineCompanion.exe").write_bytes(mock_pe(0x8664))
             (folder / "unins000.exe").write_bytes(b"mock")

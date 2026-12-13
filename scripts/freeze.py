@@ -8,11 +8,11 @@ import plistlib
 import shutil
 import subprocess
 import sys
-import tomllib
 from pathlib import Path
 
+from companion.version import TAG, VERSION
+
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["version"]
 WORK = ROOT / "build/distribution"
 DIST = ROOT / "dist"
 MAC = sys.platform == "darwin"
@@ -136,6 +136,7 @@ def freeze() -> None:
         data = plistlib.loads(info.read_bytes())
         data.update(
             CFBundleVersion=VERSION,
+            MineCompanionRelease=TAG,
             CFBundleShortVersionString=VERSION,
             CFBundleDisplayName="MineCompanion",
             LSMinimumSystemVersion="15.0",
@@ -153,6 +154,14 @@ def audit(app: Path) -> None:
             name
             in {
                 ".env",
+                "internal.key",
+                "microsoft",
+                "launcher.lock",
+                "companion-skin.json",
+                "memory.json.d",
+                "launcher_accounts.json",
+                "accounts.json",
+                "usercache.json",
                 ".local",
                 ".git",
                 "memory.json",
@@ -163,6 +172,8 @@ def audit(app: Path) -> None:
                 "worlds",
             }
             or name.endswith((".part", ".log", ".local.yaml", ".pfx", ".p12", "-sources.jar"))
+            or name.startswith((".env.", "world-", "client-v1-", ".minecompanion-"))
+            or name.endswith((".key", ".local.yml", ".jks", ".age"))
             or ".gguf" in name
         ):
             raise ValueError(f"Private or unexpected resource: {path}")
@@ -177,6 +188,12 @@ def audit(app: Path) -> None:
 def sha256(path: Path) -> str:
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def validate_installed(info: dict) -> None:
+    expected = json.loads((RESOURCES / "build-info.json").read_bytes())
+    if info.get("tag") != TAG or info.get("build") != expected or expected["tag"] != TAG:
+        raise RuntimeError("Installed application does not match the staged build")
 
 
 def assemble(cache: Path, jar: Path | None = None) -> None:
@@ -206,6 +223,13 @@ def assemble(cache: Path, jar: Path | None = None) -> None:
     shutil.copyfile(jar, RESOURCES / "client-mod/build/libs" / jar.name)
     stage_bridge(RESOURCES / "bridge")
     copy_resources()
+    commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    dirty = subprocess.check_output(["git", "status", "--porcelain"], cwd=ROOT)
+    if os.getenv("GITHUB_ACTIONS") and (dirty or commit != os.environ["GITHUB_SHA"]):
+        raise ValueError("Unexpected source revision or modified files on CI")
+    provenance = dict(tag=TAG, commit=commit, clean=not bool(dirty))
+    (RESOURCES / "build-info.json").write_text(json.dumps(provenance), "utf-8")
+    print("Build identity", provenance, flush=True)
     generate(RESOURCES)
     if not MAC:
         from scripts.windows_runtime import prepare

@@ -111,6 +111,7 @@ def test_reopen_resume_or_restart_on_200(tmp_path, ignore_range):
     assert m.scan().state == State.PAUSED
     assert m.snapshot.completed == 5
     assert m.download().state == State.INSTALLED
+    assert m.accepted_offset == (0 if ignore_range else 5)
     assert m.target.read_bytes() == DATA and not m.partial.exists()
 
 

@@ -223,6 +223,7 @@ class ModelStore:
         self._stop = threading.Event()
         self._cancel = False
         self._transport = transport
+        self.accepted_offset: int | None = None
 
     @property
     def target(self) -> Path:
@@ -486,6 +487,7 @@ class ModelStore:
 
     @_operation
     def download(self) -> Snapshot:
+        self.accepted_offset = None
         self._set(State.QUEUED)
         if self.target.exists(follow_symlinks=False):
             return self._inspect()
@@ -550,6 +552,10 @@ class ModelStore:
             if offset and self._size() != offset:
                 raise ValueError("unsafe")
             _regular(self.partial)
+            # The first accepted response distinguishes resuming a saved partial
+            # from silently restarting when a CDN returns a full 200 response.
+            if self.accepted_offset is None or offset == 0:
+                self.accepted_offset = offset
             start = time.monotonic()
             sample_time, sample_count = start, offset
             speed = 0.0
