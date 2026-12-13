@@ -56,15 +56,15 @@ MineCompanion plays alongside you as a separate character in **Minecraft Java Ed
 
 ## Download
 
-**[GitHub Releases](https://github.com/Pawvelle/MineCompanion/releases) has no public installers for v0.2.0-preview.1.** Redistribution rights for several bundled components remain unresolved. See the [preview notes](docs/release-0.2.0-preview.1.md) and [licensing details](docs/DISTRIBUTION_LICENSES.md#unresolved-redistribution-rights).
+**[Download v0.2.0-preview.1](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1)** · [Course walkthrough](docs/COURSE_ACCEPTANCE.md#english-quick-check) · [Release notes](docs/release-0.2.0-preview.1.md#english) · [SHA-256 checksums](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/SHA256SUMS)
 
 The same standalone app targets all three platforms. It includes the local inference engine, Minecraft client mod and Fabric API. **Model weights are a separate, optional download.** You can open the app offline without a model, Conda, Python, Node.js or a terminal. Minecraft and its launcher are separate.
 
-| Computer | Internal preview build |
+| Computer | Preview installer |
 | --- | --- |
-| Mac with Apple silicon, macOS 15 or later | `MineCompanion-0.2.0-macOS-arm64.dmg` |
-| Windows 11 on Intel or AMD, x64 | `MineCompanion-0.2.0-Windows-x64-Setup.exe` |
-| Windows 11 on Arm, ARM64 | `MineCompanion-0.2.0-Windows-arm64-Setup.exe` |
+| Mac with Apple silicon, macOS 15 or later | [MineCompanion-0.2.0-macOS-arm64.dmg](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-macOS-arm64.dmg) |
+| Windows 11 on Intel or AMD, x64 | [MineCompanion-0.2.0-Windows-x64-Setup.exe](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-Windows-x64-Setup.exe) |
+| Windows 11 on Arm, ARM64 | [MineCompanion-0.2.0-Windows-arm64-Setup.exe](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-Windows-arm64-Setup.exe) |
 
 ### macOS
 
@@ -72,7 +72,7 @@ Check **Apple menu → About This Mac** for an Apple M-series chip. Open the dis
 
 ### Windows
 
-Check **Settings → System → About → System type**. Run the matching setup wizard for your user account, choose whether to add a desktop shortcut, then open **MineCompanion** from Start. On Arm, Windows emulates the x64 installer. The app and bundled runtimes target native ARM64.
+Check **Settings → System → About → System type**. Run the matching setup wizard for your user account, choose whether to add a desktop shortcut, then open **MineCompanion** from Start. If the system runtime is missing, Setup offers to download and verify Microsoft Visual C++ directly from Microsoft. Review its terms and follow the prompts. Windows may request administrator approval or a restart. On Arm, Windows emulates the x64 installer. The app and bundled runtimes target native ARM64.
 
 The installers are unsigned. [Microsoft Defender SmartScreen](https://learn.microsoft.com/en-us/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen/) may warn about an unfamiliar app. Keep it enabled. Both architectures have been tested on hosted runners. Windows 11 consumer hardware still needs testing.
 
@@ -103,6 +103,8 @@ Select **保存并返回** (Save and return). If a companion is already running,
 3. Click **安装或修复** (Install or repair) if offered. MineCompanion backs up replaced files and checks the bundled client mod and Fabric API. Click **重新检查** to check again after changes.
 4. Start the same instance and enter a single-player world. On a trusted network, choose **Esc → Open to LAN → Start LAN World**. Repeat each time you reopen the world. Cheats are unnecessary.
 5. Check the detected player and model. If the world requires authentication, select **设置 → 游戏连接 → 微软账号** and use a separate licensed Minecraft account for your companion. Click **启动伙伴** (Start) and follow any Microsoft sign-in prompts. Once the companion joins, close the Minecraft menus and press **G**.
+
+**Connect to the internet for first companion startup.** The app downloads and verifies [three components](docs/BRIDGE_LICENSES.md) directly from npm. Allow about 27 MB of traffic and 600 MB of free space. The app reuses this installation.
 
 Use the default offline LAN option only where the server allows offline identities and bots. Offline model inference does not change Minecraft's account requirements.
 
@@ -168,5 +170,7 @@ The [launcher](desktop/) reads local world information from the [Fabric client](
 **Research.** We studied [Numen AI](https://github.com/Dwinovo/minecraft-numen) and [Baritone](https://github.com/cabaletta/baritone) for interaction and navigation. The runtime design draws on research into [LangChain](https://github.com/langchain-ai/langchain), [LangGraph](https://github.com/langchain-ai/langgraph), [OpenAI Agents SDK](https://github.com/openai/openai-agents-python), [AutoGen](https://github.com/microsoft/autogen), [CrewAI](https://github.com/crewAIInc/crewAI), [Pydantic AI](https://github.com/pydantic/pydantic-ai) and [Google ADK](https://github.com/google/adk-python). These projects are research references only. [Papers and design notes](docs/agent-v3/situated-research.md)
 
 ## License
+
+This release uses Qt, PySide6 and Shiboken 6.11.1 under LGPLv3. You may replace these shared libraries with compatible modified versions and reverse engineer the application to debug your changes.
 
 MineCompanion is released under the [MIT License](LICENSE). Third-party components retain their own licenses. See [distribution notices and source information](docs/DISTRIBUTION_LICENSES.md). This unofficial project is independent of Mojang and Microsoft and is neither sponsored nor endorsed by them.

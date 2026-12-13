@@ -4,7 +4,7 @@ Ported and adapted from Mindcraft `src/utils/mcdata.js`
 (commit e1c1fc3ffa481506c2445fc639e16dba504b5920, MIT License) and
 MineDojo flat inventory / lifestats observation structures
 (commit 2731bc27394269643b43828d9db8ab3a364601f0, MIT License).
-Reads the locked `minecraft-data` 26.1 JSON datasets bundled under `bridge/node_modules`.
+Reads the locked `minecraft-data` 26.1 JSON datasets from the user cache or development install.
 """
 
 from __future__ import annotations
@@ -16,12 +16,14 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
 
+from .bridge_resources import DATA, installed_dir
 from .config import ROOT
 from .localization import installed_names
+from .paths import frozen
 
 MCDATA_PC_DIR = (
-    ROOT / "bridge" / "node_modules" / "minecraft-data" / "minecraft-data" / "data" / "pc"
-)
+    installed_dir() / DATA if frozen() else ROOT / "bridge" / "node_modules" / "minecraft-data"
+) / "minecraft-data" / "data" / "pc"
 
 TOOL_TIERS: tuple[str, ...] = (
     "wooden",
@@ -580,7 +582,7 @@ def _minimal_fallback_data() -> GameData:
 
 @lru_cache(maxsize=4)
 def load_game_data(version: str = "26.1") -> GameData:
-    """Load and cache Minecraft game data from bundled `minecraft-data` JSON files."""
+    """Load and cache Minecraft game data from installed `minecraft-data` JSON files."""
     candidates = [MCDATA_PC_DIR / version]
     if MCDATA_PC_DIR.is_dir():
         for entry in sorted(MCDATA_PC_DIR.iterdir(), reverse=True):

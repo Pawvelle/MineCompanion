@@ -4,7 +4,6 @@ import hashlib
 import json
 import os
 import platform
-import re
 import shutil
 import sysconfig
 import tarfile
@@ -13,6 +12,8 @@ from tempfile import NamedTemporaryFile
 from zipfile import ZipFile
 
 import httpx
+
+from scripts import build_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 NODE_VERSION = "22.23.5"
@@ -33,7 +34,6 @@ NODE_ASSETS = {
 }
 FABRIC_VERSION = "0.145.1+26.1"
 FABRIC_SHA256 = "f80ee0909d820649d5b1b31c74f2ebd503530a0ed163447a4a5779b9fbe8716e"
-# b13065 Windows archives include LLVM's notice but omit the project's MIT license.
 LLAMA_LICENSE_SHA256 = "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d"
 
 
@@ -112,80 +112,40 @@ def _stage_node(runtime: Path, notices: Path, cache: Path, target: str) -> None:
     _verify_machine(node, target)
 
 
-def _mac_engine(source: Path, tag: str, engine: Path, notices: Path) -> None:
-    # Mach-O uses @loader_path. Preserve the original sibling symlink chains.
-    library = re.compile(r"lib(ggml(-[a-z]+)?|llama(-common)?|mtmd)(\.\d+)*\.dylib")
-    required = {"llama-server", "libllama-server-impl.dylib"}
-    links = {}
-    with tarfile.open(source) as files:
-        for member in files:
-            name = member.name.removeprefix(f"llama-{tag}/")
-            if name == "LICENSE":
-                out = notices / "llama.txt"
-            elif name in required or library.fullmatch(name):
-                out = engine / name
-            else:
-                continue
-            if member.issym() and library.fullmatch(name) and library.fullmatch(member.linkname):
-                links[out] = member.linkname
-            elif member.isfile():
-                with files.extractfile(member) as src, out.open("xb") as dst:
-                    shutil.copyfileobj(src, dst)
-                if out.parent == engine:
-                    out.chmod(0o755)
-            else:
-                raise ValueError(f"Unexpected archive member: {name}")
-    for link, name in links.items():
-        link.symlink_to(name)
-    required |= {"libggml-cpu.1.dylib", "libggml-metal.1.dylib", "libllama.1.dylib"}
-    if not all((engine / name).is_file() for name in required):
-        raise ValueError("Incomplete macOS llama.cpp archive")
-
-
-def _windows_engine(source: Path, tag: str, engine: Path, notices: Path, cache: Path) -> None:
-    license_file = _fetch(
-        f"https://raw.githubusercontent.com/ggml-org/llama.cpp/{tag}/LICENSE",
-        cache / f"llama-{tag}-LICENSE",
-        LLAMA_LICENSE_SHA256,
-    )
-    shutil.copyfile(license_file, notices / "llama.txt")
-    with ZipFile(source) as files:
-        (notices / "llvm-openmp.txt").write_bytes(files.read("LICENSE-LLVM-OpenMP"))
-        names = {
-            "llama-server.exe",
-            "llama-server-impl.dll",
-            "llama.dll",
-            "llama-common.dll",
-            "ggml.dll",
-            "ggml-base.dll",
-            "ggml-rpc.dll",
-            "mtmd.dll",
-            "libomp.dll",
-            "ggml-cpu.dll" if source.name.endswith("arm64.zip") else "ggml-cpu-x64.dll",
-        }
-        names.update(n for n in files.namelist() if re.fullmatch(r"ggml-cpu-[a-z0-9]+\.dll", n))
-        for name in sorted(names):
-            with files.open(name) as src, (engine / name).open("xb") as dst:
-                shutil.copyfileobj(src, dst)
-
-
 def _stage_engine(runtime: Path, notices: Path, cache: Path, target: str) -> None:
-    manifest = json.loads((ROOT / "runtime/manifest.json").read_bytes())
-    tag = manifest["tag"]
-    suffix, digest = manifest["assets"][target]
-    archive = f"llama-{tag}-bin-{suffix}"
-    url = f"https://github.com/ggml-org/llama.cpp/releases/download/{tag}/{archive}"
-    source = _fetch(url, cache / archive, digest)
+    # The developer setup may still use upstream executables. Only the audited
+    # source build belongs in a desktop distribution.
+    tag = json.loads((ROOT / "runtime/manifest.json").read_bytes())["tag"]
+    if tag != build_engine.TAG:
+        raise ValueError("Review the engine source and notices before changing the release tag")
+    archive = _fetch(
+        build_engine.SOURCE_URL,
+        cache / "licenses" / f"llama-{tag}.tar.gz",
+        build_engine.SOURCE_SHA256,
+    )
+    work = cache.resolve().parent / "engine" / f"{target}-{tag}"
+    if work.resolve().is_relative_to(runtime.parent.resolve()):
+        raise ValueError("Keep the engine build outside the payload")
+    binary, license_file = build_engine.build(archive, work, target)
+    if _sha256(license_file) != LLAMA_LICENSE_SHA256:
+        raise ValueError("Review the new llama.cpp license before distribution")
     engine = runtime / "llama"
     engine.mkdir()
-    if target == "Darwin-arm64":
-        _mac_engine(source, tag, engine, notices)
-    else:
-        _windows_engine(source, tag, engine, notices, cache)
-    if _sha256(notices / "llama.txt") != LLAMA_LICENSE_SHA256:
-        raise ValueError("Review the new llama.cpp license before distribution")
-    for binary in engine.iterdir():
-        _verify_machine(binary, target)
+    server = engine / ("llama-server" if target == "Darwin-arm64" else "llama-server.exe")
+    shutil.copyfile(binary, server)
+    server.chmod(0o755)
+    _verify_machine(server, target)
+    shutil.copyfile(license_file, notices / "llama.txt")
+    identity = {
+        "tag": tag,
+        "commit": build_engine.COMMIT,
+        "source_sha256": build_engine.SOURCE_SHA256,
+        "target": target,
+        "sha256": _sha256(server),
+        "hash_scope": "llama-server before application signing",
+    }
+    with (runtime.parent / "runtime-manifest.json").open("x", encoding="utf-8") as stream:
+        json.dump(identity, stream, indent=2)
 
 
 def _stage_fabric(destination: Path, notices: Path, cache: Path) -> None:
@@ -227,8 +187,8 @@ def stage_runtime(destination: Path, cache: Path) -> None:
     notices = destination / "licenses"
     runtime = destination / "runtime"
     notices.mkdir(exist_ok=True)
-    for component in ("node", "llama", "llvm-openmp", "fabric-api"):
-        if (notices / f"{component}.txt").is_symlink():
+    for component in ("node.txt", "llama.txt", "ENGINE_LICENSES.md", "fabric-api.txt"):
+        if (notices / component).is_symlink():
             raise ValueError(f"Unexpected symlink in licenses: {component}")
     runtime.mkdir()
     _stage_node(runtime, notices, cache, target)

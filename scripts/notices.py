@@ -20,6 +20,7 @@ from zipfile import ZipFile
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
+from companion.bridge_resources import EXTERNAL
 from scripts.stage_runtime import FABRIC_VERSION, NODE_VERSION, _fetch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -115,7 +116,11 @@ def _qt_inventory(root: Path) -> list[str]:
                     entry.stem,
                 ):
                     review.append(f"Qt · Check corresponding source for {relative}")
-            elif entry.suffix == ".dll" and not entry.name.lower().startswith("q"):
+            elif (
+                entry.suffix == ".dll"
+                and not entry.name.lower().startswith("q")
+                and entry.name.lower() != "pyside6.abi3.dll"
+            ):
                 review.append(f"Qt · Check additional native library {relative}")
     (root / "licenses/qt-deployed.txt").write_text(
         "\n".join(sorted(files)) + "\n", encoding="utf-8"
@@ -324,6 +329,15 @@ def _npm_notices(bridge: Path, folder: Path) -> list[dict]:
                     author = author.get("name", "")
                 if author:
                     output.write(f"Published author · {author.split(' <')[0]}\n\n".encode())
+            if relative in EXTERNAL and declared in ("BSD", "MIT"):
+                packages[-1].update(
+                    scope="required",
+                    description="Direct first-use download from npm. See BRIDGE_LICENSES.md.",
+                    properties=[{"name": "minecompanion:delivery", "value": "user-download"}],
+                )
+                if name == "minecraft-data":
+                    packages[-1]["licenses"][0]["license"]["name"] = "MIT (wrapper), mixed data"
+                output.write(b"External download only. See BRIDGE_LICENSES.md for terms.\n")
             texts = [
                 file
                 for file in sorted(package.iterdir())
@@ -346,18 +360,11 @@ def _npm_notices(bridge: Path, folder: Path) -> list[dict]:
                 if spec not in NPM_CREDITS:
                     review.append(f"{spec} · MIT declared. Review the new release's attribution.")
                 if spec == "minecraft-data@3.119.0":
-                    review.append(
-                        f"{spec} · Verify rights to wiki-derived data and game text "
-                        "including pc/26.1/language.json. See DISTRIBUTION_LICENSES.md."
-                    )
-                    readme = package / "minecraft-data/README.md"
-                    if readme.is_file():
-                        output.write(b"\n\n=== minecraft-data submodule ===\n")
-                        output.write(readme.read_bytes())
+                    review.append(f"{spec} · External. MIT wrapper only. See BRIDGE_LICENSES.md.")
             elif declared == "CC0-1.0":
                 output.write((folder / "CC0-1.0.txt").read_bytes())
             elif declared == "BSD" and name == "vec3":
-                issue = f"{spec} · BSD variant and text missing. Confirm before redistribution."
+                issue = f"{spec} · External. BSD variant unspecified. See BRIDGE_LICENSES.md."
                 review.append(issue)
                 output.write(issue.encode())
             else:
@@ -504,6 +511,7 @@ LLAMA_COMMENTS = {
     "common/base64.hpp": (2, 25),
     "ggml/src/ggml-cpu/llamafile/sgemm.cpp": (1, 21),
     "vendor/cpp-httplib/httplib.h": (4, 5),
+    "vendor/hash/xxhash/xxhash.c": (1, 28),
     "vendor/hash/sha1/sha1.c": (2, 4),
     "vendor/hash/sha256/sha256.c": (1, 3),
     "vendor/miniaudio/miniaudio.h": (96906, 96948),
@@ -549,8 +557,10 @@ def _llama_notices(folder: Path) -> None:
                         if line.startswith((b"// SPDX-", b"// MIT licensed. Copyright"))
                     )
                 )
-            elif not path.endswith(".cmake") and re.match(
-                r"licen[cs]e|notice|copying", Path(path).name, re.I
+            elif (
+                (path == "LICENSE" or path.startswith(("vendor/", "licenses/")))
+                and not path.endswith(".cmake")
+                and re.match(r"licen[cs]e|notice|copying", Path(path).name, re.I)
             ):
                 data = files.extractfile(file).read()
             else:
@@ -600,6 +610,8 @@ def generate(root: Path) -> None:
     folder.mkdir(exist_ok=True)
     for file in ("LICENSE", "docs/THIRD_PARTY_NOTICES.md", "docs/DISTRIBUTION_LICENSES.md"):
         shutil.copyfile(ROOT / file, folder / Path(file).name)
+    for document in ("BRIDGE_LICENSES.md", "ENGINE_LICENSES.md", "WINDOWS_LICENSES.md"):
+        shutil.copyfile(ROOT / "docs" / document, folder / document)
     _qt_notices(folder)
     _llama_notices(folder)
     _portable_notices(folder)
@@ -612,20 +624,16 @@ def generate(root: Path) -> None:
     with (folder / "REVIEW.txt").open("a", encoding="utf-8") as review:
         for issue in _qt_inventory(root):
             review.write(issue + "\n")
-        review.write(
-            "llama.cpp · Reconcile the release build's embedded UI and static libraries "
-            "against llama-vendors.txt before redistribution.\n"
-        )
+        review.write("llama.cpp · Source build without web assets. See ENGINE_LICENSES.md.\n")
         if sys.platform == "win32":
-            review.write(
-                "Microsoft Visual C++ · Verify distributor eligibility and provenance "
-                "of each CRT binary under the applicable Visual Studio REDIST terms.\n"
-            )
-        if not (folder / "portable-python.txt").exists():
-            review.write(
-                "CPython · Reconcile platform library versions and notices against the "
-                "build interpreter's distribution, including OpenSSL.\n"
-            )
+            from scripts.windows_python_notices import generate as windows_python
+            from scripts.windows_runtime import redist_component
+
+            components.extend(windows_python(root))
+            components.append(redist_component())
+            review.write("Microsoft VC++ · System prerequisite. See WINDOWS_LICENSES.md.\n")
+        elif not (folder / "portable-python.txt").exists():
+            review.write("CPython · Check interpreter library notices before distribution.\n")
     project = tomllib.loads((root / "pyproject.toml").read_text("utf-8"))["project"]
     product = _component("MineCompanion", project["version"], "MIT", "application")
     bom = {

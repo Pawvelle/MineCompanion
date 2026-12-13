@@ -1,7 +1,6 @@
-"""Verify the Windows onedir build and stage only audited, app-local release CRT files."""
+"""Audit native Windows payloads. Let Microsoft supply the external release CRT."""
 
 import hashlib
-import json
 import platform
 import re
 from importlib.metadata import distribution
@@ -27,25 +26,81 @@ CRT = {
         "vcruntime140_1.dll": "e4d7ea5f4f4ff6d0c208e693853617cdef0ad71cfe5dd5c3ae16c8a6b64c18ea",
     },
 }
-CRT_PATTERN = re.compile(r"(msvcp|vcruntime|concrt|vccorlib|vcamp|vcomp)\d.*\.dll")
-CRT_VERSION = {"Windows-AMD64": "14.44.35211.0", "Windows-ARM64": "14.41.34120.0"}
+CRT_PATTERN = re.compile(
+    r"(?:msvcp|msvcr|vcruntime|concrt|vccorlib|vcamp|vcomp|vccor|vcruntime_threads)"
+    r"\d[\w.-]*\.dll",
+    re.IGNORECASE,
+)
+EXCLUDED = re.compile(
+    r"(?:(?:msvcrt[d]?|ucrtbase[d]?|api-ms-win-crt-[\w.-]+|opengl32sw)\.dll"
+    r"|vc[_-]?redist[\w.-]*\.(?:exe|msi))",
+    re.IGNORECASE,
+)
+# Direct targets of Microsoft's https://aka.ms/vc14/vc_redist.{x64,arm64}.exe.
+# Record complete unmodified installer hashes, never ship or extract the installers.
+REDIST_VERSION = "14.52.37025.0"
+REDIST_HASHES = {
+    "x64": "7aca0477c32519e54d888102ecf02495c8c05f83d61858a73bf75958ddc29835",
+    "arm64": "d7396db95be3a5f0bc93e02bd915c856081dd5fed9f231a7065f26c57f60adac",
+}
 
 
-def _stage_crt(internal: Path, target: str, source: Path) -> None:
-    engine = internal / "runtime/llama"
+def redist_url(arch: str) -> str:
+    return (
+        "https://download.visualstudio.microsoft.com/download/pr/"
+        f"abe25094-a33b-4d5d-8ada-f9e2e1bdd7a0/{REDIST_HASHES[arch].upper()}/VC_redist.{arch}.exe"
+    )
+
+
+def redist_component() -> dict:
+    arch = {"AMD64": "x64", "ARM64": "arm64"}[platform.machine().upper()]
+    return {
+        "type": "application",
+        "name": f"Microsoft Visual C++ Redistributable ({arch})",
+        "version": REDIST_VERSION,
+        "description": (
+            "External prerequisite. This is the direct Microsoft download for missing "
+            "runtimes. A compatible system installation can be reused."
+        ),
+        "hashes": [{"alg": "SHA-256", "content": REDIST_HASHES[arch]}],
+        "externalReferences": [{"type": "distribution", "url": redist_url(arch)}],
+        "licenses": [{"license": {"name": "Microsoft Visual C++ Redistributable terms"}}],
+    }
+
+
+def _verify_wheel(target: str, source: Path) -> None:
+    # Detect changes to the dependency baseline even though no CRT is copied.
     for name, digest in CRT[target].items():
-        data = (source / name).read_bytes()
-        if hashlib.sha256(data).hexdigest() != digest:
+        path = source / name
+        if path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
             raise ValueError(f"Unverified {target} CRT: {name}")
-        # PyInstaller can collect a host DLL under a different case or subdirectory.
-        # Synchronize every copy so load order cannot select the wrong revision.
-        targets = {internal / name, *internal.rglob(name)}
-        if name not in {"msvcp140_1.dll", "msvcp140_2.dll"}:
-            targets.add(engine / name)
-        for path in targets:
-            if path.is_symlink() or not path.resolve().is_relative_to(internal.resolve()):
-                raise ValueError(f"Unsafe CRT target: {path}")
-            path.write_bytes(data)
+        _verify_machine(path, target)
+
+
+def _excluded(path: Path) -> bool:
+    return bool(CRT_PATTERN.fullmatch(path.name) or EXCLUDED.fullmatch(path.name))
+
+
+def reject_bundled_crt(app: Path) -> None:
+    for path in app.rglob("*"):
+        if _excluded(path):
+            raise ValueError(f"Forbidden app-local runtime or optional renderer: {path}")
+
+
+def _remove_collected(app: Path) -> None:
+    if app.is_symlink() or app.is_junction() or not (app / "_internal").is_dir():
+        raise ValueError("Expected an ordinary onedir staging directory")
+    for path in app.rglob("*"):
+        if not _excluded(path):
+            continue
+        if (
+            path.is_symlink()
+            or not path.is_file()
+            or not path.resolve().is_relative_to(app.resolve())
+        ):
+            raise ValueError(f"Unsafe CRT target: {path}")
+        path.unlink()
+    reject_bundled_crt(app)
 
 
 def _imports(path: Path) -> set[str]:
@@ -66,7 +121,7 @@ def _imports(path: Path) -> set[str]:
 
 
 def _audit(app: Path, target: str) -> None:
-    internal = app / "_internal"
+    reject_bundled_crt(app)
     required = {
         "minecompanion.exe",
         "qwindows.dll",
@@ -83,44 +138,23 @@ def _audit(app: Path, target: str) -> None:
         name = binary.name.lower()
         required.discard(name)
         _verify_machine(binary, target)
-        if CRT_PATTERN.fullmatch(name):
-            if hashlib.sha256(binary.read_bytes()).hexdigest() != CRT[target].get(name):
-                raise ValueError(f"Unaudited runtime: {binary}")
-        # The windowed bootloader cannot rely on _internal before Python loads.
-        # The Node and llama helpers are separate processes with their own search roots.
-        location = binary.parent if binary.is_relative_to(internal / "runtime") else internal
-        if binary.parent == app:
-            location = app
         for dependency in _imports(binary):
-            if CRT_PATTERN.fullmatch(dependency) and not (location / dependency).is_file():
-                raise ValueError(f"Missing app-local {dependency} for {binary}")
+            if not CRT_PATTERN.fullmatch(dependency):
+                continue
+            if binary.parent == app:
+                raise ValueError(f"Bootloader requires unexpected CRT: {dependency}")
+            if dependency not in CRT[target]:
+                raise ValueError(f"Unreviewed CRT import: {dependency} in {binary.name}")
     if required:
         raise ValueError(f"Missing Windows components: {sorted(required)}")
 
 
 def prepare(app: Path) -> None:
-    """Called on Windows after PyInstaller, resource staging and SBOM generation."""
-    target = f"{platform.system()}-{platform.machine()}"
+    """Run on Windows after freezing and staging, before collecting notices."""
+    target = f"Windows-{platform.machine().upper()}"
     package = distribution("shiboken6")
     if target not in CRT or package.version != "6.11.1":
-        raise ValueError("Review the Windows CRT pins for the target and Shiboken version")
-    internal = app / "_internal"
-    _stage_crt(internal, target, Path(package.locate_file("shiboken6")))
+        raise ValueError("Review Windows CRT imports and the Shiboken version")
+    _verify_wheel(target, Path(package.locate_file("shiboken6")))
+    _remove_collected(app)
     _audit(app, target)
-    sbom = internal / "sbom.json"
-    data = json.loads(sbom.read_bytes())
-    with (internal / "licenses/inventory.tsv").open("a", encoding="utf-8") as inventory:
-        for name, digest in CRT[target].items():
-            version = CRT_VERSION[target]
-            license_name = "Microsoft Visual Studio redistribution terms"
-            inventory.write(f"{name}\t{version}\t{license_name}\trequired\n")
-            data["components"].append(
-                {
-                    "type": "library",
-                    "name": name,
-                    "version": version,
-                    "hashes": [{"alg": "SHA-256", "content": digest}],
-                    "licenses": [{"license": {"name": license_name}}],
-                }
-            )
-    sbom.write_text(json.dumps(data, indent=2) + "\n", "utf-8")

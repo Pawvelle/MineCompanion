@@ -1,14 +1,15 @@
 # 变更记录
 
-## v0.2.0-preview.1 · 候选版本，尚未发布
+## v0.2.0-preview.1 · 2026-12-13 · 预览版
 
-安装程序版本为 `0.2.0`。部分组件的再分发授权仍待确认，暂无公开安装包。详见[候选版说明](docs/release-0.2.0-preview.1.md#简体中文)。
+安装程序版本为 `0.2.0`。[下载安装包](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1) · [发行说明](docs/release-0.2.0-preview.1.md#简体中文)。
 
 - 统一桌面客户端，按系统与处理器打包。内置 Agent、Qt、Bridge、推理引擎、伙伴 Mod 和 Fabric API。
+- 首次连接时从 npm 直接获取并校验三个连接组件。Windows 缺少运行库时由安装向导从微软获取。推理引擎使用同一上游提交构建，移除内嵌网页和额外的 TLS 组件。
 - 新增默认模型按需下载、暂停续传、校验、导入和目录迁移。安装包不包含权重。
 - 配置和记忆与安装目录分离。在线密钥按供应商和服务地址隔离，升级后请核对地址并重新输入。旧凭据保持原状。
 - 支持检测或手选游戏实例，安装、更新及校验伙伴 Mod 与 Fabric API。更新前备份旧文件，回滚时保留其他程序刚刚修改的文件。
-- 支持 macOS Apple Silicon 和 Windows x64、ARM64 的候选构建，附组件清单及 SHA-256 校验文件。见[构建说明](docs/DISTRIBUTION.md)。
+- 支持 macOS Apple Silicon 和 Windows x64、ARM64 的预览版，附组件清单及 SHA-256 校验文件。见[构建说明](docs/DISTRIBUTION.md)。
 
 ## v0.1.0 · 2026-12-13
 

@@ -4,9 +4,9 @@ MineCompanion uses Qt, PySide6 and Shiboken under the GNU Lesser General Public
 License version 3. You may replace these shared libraries with compatible
 modified versions and reverse engineer the application to debug your changes.
 
-**Public installer distribution is blocked.** Read the unresolved entries in
-`REVIEW.txt` for the exact build. This document accompanies internal candidates.
-The MIT license on the application cannot grant rights to someone else's data.
+See `REVIEW.txt` and the accompanying notices for the components in this build.
+This personal, noncommercial course project uses the permissions of each component.
+Its MIT license applies only to the project's own work.
 
 ## Finding the notices
 
@@ -37,23 +37,17 @@ linked library or prove which code paths are reachable.
   including credits for optional modules. `cpython-static.tsv` lists the static
   libraries linked into the interpreter's built-in modules. Multiple modules
   can use the same library. The full build metadata stays outside the app.
-- Windows builds use unmodified Microsoft Visual C++ release libraries from
-  the [Shiboken 6.11.1 wheels](https://pypi.org/project/shiboken6/6.11.1/#files).
-  The app and inference service use app-local copies. The package inventory
-  records each file and version, and the SBOM includes SHA-256 hashes. The
-  x64 files are version 14.44.35211.0 and the ARM64 files are 14.41.34120.0.
-  These libraries remain subject to [Microsoft's redistribution terms](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution).
-  Verify Visual Studio licensing and the permitted list before distributing.
-  Monitor [supported redistributables](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist)
-  and rebuild the app when security updates require newer DLLs.
+- Windows uses the installed Microsoft Visual C++ runtime. Where necessary
+  Setup offers Microsoft's original installer directly from Microsoft. See
+  [Windows notices](WINDOWS_LICENSES.md) and `windows-python.txt` for the
+  interpreter's dependency notices. MineCompanion ships no app-local CRT.
 - `node.txt` includes [Node.js 22.23.5](https://github.com/nodejs/node/blob/v22.23.5/LICENSE) and its embedded dependencies. `npm.txt`
   covers the installed production dependency tree, including nested versions.
   `llama.txt` covers [llama.cpp b13065](https://github.com/ggml-org/llama.cpp/releases/tag/b13065).
   `llama-vendors.txt` preserves the license files from the corresponding
   [source tree](https://github.com/ggml-org/llama.cpp/tree/5bc3f57a4c96b5dc1e3537404643a969db190c2e),
   including embedded notices in base64, llamafile, cpp-httplib, SHA,
-  miniaudio, nlohmann/json, subprocess and stb_image. Its Windows CPU builds
-  also supply `llvm-openmp.txt`. Retain all of these alongside the
+  miniaudio, nlohmann/json, subprocess and stb_image. The [build record](ENGINE_LICENSES.md) documents the reduced build. Retain all of these alongside the
   [upstream MIT notice](https://github.com/ggml-org/llama.cpp/blob/5bc3f57a4c96b5dc1e3537404643a969db190c2e/LICENSE).
 - `fabric-api.txt` contains Apache 2.0 from the unmodified Fabric API
   [0.145.1+26.1 JAR](https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.145.1%2B26.1/).
@@ -101,9 +95,9 @@ the five pinned archives in `build/distribution/downloads/qt-sources`,
 with `SHA256SUMS` for the original filenames. Use a fresh output directory
 for every candidate. Do not mix archives and binaries from different commits.
 
-For a permitted distribution, make those source archives available at no
-extra charge next to the installers. Provide the matching application source,
-build scripts, dependency pins and any Qt patches with them. Follow the
+The [preview release](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1)
+provides the five archives at no extra charge alongside the installers and the
+matching application source, build scripts and pins. There are no Qt source patches. Follow the
 [Qt LGPL obligations](https://www.qt.io/development/open-source-lgpl-obligations).
 Keep the sources available as long as the binaries remain available.
 
@@ -125,45 +119,17 @@ Keep the sources available as long as the binaries remain available.
    per-platform results with the exact candidate. Archive generation alone
    does not verify replacement or platform compatibility.
 
-## Unresolved redistribution rights
+## Direct upstream downloads
 
-- **Both vec3 versions**. The published metadata for
-  [0.1.10](https://github.com/PrismarineJS/node-vec3/blob/0e571deb0d892d0ddc9f4612ec937ae113c343be/package.json)
-  and [0.2.0](https://github.com/PrismarineJS/node-vec3/blob/3d6b2dc99b78b7c6280ff13f8067bb2ccda7c4e2/package.json)
-  identifies Andrew Kelley and says BSD. Neither pinned package specifies
-  which BSD variant or supplies its complete terms. Obtain a grant and notices
-  covering both revisions or replace both direct and transitive copies with
-  a separately licensed compatible implementation and retest Mineflayer.
-  A similarly named library's BSD text cannot settle these terms.
-- **minecraft-data 3.119.0**. The
-  [JavaScript wrapper](https://github.com/PrismarineJS/node-minecraft-data/blob/1cdd2d17afbb3f03d97767611a22edb2c1ee6ff6/package.json)
-  declares MIT. The [data repository](https://github.com/PrismarineJS/minecraft-data/blob/bd8b5c6048e5af9694374b83f25f5b4aade619cc/README.md#license)
-  flags material from wiki.vg and Gamepedia. See also the
-  [upstream discussion](https://github.com/PrismarineJS/minecraft-data/issues/111).
-  The [Minecraft Wiki](https://minecraft.wiki/w/Minecraft_Wiki%3AAbout)
-  distinguishes imported wiki.vg material under CC BY-SA 3.0 from most
-  original wiki material under CC BY-NC-SA 3.0. Historical versions need
-  individual checks. The package includes game text such as
-  `data/pc/26.1/language.json`. Check rights to that content separately under
-  the [Minecraft EULA](https://www.minecraft.net/en-us/eula). Establish
-  provenance and attribution per dataset or replace unverified content with
-  independently licensed data. Do not redistribute game resources as MIT.
-- **Microsoft runtime**. The [Visual C++ distribution rules](https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files?view=msvc-170)
-  and [Visual Studio 2022 REDIST list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution)
-  require an eligible license and restrict which files may be copied.
-  Record the distributor's applicable license privately and match each DLL
-  to an allowed, unmodified release file from the licensed distribution.
-  The wheel hashes only identify the files. Until eligibility is confirmed,
-  keep Windows packages internal. Never copy DLLs from a user's system.
-- **Native dependencies**. For a Python build without the verified
-  [standalone metadata](https://github.com/astral-sh/python-build-standalone/blob/main/docs/distributions.rst),
-  reconcile the interpreter's linked libraries, including OpenSSL and SQLite,
-  with their exact versions and notices. For llama.cpp, compare upstream
-  [build options](https://github.com/ggml-org/llama.cpp/blob/5bc3f57a4c96b5dc1e3537404643a969db190c2e/CMakeLists.txt)
-  with the actual release build. The source license scan cannot establish
-  the contents of embedded web assets or statically linked code. Obtain the
-  missing component records or build the same revision without optional
-  web assets and with an audited dependency set, then repeat inference tests.
+[Bridge package records](BRIDGE_LICENSES.md) distinguish the two BSD declarations
+with no variant from the MIT wrapper and the separately sourced game data.
+The installer contains only our forwarding modules for these three dependencies.
+The client requests the original npm archives over HTTPS on first game use,
+verifies the pinned SHA-512 before extraction and checks each installed tree
+before starting Node. No npm script is run. The SBOM includes these required
+downloads with the property `minecompanion:delivery=user-download`.
+Neither the application license nor a local installation grants permission
+to redistribute an installed cache.
 
 ## npm attribution records
 

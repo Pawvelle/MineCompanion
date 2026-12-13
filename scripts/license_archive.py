@@ -14,6 +14,9 @@ REQUIRED = {
     "LICENSE",
     "THIRD_PARTY_NOTICES.md",
     "DISTRIBUTION_LICENSES.md",
+    "BRIDGE_LICENSES.md",
+    "WINDOWS_LICENSES.md",
+    "ENGINE_LICENSES.md",
     "REVIEW.txt",
     "GPL-3.0-only.txt",
     "LGPL-3.0-only.txt",
@@ -63,7 +66,7 @@ def archive(resources: Path, out: Path, target: str, sources: Path | None = None
     folder = resources / "licenses"
     required = REQUIRED.copy()
     if target.startswith("Windows-"):
-        required.add("llvm-openmp.txt")
+        required.add("windows-python.txt")
     if (folder / "portable-python.txt").exists():
         required.update(("portable-python.txt", "cpython-static.tsv"))
     data = {}

@@ -44,6 +44,19 @@ def test_install_template():
     assert "gguf" not in source
     assert "skipifsilent" in source
     assert "SignTool=MineCompanionStore" in source
+    assert r"LicenseFile={#PayloadRoot}\_internal\licenses\python.txt" in source
+    assert "GetVersionComponents" in source and "IsArm64" in source and "IsX64OS" in source
+    assert "PrepareToInstall" in source
+    assert "RuntimeDownload.Add('{#RedistUrl}', 'VC_redist.exe', '{#RedistHash}')" in source
+    assert "CompareText(GetSHA256OfFile(RuntimeFile), '{#RedistHash}')" in source
+    assert "Exec(RuntimeFile, '/install /norestart'" in source
+    assert "/quiet" not in source.lower() and "/passive" not in source.lower()
+    assert (
+        source.index("if WizardSilent then Exit;")
+        < source.index("RuntimeDownload.Download")
+        < source.index("if VerifyOnly then")
+        < source.index("Exec(RuntimeFile")
+    )
 
 
 @pytest.mark.parametrize("arch", ["x64", "arm64"])
@@ -63,6 +76,8 @@ def test_mock_package_compiler_checks(tmp_path, monkeypatch, arch):
     def compile_mock(command, **options):
         assert f"--define=HostArchitecture={setup.MACHINES[arch][2]}" in command
         assert f"--define=PackageName={name}" in command
+        assert f"--define=RedistUrl={setup.redist_url(arch)}" in command
+        assert f"--define=RedistHash={setup.REDIST_HASHES[arch]}" in command
         assert f"--define=PayloadRoot={app.resolve()}" in command
         assert "--define=SignBuild" not in command
         directory = next(
@@ -75,11 +90,48 @@ def test_mock_package_compiler_checks(tmp_path, monkeypatch, arch):
     with pytest.raises(ValueError, match="binary"):
         setup.installer(app, "0.2.0", arch, out)
     client.write_bytes(mock_pe(setup.MACHINES[arch][1]))
+    terms = app / "_internal/licenses/python.txt"
+    terms.parent.mkdir(parents=True)
+    terms.write_bytes(b"mock incomplete terms")
+    with pytest.raises(ValueError, match="CPython"):
+        setup.installer(app, "0.2.0", arch, out)
+    terms.write_bytes(b"Additional Conditions for this Windows binary build (mock)")
+    crt = app / "_internal/VCRUNTIME140.dll"
+    crt.write_bytes(b"mock")
+    with pytest.raises(ValueError, match="Forbidden app-local"):
+        setup.installer(app, "0.2.0", arch, out)
+    crt.unlink()
     artifact = setup.installer(app, "0.2.0", arch, out)
     assert artifact.name == f"{name}.exe" and artifact.read_bytes() == b"mock setup"
     (app / "unwanted.gguf").write_bytes(b"fixture")
     with pytest.raises(ValueError, match="unexpected resource"):
         setup.installer(app, "0.2.0", arch, out)
+
+
+@pytest.mark.parametrize("arch", ["x64", "arm64"])
+def test_mock_download_only_probe(tmp_path, monkeypatch, arch):
+    exe = tmp_path / f"MineCompanion-0.2.0-Windows-{arch}-Setup.exe"
+    exe.write_bytes(b"mock")
+    monkeypatch.setattr(setup, "_native", lambda arg: None)
+    monkeypatch.setattr(setup, "_installed", lambda: False)
+    state = SimpleNamespace(returncode=7, digest=setup.REDIST_HASHES[arch])
+
+    def run(args, **options):
+        assert args[0] == exe.resolve()
+        assert "/VERYSILENT" in args and "/VerifyRedistOnly=1" in args
+        log = Path(next(arg[5:] for arg in args if str(arg).startswith("/LOG=")))
+        log.write_text(f"MineCompanion verified Microsoft download {state.digest}", "utf-16")
+        return state
+
+    monkeypatch.setattr(setup.subprocess, "run", run)
+    setup.verify_redist(exe)
+    state.returncode = 0
+    with pytest.raises(RuntimeError, match="validation failed"):
+        setup.verify_redist(exe)
+    state.returncode = 7
+    state.digest = "0" * 64
+    with pytest.raises(RuntimeError, match="validation failed"):
+        setup.verify_redist(exe)
 
 
 @pytest.mark.parametrize("upgrade", [False, True])
