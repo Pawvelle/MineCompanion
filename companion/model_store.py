@@ -14,10 +14,10 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from enum import StrEnum, auto
-from functools import wraps
+from functools import partial, wraps
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -79,6 +79,7 @@ class Snapshot:
     eta: int | None = None
     error: str = ""
     managed: bool = False
+    can_discard: bool = False
 
 
 def validate_gguf(path: Path) -> None:
@@ -126,11 +127,13 @@ def _lock(directory: Path) -> Iterator[None]:
     if not directory.is_absolute():
         raise ValueError("unsafe")
     if frozen():
-        install = Path(sys.executable).resolve().parent
-        if sys.platform == "darwin" and install.name == "MacOS":
-            install = install.parent.parent
-        if directory.resolve().is_relative_to(install):
-            raise ValueError("unsafe")
+        # Guard both the launcher directory and the real binary if started by a link.
+        binary = Path(sys.executable)
+        for install in {binary.parent.resolve(), binary.resolve().parent}:
+            if sys.platform == "darwin" and install.name == "MacOS":
+                install = install.parent.parent
+            if directory.resolve().is_relative_to(install):
+                raise ValueError("unsafe")
     elif directory.resolve().is_relative_to(resource_root()):
         raise ValueError("unsafe")
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -152,13 +155,24 @@ def _lock(directory: Path) -> Iterator[None]:
         yield
 
 
-def _operation(method: Callable) -> Callable:
+def _operation(method: Callable | None = None, *, recover_source: bool = False) -> Callable:
+    if method is None:
+        return partial(_operation, recover_source=recover_source)
+
     @wraps(method)
     def run(self: ModelStore, *args, **kwargs) -> Snapshot:
         if not self._running.acquire(blocking=False):
             return Snapshot(State.FAILED, self.spec.size, error="busy")
         try:
-            with _lock(self.directory):
+            with ExitStack() as stack:
+                try:
+                    stack.enter_context(_lock(self.directory))
+                except (OSError, ValueError) as exc:
+                    # Only a user-initiated folder change can recover a missing drive
+                    # or invalid old path. Never bypass an active process's lock.
+                    if not recover_source or str(exc) == "busy":
+                        raise
+                    return self._switch_directory(*args, **kwargs)
                 try:
                     return method(self, *args, **kwargs)
                 except InterruptedError:
@@ -278,6 +292,11 @@ class ModelStore:
         state = {"checksum": State.CORRUPT, "incompatible": State.INCOMPATIBLE}.get(
             error, State.FAILED
         )
+        try:
+            if _regular(self.partial):
+                return self._set(state, self._size(), error=error, can_discard=True)
+        except (ValueError, OSError):
+            pass
         return self._set(state, self.snapshot.completed, error=error, managed=self._owned())
 
     def _validate(self, path: Path) -> dict:
@@ -324,6 +343,11 @@ class ModelStore:
         return self._inspect()
 
     verify = scan
+
+    @_operation
+    def select(self) -> Snapshot:
+        """Recheck identity on selection, without implicitly triggering a download."""
+        return self.snapshot if self.is_verified() else self._inspect()
 
     @_operation
     def remove(self) -> Snapshot:
@@ -374,7 +398,20 @@ class ModelStore:
             Path(temp.name).replace(self._receipt)
         return self._set(State.INSTALLED, self.spec.size, managed=True)
 
-    @_operation
+    def _switch_directory(self, destination: Path) -> Snapshot:
+        """Leave an unavailable source untouched and adopt only a usable destination."""
+        if not destination.expanduser().is_absolute():
+            raise ValueError("unsafe")
+        new = ModelStore(destination.expanduser().resolve(), spec=self.spec)
+        new._stop = self._stop
+        with _lock(new.directory):
+            result = new._inspect()
+            self.directory = new.directory
+            self.snapshot = result
+            self._verified = new._verified
+            return result
+
+    @_operation(recover_source=True)
     def migrate(self, destination: Path) -> Snapshot:
         """Adopt a validated destination or safely copy once, retaining the old data."""
         if not destination.expanduser().is_absolute():

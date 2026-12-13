@@ -389,3 +389,49 @@ def test_failed_transfer_snapshot_hides_proxy_details(tmp_path):
 def test_pin_and_location_validation(overrides):
     with pytest.raises(ValueError, match="unsafe"):
         replace(SPEC, **overrides)
+
+
+def test_select_rechecks_file_and_never_initiates_transfer(tmp_path):
+    m = store(tmp_path)
+    m.target.write_bytes(DATA)
+    assert m.scan().state == State.INSTALLED
+    assert m.select().state == State.INSTALLED
+    m.target.write_bytes(DATA[:-1])
+    assert m.select().state == State.CORRUPT
+    m.target.unlink()
+    assert m.select().state == State.MISSING
+
+
+def test_failed_resume_reports_and_guards_partial(tmp_path):
+    m = store(tmp_path, lambda request: reply(b"", 404))
+    m.partial.write_bytes(DATA[:11])
+    assert m.download().error == "response"
+    assert m.snapshot.can_discard and m.snapshot.completed == 11
+    with model_store._lock(tmp_path):
+        assert m.discard().error == "busy"
+        assert m.partial.read_bytes() == DATA[:11]
+    assert m.discard().state == State.MISSING
+    assert not m.snapshot.can_discard and not m.partial.exists()
+
+
+def test_unavailable_source_can_switch_only_to_valid_directory(tmp_path):
+    old = tmp_path / "unavailable"
+    old.write_bytes(b"unrelated")
+    m = store(old / "models")
+    assert m.scan().error == "io"
+    new = store(tmp_path / "other")
+    new.directory.mkdir()
+    new.target.write_bytes(b"private")
+    assert m.migrate(new.directory).state == State.CORRUPT
+    assert m.directory == old / "models"
+    assert new.target.read_bytes() == b"private"
+    new.target.write_bytes(DATA)
+    with model_store._lock(new.directory):
+        assert m.migrate(new.directory).error == "busy"
+        assert m.directory == old / "models"
+    assert m.migrate(new.directory).state == State.INSTALLED
+    assert m.directory == new.directory.resolve() and m.is_verified()
+    assert not m.snapshot.managed and old.read_bytes() == b"unrelated"
+    with model_store._lock(new.directory):
+        assert m.migrate(tmp_path / "third").error == "busy"
+        assert m.directory == new.directory.resolve()

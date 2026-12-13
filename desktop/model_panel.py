@@ -2,6 +2,7 @@
 
 import asyncio
 from pathlib import Path
+from time import monotonic
 
 from PySide6.QtCore import QLocale, Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
@@ -64,6 +65,8 @@ class ModelPanel(QWidget):
         )
         self.store = ModelStore(folder)
         self.job = None
+        self._check = None
+        self._next_check = 0.0
         self.operation = ""
         self.note = ""
         self.active = False
@@ -147,14 +150,14 @@ class ModelPanel(QWidget):
         if self.job:
             self.store.pause()
         elif self.store.snapshot.state == State.INSTALLED:
-            self.selected.emit(str(self.store.target))
+            self.start("select")
         else:
             self.start("download")
 
     def secondary_action(self) -> None:
         if self.job:
             self.store.cancel()
-        elif self.store.snapshot.state == State.PAUSED:
+        elif self.store.snapshot.state == State.PAUSED or self.store.snapshot.can_discard:
             self.start("discard")
         else:
             self.start("verify")
@@ -207,16 +210,36 @@ class ModelPanel(QWidget):
                 if result.state == State.INSTALLED:
                     self.selected.emit(str(self.store.target))
                     self.note = language("已保留原文件。", "Original file retained.")
-            elif self.operation == "download" and result.state == State.INSTALLED:
+            elif self.operation in {"download", "select"} and result.state == State.INSTALLED:
                 self.selected.emit(str(self.store.target))
         except (OSError, ValueError, RuntimeError) as exc:
             self.note = language(*ERRORS.get(str(exc), ERRORS["io"]))
         self.operation = ""
 
+    def _check_file(self) -> None:
+        """Observe external edits without polling slow removable drives on the Qt thread."""
+        if self.closing or self.job:
+            return
+        if self._check is not None:
+            previous, future = self._check
+            if not future.done():
+                return
+            self._check = None
+            if previous is self.store.snapshot and not future.result():
+                self.start("scan")
+                return
+        if self.store.snapshot.state == State.INSTALLED and monotonic() >= self._next_check:
+            self._next_check = monotonic() + 1
+            self._check = (
+                self.store.snapshot,
+                self.worker.submit(asyncio.to_thread, self.store.is_verified),
+            )
+
     def refresh(self, active: bool) -> None:
         self.active = active
         if self.job and self.job.done():
             self._complete()
+        self._check_file()
         snap = self.store.snapshot
         key = (snap, self.operation, active, self.note, self.store.directory)
         if key == self.previous:
@@ -225,7 +248,7 @@ class ModelPanel(QWidget):
         busy = self.job is not None
         downloading = self.operation == "download"
         installed = snap.state == State.INSTALLED
-        paused = snap.state == State.PAUSED
+        paused = snap.state == State.PAUSED or snap.can_discard
         self.location.setText(str(self.store.directory))
         self.open_folder.setEnabled(installed or paused or busy or snap.completed > 0)
         self.change_folder.setEnabled(not (busy or active))
@@ -247,7 +270,7 @@ class ModelPanel(QWidget):
             action = language("下载默认模型", "Download model")
         self.primary.setText(action)
         state = language(*STATUS[snap.state])
-        progress = snap.state in (State.DOWNLOADING, State.PAUSED, State.VERIFYING)
+        progress = paused or snap.state in (State.DOWNLOADING, State.VERIFYING)
         self.progress.setVisible(progress)
         if progress:
             percent = snap.completed * 100 / max(1, snap.total)
