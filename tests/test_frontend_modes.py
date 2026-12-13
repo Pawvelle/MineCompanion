@@ -300,10 +300,16 @@ def test_bilingual_landmark_and_camera_do_not_rerun_design(launcher):
 
 
 @pytest.mark.parametrize(
-    "language,theme,width,height", [("en", "dark", 750, 510), ("zh", "light", 830, 628)]
+    "language,theme,width,height",
+    [
+        ("en", "dark", 750, 510),
+        ("zh", "light", 830, 628),
+        ("zh", "dark", 750, 510),
+        ("en", "light", 1050, 710),
+    ],
 )
 def test_stable_header_and_interactive_marks(launcher, language, theme, width, height):
-    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtCore import QPoint, QRect, Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
 
@@ -314,6 +320,10 @@ def test_stable_header_and_interactive_marks(launcher, language, theme, width, h
     window.theme_combo.setCurrentIndex(window.theme_combo.findData(theme))
     window.resize(width, height)
     assert not work.emblem.idle.isActive() and not window.mark.idle.isActive()
+    window._navigate(9)
+    QApplication.processEvents()
+    anchor = QRect(work.emblem.mapTo(window, QPoint()), work.emblem.size())
+    assert anchor.width() == anchor.height() == 104
     work.preferences_btn.click()
     companion, architect = window.modes.button(0), window.modes.button(9)
     previous = None
@@ -327,6 +337,7 @@ def test_stable_header_and_interactive_marks(launcher, language, theme, width, h
         assert abs(bounds[0].x() + bounds[1].x() + architect.width() - window.width()) <= 2
         previous = bounds
         assert mark.isVisible() and mark.idle.isActive() and not hidden.idle.isActive()
+        assert QRect(mark.mapTo(window, QPoint()), mark.size()) == anchor
         still = mark.pixmap().toImage()
         QTest.mouseClick(mark, Qt.MouseButton.LeftButton)
         mark.animation.setCurrentTime(73)

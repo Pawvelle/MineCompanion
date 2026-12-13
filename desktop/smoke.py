@@ -82,6 +82,12 @@ def smoke(args: list[str]) -> int:
     window = Window(ApplicationController())
     window.show()
     try:
+        # Preserve the actual startup path for the bilingual installed-app check.
+        # Clicking a navigation button immediately would skip the opening.
+        if args == ["--ui-language"]:
+            from .acceptance import measure_opening
+
+            opening = measure_opening(window)
         for index in (2, 3, 4, 0):
             window.navigation.button(index).click()
             app.processEvents()
@@ -90,6 +96,8 @@ def smoke(args: list[str]) -> int:
 
             result = asyncio.run(probe(None))
             result.update(installed_ui(window, args[0].removeprefix("--ui-")))
+            if args == ["--ui-language"]:
+                result["opening"] = opening
         else:
             imported = bool(args and user_paths().data.name == "MC-验收-外部引用")
             if imported:

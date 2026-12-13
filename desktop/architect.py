@@ -165,12 +165,12 @@ class Workbench(QWidget):
         entry = QVBoxLayout(self.entry)
         entry.setContentsMargins(0, 0, 0, 0)
         entry.setSpacing(0)
-        entry.addStretch(4)
         center = Qt.AlignmentFlag.AlignHCenter
-        self.emblem = WelcomeMark(size=86)
+        self.emblem = WelcomeMark()
         entry.addWidget(self.emblem, alignment=center)
-        entry.addSpacing(14)
+        entry.addSpacing(16)
         self.headline = _label(tr("想建什么？", "What would you like to build?"), "status")
+        self.headline.setMinimumHeight(39)
         entry.addWidget(self.headline, alignment=center)
         entry.addSpacing(20)
 

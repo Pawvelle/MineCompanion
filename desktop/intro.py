@@ -5,7 +5,16 @@ import random
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QRectF, QSettings, Qt, QTimer, QVariantAnimation
+from PySide6.QtCore import (
+    QElapsedTimer,
+    QEvent,
+    QPoint,
+    QRectF,
+    QSettings,
+    Qt,
+    QTimer,
+    QVariantAnimation,
+)
 from PySide6.QtGui import (
     QColor,
     QHideEvent,
@@ -26,6 +35,7 @@ BLINK_MS = 188
 ENTER_MS = 1260
 HOLD_MS = 700
 FADE_MS = 840
+OPENING_MS = ENTER_MS + HOLD_MS + FADE_MS
 TRACE_MS = 940
 WINK_MS = 1500
 ARRIVE_MS = 695
@@ -126,7 +136,7 @@ class Greeting:
 
 
 class StartupOverlay(QWidget):
-    """Cover the client area until the first controller/discovery refresh."""
+    """Play one fixed-length opening from the first painted frame."""
 
     def __init__(self, parent: QWidget, target: QLabel | None = None):
         super().__init__(parent)
@@ -140,14 +150,23 @@ class StartupOverlay(QWidget):
             animation.setStartValue(0)
             animation.setEndValue(duration)
             animation.valueChanged.connect(self.update_frame)
+        self.enter.finished.connect(self._start_leave)
         self.leave.finished.connect(self.dismiss)
+        self.clock = QElapsedTimer()
         self.deadline = QTimer(self)
         self.deadline.setSingleShot(True)
+        self.deadline.setTimerType(Qt.TimerType.PreciseTimer)
+        self.deadline.timeout.connect(self.dismiss)
         self.done = False
-        self.remaining = 0
+        self.loaded = False
+
+    def _position(self) -> int:
+        # Qt may deliver its first animation tick late while macOS presents the window.
+        # Always sample the same elapsed time for the drawing, wink and glide.
+        return max(self.clock.elapsed(), self.enter.currentTime(), self.leave.currentValue())
 
     def update_frame(self, _value) -> None:
-        if self.leave.currentTime() >= self.remaining + ARRIVE_MS:
+        if self._position() >= ENTER_MS + HOLD_MS + ARRIVE_MS:
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.update()
 
@@ -165,28 +184,32 @@ class StartupOverlay(QWidget):
         if not enabled:
             self.dismiss()
             return
+        self.set_theme(light, color)
+        self.raise_()
+
+    def set_theme(self, light: bool, color: str) -> None:
+        if self.done:
+            return
         self.background = QColor(color)
         self.greeting = Greeting(light)
-        self.raise_()
-        self.deadline.start(1800)
-        # Start the timeline only when the window can actually present a frame.
-        if self.isVisible():
-            self.enter.start()
-
-    def showEvent(self, event: QShowEvent) -> None:
-        super().showEvent(event)
-        if not self.done and hasattr(self, "greeting"):
-            self.enter.start()
+        self.update()
 
     def ready(self) -> None:
-        if self.done or not self.deadline.isActive():
+        if self.done or self.loaded:
             return
-        self.deadline.stop()
-        # Count time already spent discovering the game towards the logo's screen time.
-        self.remaining = self.enter.duration() - self.enter.currentTime()
-        duration = self.remaining + FADE_MS
-        self.leave.setDuration(duration)
-        self.leave.setEndValue(duration)
+        self.loaded = True
+        if self.clock.isValid():
+            self._start_leave()
+
+    def _start_leave(self) -> None:
+        # A slow world scan must not delay or cut short the transition.
+        if self.done or self.leave.state() == QVariantAnimation.State.Running:
+            return
+        position = self.enter.currentTime()
+        self.enter.stop()
+        self.leave.setStartValue(position)
+        self.leave.setEndValue(OPENING_MS)
+        self.leave.setDuration(OPENING_MS - position)
         self.leave.start()
 
     def dismiss(self) -> None:
@@ -199,7 +222,15 @@ class StartupOverlay(QWidget):
             self.parentWidget().removeEventFilter(self)
 
     def paintEvent(self, event: QPaintEvent) -> None:
-        elapsed = self.leave.currentTime() - self.remaining
+        if not self.clock.isValid():
+            self.clock.start()
+            self.deadline.start(OPENING_MS)
+            if self.loaded:
+                self._start_leave()
+            else:
+                self.enter.start()
+        position = self._position()
+        elapsed = position - ENTER_MS - HOLD_MS
         side = min(OPENING_SIZE, self.width() * 0.6, self.height() * 0.62)
         box = QRectF(self.width() / 2 - side / 2, self.height() / 2 - side * 86.5 / 180, side, side)
         dock = self.target is not None and self.target.isVisible()
@@ -227,7 +258,7 @@ class StartupOverlay(QWidget):
             else:
                 painter.setOpacity(1 - _ease(elapsed, 0, 434))
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-            self.greeting.draw(painter, box, self.enter.currentTime())
+            self.greeting.draw(painter, box, position)
 
 
 class WelcomeMark(QLabel):

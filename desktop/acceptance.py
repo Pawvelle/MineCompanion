@@ -76,6 +76,27 @@ def _wait(check: Callable[[], bool], timeout: int = 90) -> None:
         time.sleep(0.02)
 
 
+def measure_opening(window: Window) -> dict:
+    """Measure the visible overlay separately from interpreter and window startup."""
+    from .intro import OPENING_MS
+
+    opening = window.opening
+    if opening.done:
+        return {"skipped": True}
+    end = time.monotonic() + 6
+    while not opening.done:
+        _require(time.monotonic() < end, "opening did not finish")
+        QApplication.processEvents()
+        time.sleep(0.001)
+    _require(opening.clock.isValid(), "opening was skipped before first paint")
+    return {
+        "target_ms": OPENING_MS,
+        "elapsed_ms": opening.clock.elapsed(),
+        "theme": "light" if window.light else "dark",
+        "language": window.language_combo.currentData(),
+    }
+
+
 def _online(window: Window) -> None:
     # A synthetic credential in the in-memory backend. Never click an online test.
     provider = window.provider_combo
@@ -169,6 +190,7 @@ def installed_ui(window: Window, stage: str) -> dict:
 
 def _architect(window: Window, home: Path, *, world: bool, bilingual: bool = False) -> dict:
     """Opt-in native UI QA. Only read an existing NBT, a disposable world and CLI status."""
+    from PySide6.QtCore import QPoint, QRect
     from PySide6.QtWidgets import QDialog
 
     from companion.architect.backends import DeterministicBackend, Request
@@ -205,6 +227,7 @@ def _architect(window: Window, home: Path, *, world: bool, bilingual: bool = Fal
     window.modes.button(0).click()
     _require(window.home.isVisible() and window.modes.checkedId() == 0, "survival mode")
     capture("companion")
+    mark = QRect(window.mark.mapTo(window, QPoint()), window.mark.size())
     window.navigation.button(7).click()
     initial = window.language_combo.currentData()
     capture("settings")
@@ -213,6 +236,11 @@ def _architect(window: Window, home: Path, *, world: bool, bilingual: bool = Fal
     panel = window.workbench
     _require(panel.isVisible() and panel.backend.currentData() == "offline", "mode switch failed")
     capture("entry")
+    _require(
+        panel.emblem.isVisible()
+        and QRect(panel.emblem.mapTo(window, QPoint()), panel.emblem.size()) == mark,
+        "home mascot moved during mode switch",
+    )
     window.resize(1050, 710)
     panel.auto.setChecked(False)
     panel.start(
@@ -258,7 +286,7 @@ def _architect(window: Window, home: Path, *, world: bool, bilingual: bool = Fal
             "language switch lost the current preview",
         )
         capture("translated")
-        return dict(result, initial=initial, selected=next_code)
+        return dict(result, initial=initial, selected=next_code, mascot=mark.getRect())
     if world:
         panel.scan.click()
         _wait(lambda: panel.future is None)

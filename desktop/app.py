@@ -16,7 +16,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 from PySide6.QtCore import QEvent, QLockFile, QSignalBlocker, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QIcon, QKeySequence, QPixmap, QShortcut
+from PySide6.QtGui import QIcon, QKeySequence, QPixmap, QResizeEvent, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
@@ -209,7 +209,8 @@ class Window(QMainWindow):
                 self.workbench.emblem.reschedule()
 
     def _slow_start(self) -> None:
-        self.opening.dismiss()
+        if self.opening.loaded:
+            return
         self.status.setText(language("正在检查运行环境", "Checking your setup"))
         self.details.setText(
             language(
@@ -280,6 +281,7 @@ class Window(QMainWindow):
                 self.workbench = Workbench(self.worker, lambda: self._navigate(0))
                 self.workbench.theme(self.light)
                 self.pages.addWidget(self.workbench)
+                self._align_home_marks()
             self._sync_world_access()
             self.pages.setCurrentWidget(self.workbench)
         elif index >= 2:
@@ -301,7 +303,7 @@ class Window(QMainWindow):
                 if page == 3
                 else language("  返回主页", "  Back home")
             )
-        self.column.setSpacing(10 if page == 3 else 0 if page == 0 else 14)
+        self.column.setSpacing(10 if page in (0, 3) else 14)
         if page == 3:
             self.column.setContentsMargins(22, 16, 22, 16)
             return
@@ -335,6 +337,18 @@ class Window(QMainWindow):
             ).format(code=code)
         )
         self.sign_in.show()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._align_home_marks()
+
+    def _align_home_marks(self) -> None:
+        # Both pages start below the same header. Never distribute space above
+        # the mark based on the forms, translated text or footer below it.
+        inset = max(0, (self.height() - 500) * 2 // 5)
+        self.home.layout().setContentsMargins(0, inset, 0, 0)
+        if self.workbench:
+            self.workbench.entry.layout().setContentsMargins(0, inset, 0, 0)
 
     def _build_home(self) -> None:
         self.home = QWidget()
@@ -397,7 +411,6 @@ class Window(QMainWindow):
             self.icon_buttons[button] = symbol
             actions.addWidget(button)
         center = Qt.AlignmentFlag.AlignHCenter
-        layout.addStretch(4)
         self.mark = WelcomeMark(self.home)
         layout.addWidget(self.mark, alignment=center)
         layout.addSpacing(16)
@@ -504,7 +517,7 @@ class Window(QMainWindow):
         self._size_modes()
         self.mark.set_theme(light, motion=True)
         if hasattr(self, "opening"):
-            self.opening.dismiss()
+            self.opening.set_theme(light, colors["bg"])
 
     def _appearance_changed(self) -> None:
         self._apply_theme()
