@@ -2,6 +2,11 @@ name: Desktop distribution
 
 on:
   workflow_dispatch:
+    inputs:
+      windows_model:
+        type: boolean
+        description: Test a real 3.03 GB download and CPU inference on each Windows runner
+        default: false
   push:
     branches: [feature/distribution]
     paths-ignore: ["**.md", "docs/**"]
@@ -138,3 +143,8 @@ jobs:
           compression-level: 0
           retention-days: 3
           if-no-files-found: error
+      - name: Real Windows CPU inference with the verified external GGUF
+        if: >-
+          runner.os == 'Windows' &&
+          (inputs.windows_model || contains(github.event.head_commit.message, '[windows-model]'))
+        run: python -m scripts.check_windows_model --download

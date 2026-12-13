@@ -116,7 +116,7 @@ def _installed() -> bool:
         return False
 
 
-def _launch(folder: Path, home: Path, version: str, arch: str) -> None:
+def _launch(folder: Path, home: Path, version: str, arch: str, model: Path | None = None) -> None:
     client = folder / "versions" / version / "MineCompanion.exe"
     _verify_machine(client, f"Windows-{MACHINES[arch][0]}")
     env = {
@@ -146,7 +146,8 @@ def _launch(folder: Path, home: Path, version: str, arch: str) -> None:
     failure = home / "smoke-error.txt"
     failure.unlink(missing_ok=True)
     try:
-        subprocess.run([client, "--smoke-test"], env=env, cwd=home, check=True, timeout=180)
+        probe = [model.resolve(strict=True)] if model else []
+        subprocess.run([client, "--smoke-test", *probe], env=env, cwd=home, check=True, timeout=260)
     except subprocess.CalledProcessError:
         if failure.exists():
             print(failure.read_text("utf-8"), flush=True)
@@ -157,7 +158,7 @@ def _launch(folder: Path, home: Path, version: str, arch: str) -> None:
         and info.get("arch", "").upper() == MACHINES[arch][0]
         and info.get("engine") is True
         and info.get("bridge") == "disconnected"
-        and info.get("inference") is False
+        and info.get("inference") is bool(model)
         and info.get("mod")
         and info.get("qt")
     ):
@@ -165,7 +166,7 @@ def _launch(folder: Path, home: Path, version: str, arch: str) -> None:
     print("Windows installed smoke", info, flush=True)
 
 
-def smoke(installer_path: Path) -> None:
+def smoke(installer_path: Path, model: Path | None = None) -> None:
     """Run on a disposable Windows account. Never overlay a user's existing installation."""
     installer_path = installer_path.resolve(strict=True)
     match = PACKAGE.fullmatch(installer_path.name)
@@ -211,7 +212,7 @@ def smoke(installer_path: Path) -> None:
             subprocess.run([installer_path, *args], cwd=root, check=True, timeout=600)
             if any(file.read_bytes() != data for file, data in sentinels.items()):
                 raise RuntimeError("Installation changed user data")
-            _launch(folder, home, version, arch)
+            _launch(folder, home, version, arch, model)
         finally:
             if (uninstaller := folder / "unins000.exe").is_file():
                 subprocess.run([uninstaller, *SILENT], cwd=root, check=True, timeout=600)

@@ -90,6 +90,9 @@ def test_mock_install_sequence(tmp_path, monkeypatch, upgrade):
         return path.resolve()
 
     target = fixture("0.2.0")
+    model = tmp_path / "模型 fixture.gguf" if upgrade else None
+    if model:
+        model.write_bytes(b"mock model")
     initial = fixture("0.1.0") if upgrade else target
     if upgrade:
         monkeypatch.setenv("MC_PREVIOUS_SETUP", str(initial))
@@ -113,7 +116,7 @@ def test_mock_install_sequence(tmp_path, monkeypatch, upgrade):
             state.installed = False
         elif exe.name == "MineCompanion.exe":
             env = options["env"]
-            assert args[1:] == ["--smoke-test"]
+            assert args[1:] == (["--smoke-test", model.resolve()] if model else ["--smoke-test"])
             assert "System32" in env["PATH"] and env["MINECOMPANION_NO_KEYRING"] == "1"
             report = Path(env["MINECOMPANION_HOME"]) / "cache/smoke.json"
             report.parent.mkdir(exist_ok=True)
@@ -123,7 +126,7 @@ def test_mock_install_sequence(tmp_path, monkeypatch, upgrade):
                         version="0.2.0",
                         arch="AMD64",
                         engine=True,
-                        inference=False,
+                        inference=bool(model),
                         bridge="disconnected",
                         mod="mock",
                         qt="mock",
@@ -141,7 +144,7 @@ def test_mock_install_sequence(tmp_path, monkeypatch, upgrade):
             state.installed = True
 
     monkeypatch.setattr(setup.subprocess, "run", run)
-    setup.smoke(target)
+    setup.smoke(target, model)
     assert steps[0] == initial.name
     assert steps[-3:] == [target.name, "MineCompanion.exe", "unins000.exe"]
     assert not state.installed

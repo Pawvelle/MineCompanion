@@ -174,7 +174,7 @@ def release(jar: Path | None = None, model: Path | None = None) -> Path:
 
         arch = {"AMD64": "x64", "ARM64": "arm64"}[platform.machine()]
         installer = windows_installer(APP, VERSION, arch, out)
-        smoke(installer)
+        smoke(installer, model)
     inventory = out / f"{installer.stem}.cdx.json"
     shutil.copyfile(RESOURCES / "sbom.json", inventory)
     for attachment in (installer, inventory):
@@ -185,6 +185,6 @@ def release(jar: Path | None = None, model: Path | None = None) -> Path:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jar", type=Path, help="CI only: project JAR built from this checkout")
-    parser.add_argument("--model", type=Path, help="Optional external GGUF for installed Mac test")
+    parser.add_argument("--model", type=Path, help="Optional external GGUF for installed test")
     args = parser.parse_args()
     release(args.jar, args.model)
