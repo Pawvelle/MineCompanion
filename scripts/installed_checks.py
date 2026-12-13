@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -99,6 +100,8 @@ def reuse(executable: Path, home: Path, env: dict[str, str], model: Path) -> Non
     # A second profile references the verified model in place as an external GGUF.
     external = home.parent / "MC-验收-外部引用"
     external.mkdir(mode=0o700)
+    # Simulate an existing, offline Bridge installation while importing a model.
+    shutil.copytree(home / "bridge", external / "bridge")
     env.update(MINECOMPANION_HOME=str(external), LLAMA_ARG_LOG_VERBOSITY="4")
     args = [str(executable), "--smoke-test", str(model)]
     if sys.platform == "darwin":

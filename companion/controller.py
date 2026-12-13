@@ -10,11 +10,13 @@ from datetime import datetime
 from typing import Literal
 
 from .agent import Agent
+from .bridge_resources import installed_dir
 from .client import GameClient, GameError, HTTPGameClient
 from .config import ROOT, Settings
 from .events import EventJournal
 from .memory import Memory
 from .models import ModelClient, ModelError
+from .paths import frozen
 from .processes import bridge, model_provider
 from .providers import resolve_provider_api_key
 from .reflections import Journey
@@ -296,6 +298,11 @@ class ApplicationController:
         async with model_provider(config) as model:
             self.update(model="ready" if config.provider == "local" else "configured")
             self.update(auth="connecting")
+            if frozen() and not installed_dir().is_dir():
+                self.record(
+                    "system",
+                    "首次连接正在从 npm 获取游戏组件 · Installing game components (27 MB)…",
+                )
             async with bridge(
                 config.game, config.model.api_key_env, on_device_login=self._device_login
             ) as game:

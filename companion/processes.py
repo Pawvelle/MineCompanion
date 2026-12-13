@@ -15,6 +15,7 @@ from pathlib import Path
 
 import httpx
 
+from .bridge_resources import ensure_bridge
 from .client import HTTPGameClient
 from .config import ROOT, GameSettings, ModelSettings, Settings
 from .models import LocalProvider, ModelClient
@@ -86,6 +87,11 @@ async def bridge(
     game = settings.model_dump()
     game["profiles_folder"] = str(profile)
     env = child_env(key_env)
+    if frozen():
+        from .mcdata import load_game_data
+
+        env["MC_BRIDGE_MODULES"] = str(await asyncio.to_thread(ensure_bridge, ROOT / "bridge"))
+        load_game_data.cache_clear()
     env.update({"MC_GAME": json.dumps(game), "MC_BRIDGE_TOKEN": token})
     async with managed_process(
         node,

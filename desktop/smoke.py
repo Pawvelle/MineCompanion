@@ -42,6 +42,10 @@ async def probe(model: str | None) -> dict:
         guard.bind(("127.0.0.1", 0))
         game = GameSettings(port=guard.getsockname()[1], auth="offline")
         async with bridge(game, cfg.model.api_key_env) as client:
+            from companion.mcdata import load_game_data
+
+            if load_game_data("26.1").version != "26.1":
+                raise RuntimeError("Missing game datasets")
             state = await client.state()
             if state.connected:
                 raise RuntimeError("unexpected game connection")
