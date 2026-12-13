@@ -39,14 +39,14 @@ cd client-mod
 JAVA_HOME="$(/usr/libexec/java_home -v 25)" ./gradlew --no-daemon build test
 ```
 
-产物：`client-mod/build/libs/minecompanion-client-0.1.12.jar`。
+产物：`client-mod/build/libs/minecompanion-client-0.1.13.jar`。
 
 ## 4. Prism Launcher 安装与连接说明
 
 已安装旧版的 `MineCompanion-Fabric-26.1` 实例可用启动器更新。请先退出 Minecraft，详见[新版客户端说明](client-refresh.md)。
 
 1. 新实例请使用 Minecraft 26.1、JDK 25、Fabric Loader 0.18.4 或更高版本。构建基线为 Loader 0.20.1、Fabric API 0.145.1+26.1。
-2. 初装时将对应的 Fabric API 和 `minecompanion-client-0.1.12.jar` 放入实例的 `mods/`，每个 Mod 保留一个版本。
+2. 初装时将对应的 Fabric API 和 `minecompanion-client-0.1.13.jar` 放入实例的 `mods/`，每个 Mod 保留一个版本。
 3. 进入单人世界，在 Esc 菜单明确开放局域网。启动器会读取本机客户端发布的世界信息，再点击「启动伙伴」。
 4. 看到已加入提示后，关闭其他游戏菜单，按 G 开始聊天。按「资料」查看任务和背包。按 Y 快速输入。
 5. 客户端自动寻找启动器发布的本机凭证。旧版 CLI 用户仍可用游戏内「设置 → 手动连接」指定文件或目录。
@@ -55,7 +55,7 @@ JAVA_HOME="$(/usr/libexec/java_home -v 25)" ./gradlew --no-daemon build test
 
 ## 5. 历史版本测试与启动冒烟记录
 
-以下数据保留作历史参考。0.1.12 已通过本机回环世界中的 Mineflayer 加入、G 面板和实时换皮检查。详见[验证范围](client-refresh.md#验证范围)。真人 LAN 尚待验证。
+以下数据保留作历史参考。0.1.13 已通过本机回环世界中的 Mineflayer 加入、G 面板和实时换皮检查。详见[验证范围](client-refresh.md#验证范围)。真人 LAN 尚待验证。
 
 ### 自动化测试（Java / JUnit 5，JDK 25）
 
@@ -93,7 +93,7 @@ JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-25.jdk/Contents/Home ./gradl
 
 > 以下清单需在真实 Prism Launcher Fabric 26.1 实例 + 开放 LAN 世界 + 本地 Qwen 后端环境下逐项实测并附截图：
 
-- [ ] 1. Minecraft 正常启动并加载 Mod（请核对 0.1.12 版本）
+- [ ] 1. Minecraft 正常启动并加载 Mod（请核对 0.1.13 版本）
 - [ ] 2. 能够连接真实 v3 Python 后端
 - [ ] 3. G 键正常打开完整聊天界面
 - [ ] 4. Y 键正常打开快捷对话

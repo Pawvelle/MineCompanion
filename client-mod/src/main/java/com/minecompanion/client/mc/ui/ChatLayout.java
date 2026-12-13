@@ -10,24 +10,28 @@ public record ChatLayout(int width, int height, int sideWidth, boolean detailsOn
 
     public static ChatLayout measure(int screenW, int screenH, ScaleMode scale,
                                      boolean collapsed, boolean narrowDetails) {
-        int maxW = switch (scale) {
-            case COMPACT -> 520;
-            case STANDARD -> 640;
-            case COMFORTABLE -> 760;
-            case AUTO -> 680;
+        // Minecraft's GUI scale can leave only 320 x 240 logical pixels.
+        // Leave a view of the world on every edge, including at high GUI scales.
+        int w = switch (scale) {
+            case COMPACT -> dimension(screenW, 54, 232, 456);
+            case STANDARD -> dimension(screenW, 65, 252, 600);
+            case COMFORTABLE -> dimension(screenW, 73, 272, 710);
+            case AUTO -> dimension(screenW, 60, 244, 550);
         };
-        int maxH = switch (scale) {
-            case COMPACT -> 300;
-            case STANDARD -> 360;
-            case COMFORTABLE -> 440;
-            case AUTO -> 390;
+        int h = switch (scale) {
+            case COMPACT -> dimension(screenH, 60, 166, 270);
+            case STANDARD -> dimension(screenH, 72, 180, 350);
+            case COMFORTABLE -> dimension(screenH, 80, 192, 420);
+            case AUTO -> dimension(screenH, 68, 176, 320);
         };
-        int w = Math.min(maxW, screenW - (screenW < 540 ? 16 : 40));
-        int h = Math.min(maxH, screenH - (screenH < 320 ? 16 : 40));
         boolean narrow = w < TWO_COLUMNS;
         int side = narrow ? (narrowDetails ? w : 0)
                 : (collapsed ? 0 : Math.clamp(w / 3, 190, 212));
         return new ChatLayout(w, h, side, narrow && narrowDetails);
+    }
+
+    private static int dimension(int available, int percent, int minimum, int maximum) {
+        return Math.min(available - 16, Math.clamp(available * percent / 100, minimum, maximum));
     }
 
     public boolean narrow() { return width < TWO_COLUMNS; }

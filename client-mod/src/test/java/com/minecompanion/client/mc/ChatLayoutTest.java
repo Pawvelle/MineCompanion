@@ -20,12 +20,26 @@ class ChatLayoutTest {
             for (int width = 320; width < 1024; width++) {
                 var layout = ChatLayout.measure(width, 240, scale, false, false);
                 assertTrue(layout.width() <= width - 16);
-                assertEquals(224, layout.height());
-                assertTrue(layout.chatWidth() >= 300);
+                assertTrue(layout.height() >= ChatLayout.HEADER + ChatLayout.COMPOSER + 88);
+                assertTrue(layout.height() <= 192);
+                assertTrue(layout.chatWidth() >= (layout.narrow() ? 232 : 300));
                 if (!layout.narrow()) assertTrue(layout.sideWidth() >= 9 * 18 + 20);
                 else assertEquals(0, layout.sideWidth());
                 assertTrue(layout.maxBubbleWidth(true, 40) + 40 + 32 < layout.chatWidth());
                 assertTrue(layout.maxBubbleWidth(false, 40) + 40 + 32 + 22 < layout.chatWidth());
+            }
+        }
+    }
+
+    @Test
+    void automaticChatKeepsTheWorldVisible() {
+        for (int width : new int[]{320, 390, 480, 640, 854, 1024, 1920}) {
+            for (int height : new int[]{233, 240, 360, 480, 900}) {
+                var layout = ChatLayout.measure(width, height, ScaleMode.AUTO, true, false);
+                assertTrue(layout.width() <= width * 0.77);
+                assertTrue(layout.height() <= height * 0.76);
+                assertEquals(0, layout.sideWidth());
+                assertTrue(layout.height() >= 176);
             }
         }
     }

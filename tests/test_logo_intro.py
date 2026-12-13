@@ -155,3 +155,31 @@ def test_double_blink_stops_on_hide_and_user_opt_out(monkeypatch):
         assert not mark.idle.isActive() and mark.pixmap().toImage() == normal
     finally:
         home.close()
+
+
+@pytest.mark.parametrize("discovery_ms", [0, 200, 1500])
+def test_opening_keeps_logo_readable_without_replaying_slow_discovery(monkeypatch, discovery_ms):
+    monkeypatch.setenv("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QWidget
+
+    from desktop.intro import ENTER_MS, FADE_MS, HOLD_MS, StartupOverlay
+
+    app = QApplication.instance() or QApplication([])
+    home = QWidget()
+    opening = StartupOverlay(home)
+    try:
+        opening.begin(False, "#1c1c1d", True)
+        home.show()
+        app.processEvents()
+        opening.enter.setCurrentTime(discovery_ms)
+        opening.ready()
+        duration = opening.leave.duration()
+        assert HOLD_MS >= 500 and 1200 <= ENTER_MS + HOLD_MS + FADE_MS <= 1700
+        assert duration == max(0, ENTER_MS + HOLD_MS - discovery_ms) + FADE_MS
+        opening.leave.setCurrentTime(50)
+        opening.ready()
+        assert opening.leave.currentTime() == 50
+        opening.leave.setCurrentTime(duration)
+        assert opening.done and not opening.isVisible()
+    finally:
+        home.close()

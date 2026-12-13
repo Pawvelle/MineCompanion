@@ -47,8 +47,8 @@ JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-25.jdk/Contents/Home ./gradl
 ```
 
 构建产物位置：
-- Mod JAR：`client-mod/build/libs/minecompanion-client-0.1.12.jar`
-- 源码 JAR：`client-mod/build/libs/minecompanion-client-0.1.12-sources.jar`
+- Mod JAR：`client-mod/build/libs/minecompanion-client-0.1.13.jar`
+- 源码 JAR：`client-mod/build/libs/minecompanion-client-0.1.13-sources.jar`
 
 ## 快捷键（可在 Minecraft 按键设置中修改）
 

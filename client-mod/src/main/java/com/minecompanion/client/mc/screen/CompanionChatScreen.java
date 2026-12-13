@@ -157,7 +157,7 @@ public class CompanionChatScreen extends Screen {
 
     @Override
     public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
-        g.fill(0, 0, width, height, theme().scrim());
+        g.fill(0, 0, width, height, theme().withAlpha(theme().scrim(), 0.55f));
     }
 
     @Override
@@ -195,30 +195,29 @@ public class CompanionChatScreen extends Screen {
             if (layout.detailsOnly()) return;
         }
 
-        // Connection banner / transient notice at top of chat area
-        int msgAreaY = chatY;
-        int msgAreaH = chatH;
-        String banner = store.connectionBanner();
-        String notice = store.activeTransientNotice();
-        String topAlert = banner != null ? banner : notice;
-        if (topAlert != null && !topAlert.isBlank()) {
-            int bannerH = drawTopBanner(g, t, msgAreaY, topAlert, banner != null, mouseX, mouseY);
-            msgAreaY += bannerH;
-            msgAreaH -= bannerH;
-        }
-
-        // Chat transcript area + optional collaboration card above composer
+        // Keep collaboration actions clear of the input even on small GUI canvases.
         HelpCardModel helpCard = ChatAvailability.of(wsStatus, snap) == ChatAvailability.READY
                 ? HelpRequestCard.resolve(controller) : null;
         int helpCardH = helpCard != null
                 ? HelpRequestCard.measureHeight(font, helpCard, Math.max(120, chatW - 20))
                 : 0;
+        int msgAreaY = chatY;
+        int msgAreaH = chatH;
+        String banner = store.connectionBanner();
+        String notice = store.activeTransientNotice();
+        String topAlert = banner != null ? banner : notice;
+        if (topAlert != null && !topAlert.isBlank() && msgAreaH >= helpCardH + 42) {
+            int bannerH = drawTopBanner(g, t, msgAreaY, topAlert, banner != null, mouseX, mouseY);
+            msgAreaY += bannerH;
+            msgAreaH -= bannerH;
+        }
+
         int transcriptH = helpCard != null ? Math.max(1, msgAreaH - helpCardH - 8) : msgAreaH;
         if (transcriptH >= 16) {
             drawTranscript(g, t, helpCard != null, msgAreaY, transcriptH, mouseX, mouseY, dt);
         }
         if (helpCard != null) {
-            int cardY = msgAreaY + transcriptH + 4;
+            int cardY = msgAreaY + msgAreaH - helpCardH - Math.min(4, msgAreaH - helpCardH);
             for (HelpRequestCard.CardHit hit : HelpRequestCard.render(
                     g, font, controller, helpCard, chatX + 10, cardY, Math.max(120, chatW - 20),
                     mouseX, mouseY, t)) {
@@ -253,8 +252,9 @@ public class CompanionChatScreen extends Screen {
 
         int nameX = avatarX + 26;
         TaskState task = availability == ChatAvailability.READY ? snap.task() : null;
-        int actions = task != null && task.isPausedOrWaiting() ? 88
-                : task != null && task.isActive() ? 44 : 0;
+        int taskStep = panelW < 296 ? 26 : 44;
+        int actions = task != null && task.isPausedOrWaiting() ? 2 * taskStep
+                : task != null && task.isActive() ? taskStep : 0;
         int titleWidth = panelW - 158 - actions;
         String title = TextWrapper.ellipsize(store.companionName(), titleWidth, font::width);
         UiDraw.drawText(g, font, title, nameX, panelY + 7, t.text(), false);
@@ -278,12 +278,12 @@ public class CompanionChatScreen extends Screen {
 
         if (task != null && (task.isActive() || task.isPausedOrWaiting())) {
             if (task.isPausedOrWaiting()) {
-                rx -= 44;
-                headerAction(g, t, rx, btnY, 42, UiDraw.Glyph.PLAY, "继续", false,
+                rx -= taskStep;
+                headerAction(g, t, rx, btnY, taskStep - 2, UiDraw.Glyph.PLAY, "继续", false,
                         mouseX, mouseY, controller::resumeTask);
             }
-            rx -= 44;
-            headerAction(g, t, rx, btnY, 42, UiDraw.Glyph.STOP, "停止", false,
+            rx -= taskStep;
+            headerAction(g, t, rx, btnY, taskStep - 2, UiDraw.Glyph.STOP, "停止", false,
                     mouseX, mouseY, controller::stopTask);
         }
     }
@@ -540,8 +540,10 @@ public class CompanionChatScreen extends Screen {
         int cx = chatX + chatW / 2;
         var availability = ChatAvailability.of(store.wsStatus(), store.snapshot());
         boolean ready = availability == ChatAvailability.READY;
-        boolean suggest = ready && inputBox.getValue().isBlank() && areaH >= 106;
-        int cy = areaY + (areaH - (suggest ? 100 : 68)) / 2;
+        if (areaH < 68) return;
+        boolean suggest = ready && inputBox.getValue().isBlank() && areaH >= 94;
+        boolean compact = suggest && areaH < 106;
+        int cy = areaY + (areaH - (compact ? 88 : suggest ? 100 : 68)) / 2;
         UiDraw.drawMark(g, cx - 16, cy, 32, t);
         String greeting = ready ? "今天想一起做什么？" : availability.status;
         UiDraw.drawText(g, font, greeting, cx - font.width(greeting) / 2, cy + 42, t.text(), false);
@@ -554,7 +556,7 @@ public class CompanionChatScreen extends Screen {
         if (!suggest) return;
 
         String[] starters = {"跟我来", "你在哪里？", "背包里有什么？"};
-        int chipY = cy + 78;
+        int chipY = cy + (compact ? 68 : 78);
         int totalChipW = 0;
         for (String s : starters) {
             totalChipW += font.width(s) + 16 + 6;

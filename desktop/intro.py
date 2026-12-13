@@ -12,8 +12,9 @@ from PySide6.QtWidgets import QLabel, QWidget
 from .brand import render_icon
 
 BLINK_MS = 188
-ENTER_MS = 130
-FADE_MS = 350
+ENTER_MS = 360
+HOLD_MS = 580
+FADE_MS = 500
 
 
 def reduced_motion() -> bool:
@@ -48,7 +49,7 @@ class StartupOverlay(QWidget):
         parent.installEventFilter(self)
         self.enter = QVariantAnimation(self)
         self.leave = QVariantAnimation(self)
-        for animation, duration in ((self.enter, ENTER_MS), (self.leave, FADE_MS)):
+        for animation, duration in ((self.enter, ENTER_MS + HOLD_MS), (self.leave, FADE_MS)):
             animation.setDuration(duration)
             animation.setStartValue(0)
             animation.setEndValue(duration)
@@ -60,7 +61,7 @@ class StartupOverlay(QWidget):
         self.remaining = 0
 
     def update_frame(self, _value) -> None:
-        if self.leave.currentTime() >= self.remaining + 120:
+        if self.leave.currentTime() >= self.remaining + 290:
             self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.update()
 
@@ -88,9 +89,11 @@ class StartupOverlay(QWidget):
         if self.done or not self.deadline.isActive():
             return
         self.deadline.stop()
-        # A fast first refresh may arrive during the first Cocoa paint. Fit both
-        # fades into the same transition so the mark never covers the home text.
-        self.remaining = ENTER_MS - self.enter.currentTime()
+        # Count time already spent discovering the game towards the logo's screen time.
+        self.remaining = self.enter.duration() - self.enter.currentTime()
+        duration = self.remaining + FADE_MS
+        self.leave.setDuration(duration)
+        self.leave.setEndValue(duration)
         self.leave.start()
 
     def dismiss(self) -> None:
@@ -103,13 +106,13 @@ class StartupOverlay(QWidget):
             self.parentWidget().removeEventFilter(self)
 
     def paintEvent(self, event: QPaintEvent) -> None:
-        elapsed = self.leave.currentTime()
-        opacity = 1 - _ease(elapsed, self.remaining + 80, FADE_MS)
+        elapsed = self.leave.currentTime() - self.remaining
+        opacity = 1 - _ease(elapsed, 155, FADE_MS)
         ink = 0.25 + 0.75 * _ease(self.enter.currentTime(), 0, ENTER_MS)
         with QPainter(self) as painter:
             painter.setOpacity(opacity)
             painter.fillRect(self.rect(), self.background)
-            painter.setOpacity(ink * (1 - _ease(elapsed, self.remaining, self.remaining + 95)))
+            painter.setOpacity(ink * (1 - _ease(elapsed, 0, 220)))
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             # Optical centre of the source SVG is at y=86.5 in a 180-unit viewBox.
             rect = QRectF(self.width() / 2 - 64, self.height() / 2 - 128 * 86.5 / 180, 128, 128)
