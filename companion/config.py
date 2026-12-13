@@ -7,10 +7,11 @@ from typing import Literal
 import yaml
 from pydantic import Field, PrivateAttr, SecretStr, ValidationError, field_validator
 
+from .paths import frozen, resource_root, user_paths
 from .persona import PersonaConfig
 from .schemas import StrictModel
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = resource_root()
 
 
 class GameSettings(StrictModel):
@@ -72,7 +73,11 @@ class Settings(StrictModel):
 
 def load_settings(edition: str, config: Path | None, override: dict) -> Settings:
     data: dict = {}
-    sources = [ROOT / "configs/default.yaml", ROOT / f"configs/{edition}.yaml"]
+    if edition not in ("full", "lite", "desktop"):
+        raise ValueError("无效配置")
+    sources = [ROOT / "configs/default.yaml"]
+    if edition != "desktop" and not frozen():
+        sources.append(ROOT / f"configs/{edition}.yaml")
     if config:
         sources.append(config)
     for path in sources:
@@ -84,6 +89,8 @@ def load_settings(edition: str, config: Path | None, override: dict) -> Settings
             raise ValueError(f"配置文件必须包含 YAML 对象：{path.name}")
         merge(data, source)
     merge(data, override)
+    if frozen():
+        data["memory_path"] = str(user_paths().data / "memory.json")
     try:
         return Settings.model_validate(data)
     except ValidationError as exc:

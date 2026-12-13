@@ -17,6 +17,7 @@ import httpx
 from .client import HTTPGameClient
 from .config import ROOT, GameSettings, ModelSettings, Settings
 from .models import LocalProvider, ModelClient
+from .paths import engine_path, frozen, model_path, node_path, state_dir, user_paths
 from .providers import PROVIDER_KEY_ENV_VARS, async_online_model
 
 
@@ -49,25 +50,26 @@ async def drain(
         message = line.decode(errors="replace").rstrip()
         if on_device_login and "microsoft.com/link" in message.lower():
             on_device_login()
-        print(message, file=sys.stderr, flush=True)
+        if not frozen():
+            print(message, file=sys.stderr, flush=True)
 
 
 @asynccontextmanager
 async def bridge(
     settings: GameSettings, key_env: str, *, on_device_login: Callable[[], None] | None = None
 ) -> AsyncIterator[HTTPGameClient]:
-    node = shutil.which("node")
+    node = node_path()
     if not node or not (ROOT / "bridge/node_modules/mineflayer").is_dir():
-        raise ValueError("请激活 Conda 环境并运行 python scripts/setup.py")
+        raise ValueError("缺少游戏连接组件，请修复安装")
     async with managed_process(
         node, "--version", stdout=asyncio.subprocess.PIPE, env=child_env(key_env)
     ) as check:
         out, _ = await asyncio.wait_for(check.communicate(), 5)
     if not out.startswith(b"v22."):
-        raise ValueError("Mineflayer Bridge 需要 Node.js 22，请激活 minecompanion 环境")
+        raise ValueError("Mineflayer Bridge 需要 Node.js 22，请修复安装")
     token = secrets.token_urlsafe(32)
-    profile = ROOT / ".local/microsoft"
-    profile.mkdir(parents=True, exist_ok=True)
+    profile = state_dir() / "microsoft"
+    profile.mkdir(mode=0o700, parents=True, exist_ok=True)
     game = settings.model_dump()
     game["profiles_folder"] = str(profile)
     env = child_env(key_env)
@@ -97,12 +99,33 @@ async def bridge(
 
 def child_env(key_env: str) -> dict[str, str]:
     strip_keys = {key_env, *PROVIDER_KEY_ENV_VARS}
+    if frozen():
+        strip_keys.update(
+            {
+                "NODE_OPTIONS",
+                "NODE_PATH",
+                "NODE_EXTRA_CA_CERTS",
+                "PYTHONPATH",
+                "PYTHONHOME",
+                "DYLD_LIBRARY_PATH",
+                "DYLD_INSERT_LIBRARIES",
+                "LLAMA_API_KEY",
+            }
+        )
     return {key: value for key, value in os.environ.items() if key not in strip_keys}
 
 
 def runtime_path(model: ModelSettings) -> Path:
     if model.llama_server:
-        return (ROOT / model.llama_server).resolve()
+        custom = Path(model.llama_server).expanduser()
+        if frozen() and (not custom.is_absolute() or not custom.is_file()):
+            raise ValueError("请选择有效的外部推理程序，或清空此项以使用内置引擎")
+        return (ROOT / custom).resolve()
+    if frozen():
+        server_path = engine_path()
+        if not server_path.is_file() or not os.access(server_path, os.X_OK):
+            raise ValueError("内置推理引擎不可用，请修复安装")
+        return server_path
     server = "llama-server.exe" if platform.system() == "Windows" else "llama-server"
     search_roots = [ROOT / "runtime"]
     if ROOT.parent.name == ".worktrees":
@@ -129,18 +152,15 @@ async def wait_ready(url: str, process: asyncio.subprocess.Process) -> None:
                     pass
                 await asyncio.sleep(0.5)
     except TimeoutError as exc:
-        raise ValueError("本地模型加载超时，请查看 .local/llama.log") from exc
-    raise ValueError("llama-server 提前退出，请查看 .local/llama.log")
+        raise ValueError("本地模型加载超时，请查看日志目录中的 llama.log") from exc
+    raise ValueError("llama-server 提前退出，请查看日志目录中的 llama.log")
 
 
 @asynccontextmanager
 async def local_provider(settings: ModelSettings) -> AsyncIterator[ModelClient]:
-    path = (ROOT / settings.model_path).resolve()
+    path = model_path(settings.model_path).resolve()
     if not path.is_file():
-        raise ValueError(
-            "找不到本地模型。请运行 python scripts/setup.py --local，"
-            "或显式选择 --provider api 并设置 API 配置"
-        )
+        raise ValueError("找不到本地模型。请在模型设置中下载、导入或选择在线服务。")
     server = runtime_path(settings)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -163,8 +183,8 @@ async def local_provider(settings: ModelSettings) -> AsyncIterator[ModelClient]:
         "--reasoning",
         "off",
     ]
-    logs = ROOT / ".local"
-    logs.mkdir(exist_ok=True)
+    logs = user_paths().logs if frozen() else state_dir()
+    logs.mkdir(mode=0o700, parents=True, exist_ok=True)
     key = secrets.token_urlsafe(32)
     env = child_env(settings.api_key_env)
     env["LLAMA_API_KEY"] = key

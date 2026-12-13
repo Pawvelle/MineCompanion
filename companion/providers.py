@@ -491,10 +491,10 @@ async def check_model_connection(
         {"role": "user", "content": "连接测试"},
     ]
     if kind == "local":
-        from .config import ROOT
+        from .paths import model_path
         from .processes import local_provider
 
-        path = (ROOT / config.model.model_path).resolve()
+        path = model_path(config.model.model_path).resolve()
         try:
             if not path.is_file():
                 raise ValueError("本地模型文件不存在")

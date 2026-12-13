@@ -1,3 +1,5 @@
+provider: local
+resources: optional
 game:
   host: 127.0.0.1
   version: "26.1"

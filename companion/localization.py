@@ -8,6 +8,8 @@ import os
 from itertools import islice
 from pathlib import Path
 
+from .paths import user_paths
+
 
 def _read(path: Path, limit: int) -> bytes:
     if not path.is_file() or path.is_symlink():
@@ -22,7 +24,7 @@ def _read(path: Path, limit: int) -> bytes:
 def installed_names(root: Path | None = None) -> dict[str, str]:
     """Load a bounded set of names. No downloads, writes or session/account lookup."""
     if root is None:
-        default = Path.home() / "Library/Application Support/PrismLauncher/assets"
+        default = user_paths().prism / "assets"
         root = Path(os.environ.get("MINECOMPANION_ASSETS", default))
     try:
         candidates = sorted(

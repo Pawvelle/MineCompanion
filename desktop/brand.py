@@ -2,16 +2,17 @@
 
 import tomllib
 from functools import lru_cache
-from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColorSpace, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
-with (Path(__file__).resolve().parents[1] / "pyproject.toml").open("rb") as metadata:
+from companion.paths import resource_root
+
+with (resource_root() / "pyproject.toml").open("rb") as metadata:
     APP_VERSION = tomllib.load(metadata)["project"]["version"]
 
-ASSETS = Path(__file__).parent / "assets"
+ASSETS = resource_root() / "desktop/assets"
 MARK = ASSETS / "companion.svg"
 COMPACT = ASSETS / "companion-small.svg"
 

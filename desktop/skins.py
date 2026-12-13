@@ -12,9 +12,11 @@ from pathlib import Path
 from PySide6.QtCore import QBuffer, QIODevice, QSaveFile
 from PySide6.QtGui import QImage
 
+from companion.paths import resource_root
+
 from .profiles import home_config_dir
 
-ASSETS = Path(__file__).resolve().parents[1] / "brand/skins"
+ASSETS = resource_root() / "brand/skins"
 LIMIT = 512 * 1024
 INVALID = "请选择完整的 64 × 64 Minecraft PNG 皮肤。"
 

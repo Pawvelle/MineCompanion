@@ -47,6 +47,7 @@ from companion.config import ROOT, Settings, load_settings
 from companion.controller import ApplicationController
 from companion.events import EventJournal
 from companion.mock_controller import MockController
+from companion.paths import frozen
 from companion.persona import STYLE_INSTRUCTIONS
 from companion.providers import PROVIDER_PRESETS, ConnectionCheckResult, check_model_connection
 
@@ -83,7 +84,7 @@ class Window(QMainWindow):
 
     def __init__(self, controller: ApplicationController, config: Settings | None = None):
         super().__init__()
-        self.parent_pid = int(os.getenv("MINECOMPANION_WRAPPER", "0"))
+        self.parent_pid = 0 if frozen() else int(os.getenv("MINECOMPANION_WRAPPER", "0"))
         self.worker = ControllerWorker(controller)
         self.config = config
         self.simulated = controller.get_status().simulated
@@ -1276,13 +1277,16 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--mock", action="store_true")
     mode.add_argument("--config", type=Path, help="Start a real session from a settings file")
-    parser.add_argument("--edition", choices=("full", "lite"), default="full")
+    parser.add_argument(
+        "--edition", choices=("full", "lite"), default="desktop", help=argparse.SUPPRESS
+    )
     args = parser.parse_args()
-    load_dotenv(ROOT / ".env")
+    if not frozen():
+        load_dotenv(ROOT / ".env")
     config = load_settings(args.edition, args.config, {}) if args.config else None
     app = QApplication(sys.argv[:1])
     app.setApplicationName("MineCompanion")
-    bundle_icon = os.getenv("MINECOMPANION_ICON")
+    bundle_icon = None if frozen() else os.getenv("MINECOMPANION_ICON")
     app.setWindowIcon(
         QIcon(bundle_icon) if bundle_icon else QIcon(QPixmap.fromImage(render_icon(256)))
     )
