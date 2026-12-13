@@ -1,0 +1,4832 @@
+{
+  "scope": "离线蓝图。A 与 B 均为 Codex 直接实验。无游戏回读、模型调用或自动审美验收。",
+  "ground_access_scope": "仅诊断 B 的地面站位。假定未画处为空，按交叉厅起点和两格净空搜索，不计入独立几何评测或 A/B 对比得分。",
+  "audit_sha256": "ee6db049b0cd1a47eb5cf83fb336f7a44ae9a912e844328a4144b656bb828c0d",
+  "reference_sha256": "12f68c48c14d9144c3f16a35579ea542b998af9810f7c45b3666abdcaed957c3",
+  "cases": {
+    "old64": {
+      "input": {
+        "function": "landmarks.reconstruct",
+        "height": 64
+      },
+      "version": "eeab550f962b93928581c0106adf5b122dbcfe2a9a5a233d2c56931f95724754",
+      "size": [
+        32,
+        64,
+        85
+      ],
+      "blocks": 15998,
+      "materials": {
+        "smooth_sandstone": 7208,
+        "gray_concrete": 4768,
+        "cut_sandstone": 3332,
+        "glass": 584,
+        "brown_concrete": 78,
+        "lapis_block": 26,
+        "gold_block": 2
+      },
+      "legacy": {
+        "passed": true,
+        "checks": {
+          "尺寸比例": true,
+          "每层非空": true,
+          "面连通": true,
+          "镜像对称": true,
+          "西面双塔": true,
+          "中轴尖顶": true,
+          "西玫瑰窗": true,
+          "三座入口": true
+        },
+        "metrics": {
+          "size": [
+            32,
+            64,
+            85
+          ],
+          "count": 15998,
+          "symmetry": 1.0,
+          "dimension_error_blocks": [
+            0.0,
+            0.3333
+          ],
+          "tower_heights": [
+            46,
+            46
+          ],
+          "rose_width": 6,
+          "portals": 3
+        },
+        "summary": "通过 8 项几何检查。 需人工对照参考图。"
+      },
+      "audit": {
+        "protocol": "ND-West-1",
+        "passed": false,
+        "checks": {
+          "可辨细节的分辨率": false,
+          "长宽高关系": true,
+          "西立面宽高": true,
+          "双塔与中隙": true,
+          "塔上成对长孔": true,
+          "西面三门和券层": false,
+          "王像带重复细节": false,
+          "西玫瑰与窗棂": false,
+          "北玫瑰与窗棂": false,
+          "南玫瑰与窗棂": false,
+          "中殿拱顶与屋面": false,
+          "双侧四排离散柱列": false,
+          "两侧飞扶壁": true,
+          "后殿平面收分": true,
+          "交叉部尖塔": false
+        },
+        "metrics": {
+          "size": [
+            32,
+            64,
+            85
+          ],
+          "blocks_per_m": 0.66667,
+          "width_m": 48.0,
+          "length_m": 127.5,
+          "west": {
+            "widths_m": [
+              42.0,
+              42.0,
+              42.0,
+              42.0,
+              42.0
+            ],
+            "center_height_m": 45.0,
+            "tower_heights_m": [
+              69.0,
+              69.0
+            ],
+            "tower_spans_m": [
+              13.5,
+              13.5
+            ],
+            "clear_gap_at_54m": true,
+            "dark_stripes": [
+              2,
+              3
+            ]
+          },
+          "portals": [
+            {
+              "shadow": 0.667,
+              "max_edges": 3,
+              "profiles": 4
+            },
+            {
+              "shadow": 1.0,
+              "max_edges": 4,
+              "profiles": 5
+            },
+            {
+              "shadow": 0.667,
+              "max_edges": 3,
+              "profiles": 4
+            }
+          ],
+          "gallery_edges": 8,
+          "roses": {
+            "西": {
+              "passed": false,
+              "center_m": [
+                0,
+                29.25
+              ],
+              "color_fraction": 1.0,
+              "contrast": 1.0,
+              "octants": 8,
+              "spans_m": [
+                9.0,
+                10.5
+              ],
+              "edge_crossings": 8
+            },
+            "北": {
+              "passed": false,
+              "center_m": [
+                65.25,
+                18.75
+              ],
+              "color_fraction": 0.0,
+              "contrast": 0.0,
+              "octants": 0,
+              "spans_m": [
+                0.0,
+                0.0
+              ],
+              "edge_crossings": 0
+            },
+            "南": {
+              "passed": false,
+              "center_m": [
+                65.25,
+                18.75
+              ],
+              "color_fraction": 0.0,
+              "contrast": 0.0,
+              "octants": 0,
+              "spans_m": [
+                0.0,
+                0.0
+              ],
+              "edge_crossings": 0
+            }
+          },
+          "nave": {
+            "clear_stations": 7,
+            "vault_m": [
+              43.5,
+              43.5,
+              43.5,
+              43.5,
+              43.5,
+              43.5,
+              43.5,
+              43.5,
+              43.5,
+              43.5,
+              43.5,
+              43.5,
+              43.5,
+              43.5
+            ],
+            "ridge_m": [
+              45.0,
+              45.0,
+              45.0,
+              45.0,
+              45.0,
+              45.0,
+              45.0,
+              45.0,
+              45.0,
+              45.0,
+              45.0,
+              45.0,
+              45.0,
+              45.0
+            ],
+            "rows": [
+              {
+                "x_m": -11.6,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": -6.8,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": 6.8,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": 11.6,
+                "z_m": [],
+                "matched": 0
+              }
+            ]
+          },
+          "flyer_bands": [
+            5,
+            5
+          ],
+          "apse_widths_m": [
+            36.0,
+            36.0,
+            36.0,
+            18.0
+          ],
+          "apse_mae_m": 4.25,
+          "spire": {
+            "axis_xz_m": [
+              0.0,
+              71.25
+            ],
+            "continuous": true,
+            "spans_m": [
+              15.0,
+              6.0,
+              3.0
+            ]
+          }
+        },
+        "summary": "需复核 可辨细节的分辨率、西面三门和券层、王像带重复细节、西玫瑰与窗棂、北玫瑰与窗棂、南玫瑰与窗棂、中殿拱顶与屋面、双侧四排离散柱列、交叉部尖塔。仍需人工比对实景，施工一致性另行检查。",
+        "evidence": {
+          "sources": "docs/architect/high-fidelity/REFERENCE.md",
+          "published": "P/W/I/S 的尺寸、窗与拱廊结构",
+          "estimated": "D 的柱位、横厅与后殿，F 的西立面标高和门轴",
+          "unverified": "雕像身份、真实材料、实测网格、完整内部和现场状态"
+        },
+        "limitations": [
+          "独立几何探针，不能换算为照片相似度。",
+          "按可见方块色类估算窗格。"
+        ]
+      },
+      "views": {
+        "west": "old64-west.jpg",
+        "side": "old64-side.jpg",
+        "east": "old64-east.jpg",
+        "aerial": "old64-aerial.jpg",
+        "oblique": "old64-oblique.jpg",
+        "portals": "old64-portals.jpg",
+        "rose": "old64-rose.jpg",
+        "flyers": "old64-flyers.jpg",
+        "apse": "old64-apse.jpg",
+        "nave": "old64-nave.jpg",
+        "plan": "old64-plan.jpg"
+      }
+    },
+    "old144": {
+      "input": {
+        "function": "landmarks.reconstruct",
+        "height": 144
+      },
+      "version": "1e37e8ca59a7711ecaf333e169a0289521435171c2a5dc7c070ee8ee59052878",
+      "size": [
+        72,
+        144,
+        190
+      ],
+      "blocks": 85034,
+      "materials": {
+        "smooth_sandstone": 38248,
+        "gray_concrete": 25802,
+        "cut_sandstone": 18698,
+        "glass": 1804,
+        "brown_concrete": 368,
+        "lapis_block": 112,
+        "gold_block": 2
+      },
+      "legacy": {
+        "passed": true,
+        "checks": {
+          "尺寸比例": true,
+          "每层非空": true,
+          "面连通": true,
+          "镜像对称": true,
+          "西面双塔": true,
+          "中轴尖顶": true,
+          "西玫瑰窗": true,
+          "三座入口": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "count": 85034,
+          "symmetry": 1.0,
+          "dimension_error_blocks": [
+            0.0,
+            0.5
+          ],
+          "tower_heights": [
+            104,
+            104
+          ],
+          "rose_width": 14,
+          "portals": 3
+        },
+        "summary": "通过 8 项几何检查。 需人工对照参考图。"
+      },
+      "audit": {
+        "protocol": "ND-West-1",
+        "passed": false,
+        "checks": {
+          "可辨细节的分辨率": true,
+          "长宽高关系": true,
+          "西立面宽高": true,
+          "双塔与中隙": true,
+          "塔上成对长孔": true,
+          "西面三门和券层": false,
+          "王像带重复细节": false,
+          "西玫瑰与窗棂": false,
+          "北玫瑰与窗棂": false,
+          "南玫瑰与窗棂": false,
+          "中殿拱顶与屋面": false,
+          "双侧四排离散柱列": false,
+          "两侧飞扶壁": true,
+          "后殿平面收分": true,
+          "交叉部尖塔": false
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "blocks_per_m": 1.5,
+          "width_m": 48.0,
+          "length_m": 126.67,
+          "west": {
+            "widths_m": [
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.0
+            ],
+            "center_height_m": 45.33,
+            "tower_heights_m": [
+              69.33,
+              69.33
+            ],
+            "tower_spans_m": [
+              12.67,
+              12.67
+            ],
+            "clear_gap_at_54m": true,
+            "dark_stripes": [
+              3,
+              3
+            ]
+          },
+          "portals": [
+            {
+              "shadow": 0.75,
+              "max_edges": 3,
+              "profiles": 9
+            },
+            {
+              "shadow": 1.0,
+              "max_edges": 4,
+              "profiles": 7
+            },
+            {
+              "shadow": 0.75,
+              "max_edges": 3,
+              "profiles": 9
+            }
+          ],
+          "gallery_edges": 0,
+          "roses": {
+            "西": {
+              "passed": false,
+              "center_m": [
+                0,
+                28.33
+              ],
+              "color_fraction": 1.0,
+              "contrast": 1.0,
+              "octants": 8,
+              "spans_m": [
+                9.33,
+                10.0
+              ],
+              "edge_crossings": 0
+            },
+            "北": {
+              "passed": false,
+              "center_m": [
+                64.33,
+                17.67
+              ],
+              "color_fraction": 0.0,
+              "contrast": 0.0,
+              "octants": 0,
+              "spans_m": [
+                0.0,
+                0.0
+              ],
+              "edge_crossings": 0
+            },
+            "南": {
+              "passed": false,
+              "center_m": [
+                64.33,
+                17.67
+              ],
+              "color_fraction": 0.0,
+              "contrast": 0.0,
+              "octants": 0,
+              "spans_m": [
+                0.0,
+                0.0
+              ],
+              "edge_crossings": 0
+            }
+          },
+          "nave": {
+            "clear_stations": 7,
+            "vault_m": [
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67
+            ],
+            "ridge_m": [
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33
+            ],
+            "rows": [
+              {
+                "x_m": -11.6,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": -6.8,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": 6.8,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": 11.6,
+                "z_m": [],
+                "matched": 0
+              }
+            ]
+          },
+          "flyer_bands": [
+            5,
+            5
+          ],
+          "apse_widths_m": [
+            36.0,
+            36.0,
+            36.0,
+            14.67
+          ],
+          "apse_mae_m": 4.58,
+          "spire": {
+            "axis_xz_m": [
+              0.0,
+              70.33
+            ],
+            "continuous": true,
+            "spans_m": [
+              12.0,
+              5.33,
+              1.33
+            ]
+          }
+        },
+        "summary": "需复核 西面三门和券层、王像带重复细节、西玫瑰与窗棂、北玫瑰与窗棂、南玫瑰与窗棂、中殿拱顶与屋面、双侧四排离散柱列、交叉部尖塔。仍需人工比对实景，施工一致性另行检查。",
+        "evidence": {
+          "sources": "docs/architect/high-fidelity/REFERENCE.md",
+          "published": "P/W/I/S 的尺寸、窗与拱廊结构",
+          "estimated": "D 的柱位、横厅与后殿，F 的西立面标高和门轴",
+          "unverified": "雕像身份、真实材料、实测网格、完整内部和现场状态"
+        },
+        "limitations": [
+          "独立几何探针，不能换算为照片相似度。",
+          "按可见方块色类估算窗格。"
+        ]
+      },
+      "views": {
+        "west": "old144-west.jpg",
+        "side": "old144-side.jpg",
+        "east": "old144-east.jpg",
+        "aerial": "old144-aerial.jpg",
+        "oblique": "old144-oblique.jpg",
+        "portals": "old144-portals.jpg",
+        "rose": "old144-rose.jpg",
+        "flyers": "old144-flyers.jpg",
+        "apse": "old144-apse.jpg",
+        "nave": "old144-nave.jpg",
+        "plan": "old144-plan.jpg"
+      }
+    },
+    "workbench-1": {
+      "input": {
+        "file": "workbench-1.nbt",
+        "sha256": "0cd15c511b7c03bcebd103d0ab1ef7633287b4c0f74f567647f627455ca2e447"
+      },
+      "version": "257d41922418ddd4c855b0d39e87154b0a2de199d3ec7925384d01b847fce1ee",
+      "size": [
+        72,
+        144,
+        190
+      ],
+      "blocks": 146175,
+      "materials": {
+        "smooth_sandstone": 58353,
+        "quartz_block": 43309,
+        "light_gray_concrete": 19010,
+        "gray_concrete": 8352,
+        "cut_sandstone": 6543,
+        "lapis_block": 3307,
+        "black_concrete": 2320,
+        "smooth_quartz": 2064,
+        "blue_concrete": 837,
+        "purple_concrete": 797,
+        "sandstone": 417,
+        "dark_oak_planks": 380,
+        "red_concrete": 270,
+        "sea_lantern": 138,
+        "cyan_concrete": 48,
+        "gold_block": 30
+      },
+      "legacy": {
+        "passed": false,
+        "checks": {
+          "尺寸比例": true,
+          "每层非空": true,
+          "面连通": false,
+          "镜像对称": false,
+          "西面双塔": false,
+          "中轴尖顶": true,
+          "西玫瑰窗": false,
+          "三座入口": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            189
+          ],
+          "count": 146175,
+          "symmetry": 0.97493,
+          "dimension_error_blocks": [
+            0.0,
+            1.5
+          ],
+          "tower_heights": [
+            67,
+            67
+          ],
+          "rose_width": 0,
+          "portals": 3
+        },
+        "summary": "未通过：面连通、镜像对称、西面双塔、西玫瑰窗 需人工对照参考图。"
+      },
+      "audit": {
+        "protocol": "ND-West-1",
+        "passed": true,
+        "checks": {
+          "可辨细节的分辨率": true,
+          "长宽高关系": true,
+          "西立面宽高": true,
+          "双塔与中隙": true,
+          "塔上成对长孔": true,
+          "西面三门和券层": true,
+          "王像带重复细节": true,
+          "西玫瑰与窗棂": true,
+          "北玫瑰与窗棂": true,
+          "南玫瑰与窗棂": true,
+          "中殿拱顶与屋面": true,
+          "双侧四排离散柱列": true,
+          "两侧飞扶壁": true,
+          "后殿平面收分": true,
+          "交叉部尖塔": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            189
+          ],
+          "blocks_per_m": 1.5,
+          "width_m": 48.0,
+          "length_m": 126.0,
+          "west": {
+            "widths_m": [
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.0
+            ],
+            "center_height_m": 45.33,
+            "tower_heights_m": [
+              69.33,
+              69.33
+            ],
+            "tower_spans_m": [
+              16.0,
+              16.0
+            ],
+            "clear_gap_at_54m": true,
+            "dark_stripes": [
+              2,
+              2
+            ]
+          },
+          "portals": [
+            {
+              "shadow": 0.667,
+              "max_edges": 13,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.833,
+              "max_edges": 12,
+              "profiles": 12
+            },
+            {
+              "shadow": 0.667,
+              "max_edges": 12,
+              "profiles": 13
+            }
+          ],
+          "gallery_edges": 54,
+          "roses": {
+            "西": {
+              "passed": true,
+              "center_m": [
+                0,
+                27.0
+              ],
+              "color_fraction": 0.361,
+              "contrast": 0.361,
+              "octants": 8,
+              "spans_m": [
+                9.33,
+                9.33
+              ],
+              "edge_crossings": 16
+            },
+            "北": {
+              "passed": true,
+              "center_m": [
+                67.0,
+                23.0
+              ],
+              "color_fraction": 0.594,
+              "contrast": 0.594,
+              "octants": 8,
+              "spans_m": [
+                11.33,
+                12.67
+              ],
+              "edge_crossings": 32
+            },
+            "南": {
+              "passed": true,
+              "center_m": [
+                67.0,
+                23.0
+              ],
+              "color_fraction": 0.594,
+              "contrast": 0.594,
+              "octants": 8,
+              "spans_m": [
+                11.33,
+                12.67
+              ],
+              "edge_crossings": 32
+            }
+          },
+          "nave": {
+            "clear_stations": 7,
+            "vault_m": [
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0
+            ],
+            "ridge_m": [
+              44.0,
+              44.0,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33
+            ],
+            "rows": [
+              {
+                "x_m": -11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": -6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              }
+            ]
+          },
+          "flyer_bands": [
+            6,
+            6
+          ],
+          "apse_widths_m": [
+            46.0,
+            38.67,
+            33.33,
+            24.0
+          ],
+          "apse_mae_m": 3.25,
+          "spire": {
+            "axis_xz_m": [
+              0.0,
+              67.0
+            ],
+            "continuous": true,
+            "spans_m": [
+              9.33,
+              6.67,
+              2.67
+            ]
+          }
+        },
+        "summary": "通过全部已定义的几何探针。仍需人工比对实景，施工一致性另行检查。",
+        "evidence": {
+          "sources": "docs/architect/high-fidelity/REFERENCE.md",
+          "published": "P/W/I/S 的尺寸、窗与拱廊结构",
+          "estimated": "D 的柱位、横厅与后殿，F 的西立面标高和门轴",
+          "unverified": "雕像身份、真实材料、实测网格、完整内部和现场状态"
+        },
+        "limitations": [
+          "独立几何探针，不能换算为照片相似度。",
+          "按可见方块色类估算窗格。"
+        ]
+      },
+      "views": {
+        "west": "workbench-1-west.jpg",
+        "oblique": "workbench-1-oblique.jpg",
+        "rose": "workbench-1-rose.jpg",
+        "plan": "workbench-1-plan.jpg"
+      }
+    },
+    "workbench-2": {
+      "input": {
+        "file": "workbench-2.nbt",
+        "sha256": "e95ee49a9d1dc825e37a7bd10fe03c6659771b7239c42c461e41f36de32a26b2"
+      },
+      "version": "fb106861e24e41f85903ac4a3c4247763fb5eff443bd9c2aa941a3ab3fae2810",
+      "size": [
+        72,
+        144,
+        190
+      ],
+      "blocks": 148528,
+      "materials": {
+        "smooth_sandstone": 56642,
+        "quartz_block": 47984,
+        "light_gray_concrete": 15789,
+        "gray_concrete": 9940,
+        "cut_sandstone": 6953,
+        "lapis_block": 3719,
+        "black_concrete": 2320,
+        "smooth_quartz": 2038,
+        "blue_concrete": 901,
+        "purple_concrete": 855,
+        "dark_oak_planks": 488,
+        "sandstone": 417,
+        "red_concrete": 270,
+        "sea_lantern": 134,
+        "cyan_concrete": 48,
+        "gold_block": 30
+      },
+      "legacy": {
+        "passed": false,
+        "checks": {
+          "尺寸比例": true,
+          "每层非空": true,
+          "面连通": false,
+          "镜像对称": false,
+          "西面双塔": false,
+          "中轴尖顶": true,
+          "西玫瑰窗": false,
+          "三座入口": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            189
+          ],
+          "count": 148528,
+          "symmetry": 0.98019,
+          "dimension_error_blocks": [
+            0.0,
+            1.5
+          ],
+          "tower_heights": [
+            67,
+            67
+          ],
+          "rose_width": 0,
+          "portals": 3
+        },
+        "summary": "未通过：面连通、镜像对称、西面双塔、西玫瑰窗 需人工对照参考图。"
+      },
+      "audit": {
+        "protocol": "ND-West-1",
+        "passed": true,
+        "checks": {
+          "可辨细节的分辨率": true,
+          "长宽高关系": true,
+          "西立面宽高": true,
+          "双塔与中隙": true,
+          "塔上成对长孔": true,
+          "西面三门和券层": true,
+          "王像带重复细节": true,
+          "西玫瑰与窗棂": true,
+          "北玫瑰与窗棂": true,
+          "南玫瑰与窗棂": true,
+          "中殿拱顶与屋面": true,
+          "双侧四排离散柱列": true,
+          "两侧飞扶壁": true,
+          "后殿平面收分": true,
+          "交叉部尖塔": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            189
+          ],
+          "blocks_per_m": 1.5,
+          "width_m": 48.0,
+          "length_m": 126.0,
+          "west": {
+            "widths_m": [
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.0
+            ],
+            "center_height_m": 45.33,
+            "tower_heights_m": [
+              69.33,
+              69.33
+            ],
+            "tower_spans_m": [
+              16.0,
+              16.0
+            ],
+            "clear_gap_at_54m": true,
+            "dark_stripes": [
+              2,
+              2
+            ]
+          },
+          "portals": [
+            {
+              "shadow": 0.611,
+              "max_edges": 11,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.778,
+              "max_edges": 12,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.611,
+              "max_edges": 11,
+              "profiles": 13
+            }
+          ],
+          "gallery_edges": 58,
+          "roses": {
+            "西": {
+              "passed": true,
+              "center_m": [
+                0,
+                27.67
+              ],
+              "color_fraction": 0.675,
+              "contrast": 0.675,
+              "octants": 8,
+              "spans_m": [
+                9.33,
+                10.0
+              ],
+              "edge_crossings": 24
+            },
+            "北": {
+              "passed": true,
+              "center_m": [
+                67.0,
+                23.0
+              ],
+              "color_fraction": 0.717,
+              "contrast": 0.717,
+              "octants": 8,
+              "spans_m": [
+                11.33,
+                12.67
+              ],
+              "edge_crossings": 24
+            },
+            "南": {
+              "passed": true,
+              "center_m": [
+                67.0,
+                23.0
+              ],
+              "color_fraction": 0.717,
+              "contrast": 0.717,
+              "octants": 8,
+              "spans_m": [
+                11.33,
+                12.67
+              ],
+              "edge_crossings": 24
+            }
+          },
+          "nave": {
+            "clear_stations": 7,
+            "vault_m": [
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0
+            ],
+            "ridge_m": [
+              44.0,
+              44.0,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33
+            ],
+            "rows": [
+              {
+                "x_m": -11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": -6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              }
+            ]
+          },
+          "flyer_bands": [
+            6,
+            6
+          ],
+          "apse_widths_m": [
+            46.0,
+            38.67,
+            33.33,
+            24.0
+          ],
+          "apse_mae_m": 3.25,
+          "spire": {
+            "axis_xz_m": [
+              0.0,
+              67.0
+            ],
+            "continuous": true,
+            "spans_m": [
+              8.67,
+              5.33,
+              2.67
+            ]
+          }
+        },
+        "summary": "通过全部已定义的几何探针。仍需人工比对实景，施工一致性另行检查。",
+        "evidence": {
+          "sources": "docs/architect/high-fidelity/REFERENCE.md",
+          "published": "P/W/I/S 的尺寸、窗与拱廊结构",
+          "estimated": "D 的柱位、横厅与后殿，F 的西立面标高和门轴",
+          "unverified": "雕像身份、真实材料、实测网格、完整内部和现场状态"
+        },
+        "limitations": [
+          "独立几何探针，不能换算为照片相似度。",
+          "按可见方块色类估算窗格。"
+        ]
+      },
+      "previous": "workbench-1",
+      "changed_cells": 15020,
+      "views": {
+        "west": "workbench-2-west.jpg",
+        "oblique": "workbench-2-oblique.jpg",
+        "rose": "workbench-2-rose.jpg",
+        "plan": "workbench-2-plan.jpg"
+      }
+    },
+    "workbench": {
+      "input": {
+        "file": "workbench.nbt",
+        "sha256": "539c6cb93116d3cfefc13683cda7cfde458135cfb181f27e460612f3c1f8b7f8"
+      },
+      "version": "48020b3be58b23a9fed394a98e88769f3f552f0b93dd8e64fe5c108f182e3db6",
+      "size": [
+        72,
+        144,
+        190
+      ],
+      "blocks": 149678,
+      "materials": {
+        "smooth_sandstone": 56662,
+        "quartz_block": 48224,
+        "light_gray_concrete": 16139,
+        "gray_concrete": 9462,
+        "cut_sandstone": 7231,
+        "lapis_block": 3719,
+        "black_concrete": 2528,
+        "smooth_quartz": 2094,
+        "dark_oak_planks": 952,
+        "blue_concrete": 901,
+        "purple_concrete": 855,
+        "sandstone": 417,
+        "red_concrete": 270,
+        "sea_lantern": 146,
+        "cyan_concrete": 48,
+        "gold_block": 30
+      },
+      "legacy": {
+        "passed": false,
+        "checks": {
+          "尺寸比例": true,
+          "每层非空": true,
+          "面连通": true,
+          "镜像对称": false,
+          "西面双塔": false,
+          "中轴尖顶": true,
+          "西玫瑰窗": false,
+          "三座入口": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            189
+          ],
+          "count": 149678,
+          "symmetry": 0.98032,
+          "dimension_error_blocks": [
+            0.0,
+            1.5
+          ],
+          "tower_heights": [
+            67,
+            67
+          ],
+          "rose_width": 0,
+          "portals": 3
+        },
+        "summary": "未通过：镜像对称、西面双塔、西玫瑰窗 需人工对照参考图。"
+      },
+      "audit": {
+        "protocol": "ND-West-1",
+        "passed": true,
+        "checks": {
+          "可辨细节的分辨率": true,
+          "长宽高关系": true,
+          "西立面宽高": true,
+          "双塔与中隙": true,
+          "塔上成对长孔": true,
+          "西面三门和券层": true,
+          "王像带重复细节": true,
+          "西玫瑰与窗棂": true,
+          "北玫瑰与窗棂": true,
+          "南玫瑰与窗棂": true,
+          "中殿拱顶与屋面": true,
+          "双侧四排离散柱列": true,
+          "两侧飞扶壁": true,
+          "后殿平面收分": true,
+          "交叉部尖塔": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            189
+          ],
+          "blocks_per_m": 1.5,
+          "width_m": 48.0,
+          "length_m": 126.0,
+          "west": {
+            "widths_m": [
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.0
+            ],
+            "center_height_m": 45.33,
+            "tower_heights_m": [
+              69.33,
+              69.33
+            ],
+            "tower_spans_m": [
+              16.0,
+              16.0
+            ],
+            "clear_gap_at_54m": true,
+            "dark_stripes": [
+              2,
+              2
+            ]
+          },
+          "portals": [
+            {
+              "shadow": 0.611,
+              "max_edges": 11,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.778,
+              "max_edges": 12,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.611,
+              "max_edges": 11,
+              "profiles": 13
+            }
+          ],
+          "gallery_edges": 58,
+          "roses": {
+            "西": {
+              "passed": true,
+              "center_m": [
+                0,
+                27.67
+              ],
+              "color_fraction": 0.41,
+              "contrast": 0.41,
+              "octants": 8,
+              "spans_m": [
+                9.33,
+                10.0
+              ],
+              "edge_crossings": 32
+            },
+            "北": {
+              "passed": true,
+              "center_m": [
+                67.0,
+                23.0
+              ],
+              "color_fraction": 0.491,
+              "contrast": 0.491,
+              "octants": 8,
+              "spans_m": [
+                11.33,
+                12.67
+              ],
+              "edge_crossings": 32
+            },
+            "南": {
+              "passed": true,
+              "center_m": [
+                67.0,
+                23.0
+              ],
+              "color_fraction": 0.491,
+              "contrast": 0.491,
+              "octants": 8,
+              "spans_m": [
+                11.33,
+                12.67
+              ],
+              "edge_crossings": 32
+            }
+          },
+          "nave": {
+            "clear_stations": 7,
+            "vault_m": [
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0,
+              32.0
+            ],
+            "ridge_m": [
+              44.0,
+              44.0,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33
+            ],
+            "rows": [
+              {
+                "x_m": -11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": -6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              }
+            ]
+          },
+          "flyer_bands": [
+            6,
+            6
+          ],
+          "apse_widths_m": [
+            46.0,
+            38.67,
+            33.33,
+            24.0
+          ],
+          "apse_mae_m": 3.25,
+          "spire": {
+            "axis_xz_m": [
+              0.0,
+              67.0
+            ],
+            "continuous": true,
+            "spans_m": [
+              8.67,
+              5.33,
+              2.67
+            ]
+          }
+        },
+        "summary": "通过全部已定义的几何探针。仍需人工比对实景，施工一致性另行检查。",
+        "evidence": {
+          "sources": "docs/architect/high-fidelity/REFERENCE.md",
+          "published": "P/W/I/S 的尺寸、窗与拱廊结构",
+          "estimated": "D 的柱位、横厅与后殿，F 的西立面标高和门轴",
+          "unverified": "雕像身份、真实材料、实测网格、完整内部和现场状态"
+        },
+        "limitations": [
+          "独立几何探针，不能换算为照片相似度。",
+          "按可见方块色类估算窗格。"
+        ]
+      },
+      "previous": "workbench-2",
+      "changed_cells": 1778,
+      "views": {
+        "west": "workbench-west.jpg",
+        "side": "workbench-side.jpg",
+        "east": "workbench-east.jpg",
+        "aerial": "workbench-aerial.jpg",
+        "oblique": "workbench-oblique.jpg",
+        "portals": "workbench-portals.jpg",
+        "rose": "workbench-rose.jpg",
+        "flyers": "workbench-flyers.jpg",
+        "apse": "workbench-apse.jpg",
+        "nave": "workbench-nave.jpg",
+        "plan": "workbench-plan.jpg"
+      }
+    },
+    "iteration-1": {
+      "input": {
+        "file": "iteration-1.json",
+        "sha256": "3b6a957271ed206d76403dda1b24a044a02f49d75d106e921e35c3a8fa69c830"
+      },
+      "version": "33723657a2d602a280ee91be94792f810ff54fb4bb1fad09f6e4e1c4f8c75ef5",
+      "size": [
+        72,
+        144,
+        190
+      ],
+      "blocks": 124788,
+      "materials": {
+        "gray_concrete": 39256,
+        "smooth_sandstone": 24610,
+        "cut_sandstone": 21202,
+        "quartz_block": 19814,
+        "light_gray_concrete": 8816,
+        "stone": 5302,
+        "black_concrete": 2298,
+        "stone_bricks": 1212,
+        "lapis_block": 742,
+        "blue_concrete": 738,
+        "brown_concrete": 312,
+        "sandstone": 170,
+        "smooth_quartz": 136,
+        "light_blue_concrete": 64,
+        "red_concrete": 52,
+        "cyan_concrete": 48,
+        "gold_block": 16
+      },
+      "legacy": {
+        "passed": false,
+        "checks": {
+          "尺寸比例": true,
+          "每层非空": true,
+          "面连通": false,
+          "镜像对称": true,
+          "西面双塔": false,
+          "中轴尖顶": true,
+          "西玫瑰窗": false,
+          "三座入口": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "count": 124788,
+          "symmetry": 1.0,
+          "dimension_error_blocks": [
+            0.0,
+            0.5
+          ],
+          "tower_heights": [
+            69,
+            69
+          ],
+          "rose_width": 0,
+          "portals": 3
+        },
+        "summary": "未通过：面连通、西面双塔、西玫瑰窗 需人工对照参考图。"
+      },
+      "audit": {
+        "protocol": "ND-West-1",
+        "passed": false,
+        "checks": {
+          "可辨细节的分辨率": true,
+          "长宽高关系": true,
+          "西立面宽高": false,
+          "双塔与中隙": true,
+          "塔上成对长孔": true,
+          "西面三门和券层": true,
+          "王像带重复细节": true,
+          "西玫瑰与窗棂": true,
+          "北玫瑰与窗棂": true,
+          "南玫瑰与窗棂": true,
+          "中殿拱顶与屋面": true,
+          "双侧四排离散柱列": true,
+          "两侧飞扶壁": false,
+          "后殿平面收分": true,
+          "交叉部尖塔": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "blocks_per_m": 1.5,
+          "width_m": 48.0,
+          "length_m": 126.67,
+          "west": {
+            "widths_m": [
+              48.0,
+              48.0,
+              48.0,
+              46.67,
+              48.0
+            ],
+            "center_height_m": 46.67,
+            "tower_heights_m": [
+              69.33,
+              69.33
+            ],
+            "tower_spans_m": [
+              17.33,
+              17.33
+            ],
+            "clear_gap_at_54m": true,
+            "dark_stripes": [
+              2,
+              2
+            ]
+          },
+          "portals": [
+            {
+              "shadow": 0.583,
+              "max_edges": 12,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.667,
+              "max_edges": 12,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.583,
+              "max_edges": 12,
+              "profiles": 13
+            }
+          ],
+          "gallery_edges": 54,
+          "roses": {
+            "西": {
+              "passed": true,
+              "center_m": [
+                0,
+                27.67
+              ],
+              "color_fraction": 0.602,
+              "contrast": 0.602,
+              "octants": 8,
+              "spans_m": [
+                9.33,
+                8.67
+              ],
+              "edge_crossings": 24
+            },
+            "北": {
+              "passed": true,
+              "center_m": [
+                67.0,
+                25.67
+              ],
+              "color_fraction": 0.635,
+              "contrast": 0.635,
+              "octants": 8,
+              "spans_m": [
+                12.67,
+                12.67
+              ],
+              "edge_crossings": 24
+            },
+            "南": {
+              "passed": true,
+              "center_m": [
+                67.0,
+                25.67
+              ],
+              "color_fraction": 0.635,
+              "contrast": 0.635,
+              "octants": 8,
+              "spans_m": [
+                12.67,
+                12.67
+              ],
+              "edge_crossings": 24
+            }
+          },
+          "nave": {
+            "clear_stations": 7,
+            "vault_m": [
+              33.33,
+              33.33,
+              32.67,
+              32.67,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33
+            ],
+            "ridge_m": [
+              44.67,
+              44.67,
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.67,
+              44.67,
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.67,
+              44.67
+            ],
+            "rows": [
+              {
+                "x_m": -11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": -6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              }
+            ]
+          },
+          "flyer_bands": [
+            0,
+            0
+          ],
+          "apse_widths_m": [
+            45.33,
+            36.0,
+            32.0,
+            22.67
+          ],
+          "apse_mae_m": 2.25,
+          "spire": {
+            "axis_xz_m": [
+              0.0,
+              67.0
+            ],
+            "continuous": true,
+            "spans_m": [
+              8.67,
+              4.67,
+              2.0
+            ]
+          }
+        },
+        "summary": "需复核 西立面宽高、两侧飞扶壁。仍需人工比对实景，施工一致性另行检查。",
+        "evidence": {
+          "sources": "docs/architect/high-fidelity/REFERENCE.md",
+          "published": "P/W/I/S 的尺寸、窗与拱廊结构",
+          "estimated": "D 的柱位、横厅与后殿，F 的西立面标高和门轴",
+          "unverified": "雕像身份、真实材料、实测网格、完整内部和现场状态"
+        },
+        "limitations": [
+          "独立几何探针，不能换算为照片相似度。",
+          "按可见方块色类估算窗格。"
+        ]
+      },
+      "ground_access": {
+        "candidates": 10434,
+        "reachable": 9628,
+        "west": [
+          false,
+          true,
+          false
+        ],
+        "crossing": true,
+        "choir": true,
+        "rear": true
+      },
+      "views": {
+        "west": "iteration-1-west.jpg",
+        "oblique": "iteration-1-oblique.jpg",
+        "rose": "iteration-1-rose.jpg",
+        "plan": "iteration-1-plan.jpg"
+      }
+    },
+    "iteration-2": {
+      "input": {
+        "file": "iteration-2.json",
+        "sha256": "702f105e7832578829166cad75d64fcccb45ba55e9c6aacb7c14fc80a4fa9098"
+      },
+      "version": "e1905d4eaf87840ab4cdcc1ccc61133bdcf8246c70869e1af441a08ef5b6e526",
+      "size": [
+        72,
+        144,
+        190
+      ],
+      "blocks": 123090,
+      "materials": {
+        "gray_concrete": 39712,
+        "smooth_sandstone": 22388,
+        "cut_sandstone": 20724,
+        "quartz_block": 20412,
+        "light_gray_concrete": 8764,
+        "stone": 5258,
+        "black_concrete": 2306,
+        "stone_bricks": 1212,
+        "lapis_block": 774,
+        "blue_concrete": 712,
+        "brown_concrete": 344,
+        "sandstone": 166,
+        "smooth_quartz": 136,
+        "red_concrete": 56,
+        "light_blue_concrete": 56,
+        "cyan_concrete": 48,
+        "gold_block": 22
+      },
+      "legacy": {
+        "passed": false,
+        "checks": {
+          "尺寸比例": true,
+          "每层非空": true,
+          "面连通": true,
+          "镜像对称": true,
+          "西面双塔": false,
+          "中轴尖顶": true,
+          "西玫瑰窗": false,
+          "三座入口": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "count": 123090,
+          "symmetry": 1.0,
+          "dimension_error_blocks": [
+            0.0,
+            0.5
+          ],
+          "tower_heights": [
+            69,
+            69
+          ],
+          "rose_width": 0,
+          "portals": 3
+        },
+        "summary": "未通过：西面双塔、西玫瑰窗 需人工对照参考图。"
+      },
+      "audit": {
+        "protocol": "ND-West-1",
+        "passed": true,
+        "checks": {
+          "可辨细节的分辨率": true,
+          "长宽高关系": true,
+          "西立面宽高": true,
+          "双塔与中隙": true,
+          "塔上成对长孔": true,
+          "西面三门和券层": true,
+          "王像带重复细节": true,
+          "西玫瑰与窗棂": true,
+          "北玫瑰与窗棂": true,
+          "南玫瑰与窗棂": true,
+          "中殿拱顶与屋面": true,
+          "双侧四排离散柱列": true,
+          "两侧飞扶壁": true,
+          "后殿平面收分": true,
+          "交叉部尖塔": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "blocks_per_m": 1.5,
+          "width_m": 48.0,
+          "length_m": 126.67,
+          "west": {
+            "widths_m": [
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.0
+            ],
+            "center_height_m": 46.67,
+            "tower_heights_m": [
+              69.33,
+              69.33
+            ],
+            "tower_spans_m": [
+              16.0,
+              16.0
+            ],
+            "clear_gap_at_54m": true,
+            "dark_stripes": [
+              2,
+              2
+            ]
+          },
+          "portals": [
+            {
+              "shadow": 0.5,
+              "max_edges": 13,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.5,
+              "max_edges": 12,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.5,
+              "max_edges": 13,
+              "profiles": 13
+            }
+          ],
+          "gallery_edges": 58,
+          "roses": {
+            "西": {
+              "passed": true,
+              "center_m": [
+                0,
+                27.67
+              ],
+              "color_fraction": 0.506,
+              "contrast": 0.506,
+              "octants": 8,
+              "spans_m": [
+                9.33,
+                8.67
+              ],
+              "edge_crossings": 24
+            },
+            "北": {
+              "passed": true,
+              "center_m": [
+                67.0,
+                25.67
+              ],
+              "color_fraction": 0.648,
+              "contrast": 0.648,
+              "octants": 8,
+              "spans_m": [
+                12.67,
+                12.67
+              ],
+              "edge_crossings": 24
+            },
+            "南": {
+              "passed": true,
+              "center_m": [
+                67.0,
+                25.67
+              ],
+              "color_fraction": 0.648,
+              "contrast": 0.648,
+              "octants": 8,
+              "spans_m": [
+                12.67,
+                12.67
+              ],
+              "edge_crossings": 24
+            }
+          },
+          "nave": {
+            "clear_stations": 7,
+            "vault_m": [
+              33.33,
+              33.33,
+              32.67,
+              32.67,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33
+            ],
+            "ridge_m": [
+              44.67,
+              44.67,
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.67,
+              44.67,
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.67,
+              44.67
+            ],
+            "rows": [
+              {
+                "x_m": -11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": -6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              }
+            ]
+          },
+          "flyer_bands": [
+            6,
+            6
+          ],
+          "apse_widths_m": [
+            45.33,
+            36.0,
+            32.0,
+            22.67
+          ],
+          "apse_mae_m": 2.25,
+          "spire": {
+            "axis_xz_m": [
+              0.0,
+              67.0
+            ],
+            "continuous": true,
+            "spans_m": [
+              8.67,
+              4.67,
+              2.0
+            ]
+          }
+        },
+        "summary": "通过全部已定义的几何探针。仍需人工比对实景，施工一致性另行检查。",
+        "evidence": {
+          "sources": "docs/architect/high-fidelity/REFERENCE.md",
+          "published": "P/W/I/S 的尺寸、窗与拱廊结构",
+          "estimated": "D 的柱位、横厅与后殿，F 的西立面标高和门轴",
+          "unverified": "雕像身份、真实材料、实测网格、完整内部和现场状态"
+        },
+        "limitations": [
+          "独立几何探针，不能换算为照片相似度。",
+          "按可见方块色类估算窗格。"
+        ]
+      },
+      "ground_access": {
+        "candidates": 10356,
+        "reachable": 9624,
+        "west": [
+          false,
+          true,
+          false
+        ],
+        "crossing": true,
+        "choir": true,
+        "rear": true
+      },
+      "previous": "iteration-1",
+      "changed_cells": 22752,
+      "views": {
+        "west": "iteration-2-west.jpg",
+        "oblique": "iteration-2-oblique.jpg",
+        "rose": "iteration-2-rose.jpg",
+        "plan": "iteration-2-plan.jpg"
+      }
+    },
+    "iteration-3": {
+      "input": {
+        "file": "iteration-3.json",
+        "sha256": "82b2fd0fd762cf3a8cea034fc47066291d1140f2723bae7a4ea61fbcea4f3605"
+      },
+      "version": "11e438189b6ec5e06aad6e087c6ac4a285c1f1932f67165f609079d05beef4cd",
+      "size": [
+        72,
+        144,
+        190
+      ],
+      "blocks": 124504,
+      "materials": {
+        "gray_concrete": 40518,
+        "smooth_sandstone": 22338,
+        "cut_sandstone": 20824,
+        "quartz_block": 20814,
+        "light_gray_concrete": 8764,
+        "stone": 5316,
+        "black_concrete": 2306,
+        "stone_bricks": 1212,
+        "lapis_block": 894,
+        "blue_concrete": 622,
+        "brown_concrete": 456,
+        "sandstone": 134,
+        "smooth_quartz": 124,
+        "red_concrete": 56,
+        "light_blue_concrete": 56,
+        "cyan_concrete": 48,
+        "gold_block": 22
+      },
+      "legacy": {
+        "passed": false,
+        "checks": {
+          "尺寸比例": true,
+          "每层非空": true,
+          "面连通": true,
+          "镜像对称": true,
+          "西面双塔": false,
+          "中轴尖顶": true,
+          "西玫瑰窗": false,
+          "三座入口": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "count": 124504,
+          "symmetry": 1.0,
+          "dimension_error_blocks": [
+            0.0,
+            0.5
+          ],
+          "tower_heights": [
+            69,
+            69
+          ],
+          "rose_width": 0,
+          "portals": 3
+        },
+        "summary": "未通过：西面双塔、西玫瑰窗 需人工对照参考图。"
+      },
+      "audit": {
+        "protocol": "ND-West-1",
+        "passed": true,
+        "checks": {
+          "可辨细节的分辨率": true,
+          "长宽高关系": true,
+          "西立面宽高": true,
+          "双塔与中隙": true,
+          "塔上成对长孔": true,
+          "西面三门和券层": true,
+          "王像带重复细节": true,
+          "西玫瑰与窗棂": true,
+          "北玫瑰与窗棂": true,
+          "南玫瑰与窗棂": true,
+          "中殿拱顶与屋面": true,
+          "双侧四排离散柱列": true,
+          "两侧飞扶壁": true,
+          "后殿平面收分": true,
+          "交叉部尖塔": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "blocks_per_m": 1.5,
+          "width_m": 48.0,
+          "length_m": 126.67,
+          "west": {
+            "widths_m": [
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.0
+            ],
+            "center_height_m": 46.67,
+            "tower_heights_m": [
+              69.33,
+              69.33
+            ],
+            "tower_spans_m": [
+              16.0,
+              16.0
+            ],
+            "clear_gap_at_54m": true,
+            "dark_stripes": [
+              2,
+              2
+            ]
+          },
+          "portals": [
+            {
+              "shadow": 0.5,
+              "max_edges": 13,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.5,
+              "max_edges": 12,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.5,
+              "max_edges": 13,
+              "profiles": 13
+            }
+          ],
+          "gallery_edges": 58,
+          "roses": {
+            "西": {
+              "passed": true,
+              "center_m": [
+                0,
+                27.67
+              ],
+              "color_fraction": 0.506,
+              "contrast": 0.506,
+              "octants": 8,
+              "spans_m": [
+                9.33,
+                8.67
+              ],
+              "edge_crossings": 24
+            },
+            "北": {
+              "passed": true,
+              "center_m": [
+                67.0,
+                25.67
+              ],
+              "color_fraction": 0.648,
+              "contrast": 0.648,
+              "octants": 8,
+              "spans_m": [
+                12.67,
+                12.67
+              ],
+              "edge_crossings": 24
+            },
+            "南": {
+              "passed": true,
+              "center_m": [
+                67.0,
+                25.67
+              ],
+              "color_fraction": 0.648,
+              "contrast": 0.648,
+              "octants": 8,
+              "spans_m": [
+                12.67,
+                12.67
+              ],
+              "edge_crossings": 24
+            }
+          },
+          "nave": {
+            "clear_stations": 7,
+            "vault_m": [
+              33.33,
+              33.33,
+              32.67,
+              32.67,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33
+            ],
+            "ridge_m": [
+              44.67,
+              44.67,
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.67,
+              44.67,
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.67,
+              44.67
+            ],
+            "rows": [
+              {
+                "x_m": -11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": -6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              }
+            ]
+          },
+          "flyer_bands": [
+            6,
+            6
+          ],
+          "apse_widths_m": [
+            45.33,
+            36.0,
+            32.0,
+            22.67
+          ],
+          "apse_mae_m": 2.25,
+          "spire": {
+            "axis_xz_m": [
+              0.0,
+              67.0
+            ],
+            "continuous": true,
+            "spans_m": [
+              8.67,
+              4.67,
+              2.0
+            ]
+          }
+        },
+        "summary": "通过全部已定义的几何探针。仍需人工比对实景，施工一致性另行检查。",
+        "evidence": {
+          "sources": "docs/architect/high-fidelity/REFERENCE.md",
+          "published": "P/W/I/S 的尺寸、窗与拱廊结构",
+          "estimated": "D 的柱位、横厅与后殿，F 的西立面标高和门轴",
+          "unverified": "雕像身份、真实材料、实测网格、完整内部和现场状态"
+        },
+        "limitations": [
+          "独立几何探针，不能换算为照片相似度。",
+          "按可见方块色类估算窗格。"
+        ]
+      },
+      "ground_access": {
+        "candidates": 10344,
+        "reachable": 9578,
+        "west": [
+          false,
+          true,
+          false
+        ],
+        "crossing": true,
+        "choir": true,
+        "rear": true
+      },
+      "previous": "iteration-2",
+      "changed_cells": 2860,
+      "views": {
+        "west": "iteration-3-west.jpg",
+        "oblique": "iteration-3-oblique.jpg",
+        "rose": "iteration-3-rose.jpg",
+        "plan": "iteration-3-plan.jpg"
+      }
+    },
+    "iteration-4": {
+      "input": {
+        "file": "iteration-4.json",
+        "sha256": "42025cf3ff13278311614df63aa603976cf8e9a8cab8272e82fd3867bf3c7567"
+      },
+      "version": "85a0c18f94a8ca859ed19f0df0a9a916492d59feef97b97a9f78f85b12ebe866",
+      "size": [
+        72,
+        144,
+        190
+      ],
+      "blocks": 124326,
+      "materials": {
+        "gray_concrete": 40518,
+        "smooth_sandstone": 21996,
+        "quartz_block": 20980,
+        "cut_sandstone": 20822,
+        "light_gray_concrete": 8764,
+        "stone": 5316,
+        "black_concrete": 2306,
+        "stone_bricks": 1212,
+        "lapis_block": 894,
+        "blue_concrete": 622,
+        "brown_concrete": 456,
+        "sandstone": 134,
+        "smooth_quartz": 124,
+        "red_concrete": 56,
+        "light_blue_concrete": 56,
+        "cyan_concrete": 48,
+        "gold_block": 22
+      },
+      "legacy": {
+        "passed": false,
+        "checks": {
+          "尺寸比例": true,
+          "每层非空": true,
+          "面连通": true,
+          "镜像对称": true,
+          "西面双塔": false,
+          "中轴尖顶": true,
+          "西玫瑰窗": false,
+          "三座入口": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "count": 124326,
+          "symmetry": 1.0,
+          "dimension_error_blocks": [
+            0.0,
+            0.5
+          ],
+          "tower_heights": [
+            69,
+            69
+          ],
+          "rose_width": 0,
+          "portals": 3
+        },
+        "summary": "未通过：西面双塔、西玫瑰窗 需人工对照参考图。"
+      },
+      "audit": {
+        "protocol": "ND-West-1",
+        "passed": true,
+        "checks": {
+          "可辨细节的分辨率": true,
+          "长宽高关系": true,
+          "西立面宽高": true,
+          "双塔与中隙": true,
+          "塔上成对长孔": true,
+          "西面三门和券层": true,
+          "王像带重复细节": true,
+          "西玫瑰与窗棂": true,
+          "北玫瑰与窗棂": true,
+          "南玫瑰与窗棂": true,
+          "中殿拱顶与屋面": true,
+          "双侧四排离散柱列": true,
+          "两侧飞扶壁": true,
+          "后殿平面收分": true,
+          "交叉部尖塔": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "blocks_per_m": 1.5,
+          "width_m": 48.0,
+          "length_m": 126.67,
+          "west": {
+            "widths_m": [
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.0
+            ],
+            "center_height_m": 46.67,
+            "tower_heights_m": [
+              69.33,
+              69.33
+            ],
+            "tower_spans_m": [
+              16.0,
+              16.0
+            ],
+            "clear_gap_at_54m": true,
+            "dark_stripes": [
+              2,
+              2
+            ]
+          },
+          "portals": [
+            {
+              "shadow": 0.5,
+              "max_edges": 13,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.5,
+              "max_edges": 12,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.5,
+              "max_edges": 13,
+              "profiles": 13
+            }
+          ],
+          "gallery_edges": 58,
+          "roses": {
+            "西": {
+              "passed": true,
+              "center_m": [
+                0,
+                27.67
+              ],
+              "color_fraction": 0.506,
+              "contrast": 0.506,
+              "octants": 8,
+              "spans_m": [
+                9.33,
+                8.67
+              ],
+              "edge_crossings": 24
+            },
+            "北": {
+              "passed": true,
+              "center_m": [
+                67.0,
+                25.67
+              ],
+              "color_fraction": 0.648,
+              "contrast": 0.648,
+              "octants": 8,
+              "spans_m": [
+                12.67,
+                12.67
+              ],
+              "edge_crossings": 24
+            },
+            "南": {
+              "passed": true,
+              "center_m": [
+                67.0,
+                25.67
+              ],
+              "color_fraction": 0.648,
+              "contrast": 0.648,
+              "octants": 8,
+              "spans_m": [
+                12.67,
+                12.67
+              ],
+              "edge_crossings": 24
+            }
+          },
+          "nave": {
+            "clear_stations": 7,
+            "vault_m": [
+              33.33,
+              33.33,
+              32.67,
+              32.67,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33
+            ],
+            "ridge_m": [
+              44.67,
+              44.67,
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.67,
+              44.67,
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.67,
+              44.67
+            ],
+            "rows": [
+              {
+                "x_m": -11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": -6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              }
+            ]
+          },
+          "flyer_bands": [
+            6,
+            6
+          ],
+          "apse_widths_m": [
+            45.33,
+            36.0,
+            32.0,
+            22.67
+          ],
+          "apse_mae_m": 2.25,
+          "spire": {
+            "axis_xz_m": [
+              0.0,
+              67.0
+            ],
+            "continuous": true,
+            "spans_m": [
+              8.67,
+              4.67,
+              2.0
+            ]
+          }
+        },
+        "summary": "通过全部已定义的几何探针。仍需人工比对实景，施工一致性另行检查。",
+        "evidence": {
+          "sources": "docs/architect/high-fidelity/REFERENCE.md",
+          "published": "P/W/I/S 的尺寸、窗与拱廊结构",
+          "estimated": "D 的柱位、横厅与后殿，F 的西立面标高和门轴",
+          "unverified": "雕像身份、真实材料、实测网格、完整内部和现场状态"
+        },
+        "limitations": [
+          "独立几何探针，不能换算为照片相似度。",
+          "按可见方块色类估算窗格。"
+        ]
+      },
+      "ground_access": {
+        "candidates": 10374,
+        "reachable": 10272,
+        "west": [
+          true,
+          true,
+          true
+        ],
+        "crossing": true,
+        "choir": true,
+        "rear": true
+      },
+      "previous": "iteration-3",
+      "changed_cells": 506,
+      "views": {
+        "west": "iteration-4-west.jpg",
+        "oblique": "iteration-4-oblique.jpg",
+        "rose": "iteration-4-rose.jpg",
+        "plan": "iteration-4-plan.jpg"
+      }
+    },
+    "plain": {
+      "input": {
+        "function": "Cathedral.construct",
+        "ornate": false,
+        "height": 144
+      },
+      "version": "d7997d8d9d72ef03af33bedd523ae87759bbf6912d1492ce3b15548b5f461f42",
+      "size": [
+        72,
+        144,
+        190
+      ],
+      "blocks": 130390,
+      "materials": {
+        "gray_concrete": 40498,
+        "smooth_sandstone": 28372,
+        "quartz_block": 20880,
+        "cut_sandstone": 20354,
+        "light_gray_concrete": 8764,
+        "stone": 5316,
+        "black_concrete": 2306,
+        "lapis_block": 1480,
+        "stone_bricks": 1212,
+        "brown_concrete": 456,
+        "blue_concrete": 434,
+        "sandstone": 134,
+        "smooth_quartz": 124,
+        "cyan_concrete": 48,
+        "gold_block": 12
+      },
+      "legacy": {
+        "passed": false,
+        "checks": {
+          "尺寸比例": true,
+          "每层非空": true,
+          "面连通": true,
+          "镜像对称": true,
+          "西面双塔": false,
+          "中轴尖顶": true,
+          "西玫瑰窗": false,
+          "三座入口": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "count": 130390,
+          "symmetry": 1.0,
+          "dimension_error_blocks": [
+            0.0,
+            0.5
+          ],
+          "tower_heights": [
+            69,
+            69
+          ],
+          "rose_width": 0,
+          "portals": 3
+        },
+        "summary": "未通过：西面双塔、西玫瑰窗 需人工对照参考图。"
+      },
+      "audit": {
+        "protocol": "ND-West-1",
+        "passed": false,
+        "checks": {
+          "可辨细节的分辨率": true,
+          "长宽高关系": true,
+          "西立面宽高": true,
+          "双塔与中隙": true,
+          "塔上成对长孔": true,
+          "西面三门和券层": true,
+          "王像带重复细节": true,
+          "西玫瑰与窗棂": false,
+          "北玫瑰与窗棂": false,
+          "南玫瑰与窗棂": false,
+          "中殿拱顶与屋面": true,
+          "双侧四排离散柱列": true,
+          "两侧飞扶壁": true,
+          "后殿平面收分": true,
+          "交叉部尖塔": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "blocks_per_m": 1.5,
+          "width_m": 48.0,
+          "length_m": 126.67,
+          "west": {
+            "widths_m": [
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.0
+            ],
+            "center_height_m": 46.67,
+            "tower_heights_m": [
+              69.33,
+              69.33
+            ],
+            "tower_spans_m": [
+              16.0,
+              16.0
+            ],
+            "clear_gap_at_54m": true,
+            "dark_stripes": [
+              2,
+              2
+            ]
+          },
+          "portals": [
+            {
+              "shadow": 0.5,
+              "max_edges": 13,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.5,
+              "max_edges": 12,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.5,
+              "max_edges": 13,
+              "profiles": 13
+            }
+          ],
+          "gallery_edges": 58,
+          "roses": {
+            "西": {
+              "passed": false,
+              "center_m": [
+                0,
+                27.67
+              ],
+              "color_fraction": 0.928,
+              "contrast": 0.928,
+              "octants": 8,
+              "spans_m": [
+                9.33,
+                8.67
+              ],
+              "edge_crossings": 0
+            },
+            "北": {
+              "passed": false,
+              "center_m": [
+                67.0,
+                25.67
+              ],
+              "color_fraction": 1.0,
+              "contrast": 1.0,
+              "octants": 8,
+              "spans_m": [
+                12.67,
+                12.67
+              ],
+              "edge_crossings": 0
+            },
+            "南": {
+              "passed": false,
+              "center_m": [
+                67.0,
+                25.67
+              ],
+              "color_fraction": 1.0,
+              "contrast": 1.0,
+              "octants": 8,
+              "spans_m": [
+                12.67,
+                12.67
+              ],
+              "edge_crossings": 0
+            }
+          },
+          "nave": {
+            "clear_stations": 7,
+            "vault_m": [
+              33.33,
+              33.33,
+              32.67,
+              32.67,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33
+            ],
+            "ridge_m": [
+              44.67,
+              44.67,
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.67,
+              44.67,
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.67,
+              44.67
+            ],
+            "rows": [
+              {
+                "x_m": -11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": -6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              }
+            ]
+          },
+          "flyer_bands": [
+            6,
+            6
+          ],
+          "apse_widths_m": [
+            45.33,
+            36.0,
+            32.0,
+            22.67
+          ],
+          "apse_mae_m": 2.25,
+          "spire": {
+            "axis_xz_m": [
+              0.0,
+              67.0
+            ],
+            "continuous": true,
+            "spans_m": [
+              8.67,
+              4.67,
+              2.0
+            ]
+          }
+        },
+        "summary": "需复核 西玫瑰与窗棂、北玫瑰与窗棂、南玫瑰与窗棂。仍需人工比对实景，施工一致性另行检查。",
+        "evidence": {
+          "sources": "docs/architect/high-fidelity/REFERENCE.md",
+          "published": "P/W/I/S 的尺寸、窗与拱廊结构",
+          "estimated": "D 的柱位、横厅与后殿，F 的西立面标高和门轴",
+          "unverified": "雕像身份、真实材料、实测网格、完整内部和现场状态"
+        },
+        "limitations": [
+          "独立几何探针，不能换算为照片相似度。",
+          "按可见方块色类估算窗格。"
+        ]
+      },
+      "ground_access": {
+        "candidates": 10334,
+        "reachable": 10232,
+        "west": [
+          true,
+          true,
+          true
+        ],
+        "crossing": true,
+        "choir": true,
+        "rear": true
+      },
+      "previous": "final",
+      "changed_cells": 972,
+      "views": {
+        "west": "plain-west.jpg",
+        "oblique": "plain-oblique.jpg",
+        "rose": "plain-rose.jpg",
+        "plan": "plain-plan.jpg"
+      }
+    },
+    "final": {
+      "input": {
+        "function": "Cathedral.construct",
+        "ornate": true,
+        "height": 144,
+        "file": "final.json",
+        "sha256": "e97748039ef2790ef9cba0ad38a76722537bc97f38fb3cb31bd73ef974ebd2f4",
+        "verified_version": "916c2594d89fa82ebfc2fa98d1cb95d29cb90139e106fe4bc703c9c752fe9f72"
+      },
+      "version": "916c2594d89fa82ebfc2fa98d1cb95d29cb90139e106fe4bc703c9c752fe9f72",
+      "size": [
+        72,
+        144,
+        190
+      ],
+      "blocks": 130722,
+      "materials": {
+        "gray_concrete": 40498,
+        "smooth_sandstone": 28324,
+        "quartz_block": 21246,
+        "cut_sandstone": 20642,
+        "light_gray_concrete": 8764,
+        "stone": 5316,
+        "black_concrete": 2306,
+        "stone_bricks": 1212,
+        "lapis_block": 894,
+        "blue_concrete": 622,
+        "brown_concrete": 456,
+        "sandstone": 134,
+        "smooth_quartz": 124,
+        "light_blue_concrete": 56,
+        "red_concrete": 56,
+        "cyan_concrete": 48,
+        "gold_block": 24
+      },
+      "legacy": {
+        "passed": false,
+        "checks": {
+          "尺寸比例": true,
+          "每层非空": true,
+          "面连通": true,
+          "镜像对称": true,
+          "西面双塔": false,
+          "中轴尖顶": true,
+          "西玫瑰窗": false,
+          "三座入口": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "count": 130722,
+          "symmetry": 1.0,
+          "dimension_error_blocks": [
+            0.0,
+            0.5
+          ],
+          "tower_heights": [
+            69,
+            69
+          ],
+          "rose_width": 0,
+          "portals": 3
+        },
+        "summary": "未通过：西面双塔、西玫瑰窗 需人工对照参考图。"
+      },
+      "audit": {
+        "protocol": "ND-West-1",
+        "passed": true,
+        "checks": {
+          "可辨细节的分辨率": true,
+          "长宽高关系": true,
+          "西立面宽高": true,
+          "双塔与中隙": true,
+          "塔上成对长孔": true,
+          "西面三门和券层": true,
+          "王像带重复细节": true,
+          "西玫瑰与窗棂": true,
+          "北玫瑰与窗棂": true,
+          "南玫瑰与窗棂": true,
+          "中殿拱顶与屋面": true,
+          "双侧四排离散柱列": true,
+          "两侧飞扶壁": true,
+          "后殿平面收分": true,
+          "交叉部尖塔": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "blocks_per_m": 1.5,
+          "width_m": 48.0,
+          "length_m": 126.67,
+          "west": {
+            "widths_m": [
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.0
+            ],
+            "center_height_m": 46.67,
+            "tower_heights_m": [
+              69.33,
+              69.33
+            ],
+            "tower_spans_m": [
+              16.0,
+              16.0
+            ],
+            "clear_gap_at_54m": true,
+            "dark_stripes": [
+              2,
+              2
+            ]
+          },
+          "portals": [
+            {
+              "shadow": 0.5,
+              "max_edges": 13,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.5,
+              "max_edges": 12,
+              "profiles": 13
+            },
+            {
+              "shadow": 0.5,
+              "max_edges": 13,
+              "profiles": 13
+            }
+          ],
+          "gallery_edges": 58,
+          "roses": {
+            "西": {
+              "passed": true,
+              "center_m": [
+                0,
+                27.67
+              ],
+              "color_fraction": 0.506,
+              "contrast": 0.506,
+              "octants": 8,
+              "spans_m": [
+                9.33,
+                8.67
+              ],
+              "edge_crossings": 24
+            },
+            "北": {
+              "passed": true,
+              "center_m": [
+                67.0,
+                25.67
+              ],
+              "color_fraction": 0.648,
+              "contrast": 0.648,
+              "octants": 8,
+              "spans_m": [
+                12.67,
+                12.67
+              ],
+              "edge_crossings": 24
+            },
+            "南": {
+              "passed": true,
+              "center_m": [
+                67.0,
+                25.67
+              ],
+              "color_fraction": 0.648,
+              "contrast": 0.648,
+              "octants": 8,
+              "spans_m": [
+                12.67,
+                12.67
+              ],
+              "edge_crossings": 24
+            }
+          },
+          "nave": {
+            "clear_stations": 7,
+            "vault_m": [
+              33.33,
+              33.33,
+              32.67,
+              32.67,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33,
+              33.33
+            ],
+            "ridge_m": [
+              44.67,
+              44.67,
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.67,
+              44.67,
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.67,
+              44.67
+            ],
+            "rows": [
+              {
+                "x_m": -11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": -6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 6.8,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              },
+              {
+                "x_m": 11.6,
+                "z_m": [
+                  19.0,
+                  24.33,
+                  30.33,
+                  36.33,
+                  42.33,
+                  48.33,
+                  54.33
+                ],
+                "matched": 4
+              }
+            ]
+          },
+          "flyer_bands": [
+            6,
+            6
+          ],
+          "apse_widths_m": [
+            45.33,
+            36.0,
+            32.0,
+            22.67
+          ],
+          "apse_mae_m": 2.25,
+          "spire": {
+            "axis_xz_m": [
+              0.0,
+              67.0
+            ],
+            "continuous": true,
+            "spans_m": [
+              8.67,
+              4.67,
+              2.0
+            ]
+          }
+        },
+        "summary": "通过全部已定义的几何探针。仍需人工比对实景，施工一致性另行检查。",
+        "evidence": {
+          "sources": "docs/architect/high-fidelity/REFERENCE.md",
+          "published": "P/W/I/S 的尺寸、窗与拱廊结构",
+          "estimated": "D 的柱位、横厅与后殿，F 的西立面标高和门轴",
+          "unverified": "雕像身份、真实材料、实测网格、完整内部和现场状态"
+        },
+        "limitations": [
+          "独立几何探针，不能换算为照片相似度。",
+          "按可见方块色类估算窗格。"
+        ]
+      },
+      "ground_access": {
+        "candidates": 10334,
+        "reachable": 10232,
+        "west": [
+          true,
+          true,
+          true
+        ],
+        "crossing": true,
+        "choir": true,
+        "rear": true
+      },
+      "previous": "iteration-4",
+      "changed_cells": 6616,
+      "views": {
+        "west": "final-west.jpg",
+        "side": "final-side.jpg",
+        "east": "final-east.jpg",
+        "aerial": "final-aerial.jpg",
+        "oblique": "final-oblique.jpg",
+        "portals": "final-portals.jpg",
+        "rose": "final-rose.jpg",
+        "flyers": "final-flyers.jpg",
+        "apse": "final-apse.jpg",
+        "nave": "final-nave.jpg",
+        "plan": "final-plan.jpg"
+      }
+    }
+  },
+  "ablations": {
+    "no_text_or_urls": {
+      "base": "old144",
+      "changed_cells": 0,
+      "levels_m": [
+        33,
+        43,
+        45,
+        69
+      ],
+      "version": "1e37e8ca59a7711ecaf333e169a0289521435171c2a5dc7c070ee8ee59052878",
+      "size": [
+        72,
+        144,
+        190
+      ],
+      "blocks": 85034,
+      "materials": {
+        "smooth_sandstone": 38248,
+        "gray_concrete": 25802,
+        "cut_sandstone": 18698,
+        "glass": 1804,
+        "brown_concrete": 368,
+        "lapis_block": 112,
+        "gold_block": 2
+      },
+      "legacy": {
+        "passed": true,
+        "checks": {
+          "尺寸比例": true,
+          "每层非空": true,
+          "面连通": true,
+          "镜像对称": true,
+          "西面双塔": true,
+          "中轴尖顶": true,
+          "西玫瑰窗": true,
+          "三座入口": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "count": 85034,
+          "symmetry": 1.0,
+          "dimension_error_blocks": [
+            0.0,
+            0.5
+          ],
+          "tower_heights": [
+            104,
+            104
+          ],
+          "rose_width": 14,
+          "portals": 3
+        },
+        "summary": "通过 8 项几何检查。 手工尺寸，缺少独立来源。"
+      },
+      "audit": {
+        "protocol": "ND-West-1",
+        "passed": false,
+        "checks": {
+          "可辨细节的分辨率": true,
+          "长宽高关系": true,
+          "西立面宽高": true,
+          "双塔与中隙": true,
+          "塔上成对长孔": true,
+          "西面三门和券层": false,
+          "王像带重复细节": false,
+          "西玫瑰与窗棂": false,
+          "北玫瑰与窗棂": false,
+          "南玫瑰与窗棂": false,
+          "中殿拱顶与屋面": false,
+          "双侧四排离散柱列": false,
+          "两侧飞扶壁": true,
+          "后殿平面收分": true,
+          "交叉部尖塔": false
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "blocks_per_m": 1.5,
+          "width_m": 48.0,
+          "length_m": 126.67,
+          "west": {
+            "widths_m": [
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.0
+            ],
+            "center_height_m": 45.33,
+            "tower_heights_m": [
+              69.33,
+              69.33
+            ],
+            "tower_spans_m": [
+              12.67,
+              12.67
+            ],
+            "clear_gap_at_54m": true,
+            "dark_stripes": [
+              3,
+              3
+            ]
+          },
+          "portals": [
+            {
+              "shadow": 0.75,
+              "max_edges": 3,
+              "profiles": 9
+            },
+            {
+              "shadow": 1.0,
+              "max_edges": 4,
+              "profiles": 7
+            },
+            {
+              "shadow": 0.75,
+              "max_edges": 3,
+              "profiles": 9
+            }
+          ],
+          "gallery_edges": 0,
+          "roses": {
+            "西": {
+              "passed": false,
+              "center_m": [
+                0,
+                28.33
+              ],
+              "color_fraction": 1.0,
+              "contrast": 1.0,
+              "octants": 8,
+              "spans_m": [
+                9.33,
+                10.0
+              ],
+              "edge_crossings": 0
+            },
+            "北": {
+              "passed": false,
+              "center_m": [
+                64.33,
+                17.67
+              ],
+              "color_fraction": 0.0,
+              "contrast": 0.0,
+              "octants": 0,
+              "spans_m": [
+                0.0,
+                0.0
+              ],
+              "edge_crossings": 0
+            },
+            "南": {
+              "passed": false,
+              "center_m": [
+                64.33,
+                17.67
+              ],
+              "color_fraction": 0.0,
+              "contrast": 0.0,
+              "octants": 0,
+              "spans_m": [
+                0.0,
+                0.0
+              ],
+              "edge_crossings": 0
+            }
+          },
+          "nave": {
+            "clear_stations": 7,
+            "vault_m": [
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67
+            ],
+            "ridge_m": [
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33
+            ],
+            "rows": [
+              {
+                "x_m": -11.6,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": -6.8,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": 6.8,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": 11.6,
+                "z_m": [],
+                "matched": 0
+              }
+            ]
+          },
+          "flyer_bands": [
+            5,
+            5
+          ],
+          "apse_widths_m": [
+            36.0,
+            36.0,
+            36.0,
+            14.67
+          ],
+          "apse_mae_m": 4.58,
+          "spire": {
+            "axis_xz_m": [
+              0.0,
+              70.33
+            ],
+            "continuous": true,
+            "spans_m": [
+              12.0,
+              5.33,
+              1.33
+            ]
+          }
+        },
+        "summary": "需复核 西面三门和券层、王像带重复细节、西玫瑰与窗棂、北玫瑰与窗棂、南玫瑰与窗棂、中殿拱顶与屋面、双侧四排离散柱列、交叉部尖塔。仍需人工比对实景，施工一致性另行检查。",
+        "evidence": {
+          "sources": "docs/architect/high-fidelity/REFERENCE.md",
+          "published": "P/W/I/S 的尺寸、窗与拱廊结构",
+          "estimated": "D 的柱位、横厅与后殿，F 的西立面标高和门轴",
+          "unverified": "雕像身份、真实材料、实测网格、完整内部和现场状态"
+        },
+        "limitations": [
+          "独立几何探针，不能换算为照片相似度。",
+          "按可见方块色类估算窗格。"
+        ]
+      }
+    },
+    "tower_minus_5m": {
+      "base": "old144",
+      "changed_cells": 3002,
+      "levels_m": [
+        33,
+        43,
+        45,
+        64
+      ],
+      "version": "60a2cd36c8169270162e9cde0428a46c44444d5cdcfb480752ca06538f05e2f4",
+      "size": [
+        72,
+        144,
+        190
+      ],
+      "blocks": 83690,
+      "materials": {
+        "smooth_sandstone": 37848,
+        "gray_concrete": 25626,
+        "cut_sandstone": 17930,
+        "glass": 1804,
+        "brown_concrete": 368,
+        "lapis_block": 112,
+        "gold_block": 2
+      },
+      "legacy": {
+        "passed": false,
+        "checks": {
+          "尺寸比例": true,
+          "每层非空": true,
+          "面连通": true,
+          "镜像对称": true,
+          "西面双塔": false,
+          "中轴尖顶": true,
+          "西玫瑰窗": true,
+          "三座入口": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "count": 83690,
+          "symmetry": 1.0,
+          "dimension_error_blocks": [
+            0.0,
+            0.5
+          ],
+          "tower_heights": [
+            96,
+            96
+          ],
+          "rose_width": 14,
+          "portals": 3
+        },
+        "summary": "未通过：西面双塔 需人工对照参考图。"
+      },
+      "audit": {
+        "protocol": "ND-West-1",
+        "passed": false,
+        "checks": {
+          "可辨细节的分辨率": true,
+          "长宽高关系": true,
+          "西立面宽高": true,
+          "双塔与中隙": false,
+          "塔上成对长孔": true,
+          "西面三门和券层": false,
+          "王像带重复细节": false,
+          "西玫瑰与窗棂": false,
+          "北玫瑰与窗棂": false,
+          "南玫瑰与窗棂": false,
+          "中殿拱顶与屋面": false,
+          "双侧四排离散柱列": false,
+          "两侧飞扶壁": true,
+          "后殿平面收分": true,
+          "交叉部尖塔": false
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "blocks_per_m": 1.5,
+          "width_m": 48.0,
+          "length_m": 126.67,
+          "west": {
+            "widths_m": [
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.0
+            ],
+            "center_height_m": 45.33,
+            "tower_heights_m": [
+              64.0,
+              64.0
+            ],
+            "tower_spans_m": [
+              12.67,
+              12.67
+            ],
+            "clear_gap_at_54m": true,
+            "dark_stripes": [
+              3,
+              3
+            ]
+          },
+          "portals": [
+            {
+              "shadow": 0.75,
+              "max_edges": 3,
+              "profiles": 9
+            },
+            {
+              "shadow": 1.0,
+              "max_edges": 4,
+              "profiles": 7
+            },
+            {
+              "shadow": 0.75,
+              "max_edges": 3,
+              "profiles": 9
+            }
+          ],
+          "gallery_edges": 0,
+          "roses": {
+            "西": {
+              "passed": false,
+              "center_m": [
+                0,
+                28.33
+              ],
+              "color_fraction": 1.0,
+              "contrast": 1.0,
+              "octants": 8,
+              "spans_m": [
+                9.33,
+                10.0
+              ],
+              "edge_crossings": 0
+            },
+            "北": {
+              "passed": false,
+              "center_m": [
+                64.33,
+                17.67
+              ],
+              "color_fraction": 0.0,
+              "contrast": 0.0,
+              "octants": 0,
+              "spans_m": [
+                0.0,
+                0.0
+              ],
+              "edge_crossings": 0
+            },
+            "南": {
+              "passed": false,
+              "center_m": [
+                64.33,
+                17.67
+              ],
+              "color_fraction": 0.0,
+              "contrast": 0.0,
+              "octants": 0,
+              "spans_m": [
+                0.0,
+                0.0
+              ],
+              "edge_crossings": 0
+            }
+          },
+          "nave": {
+            "clear_stations": 7,
+            "vault_m": [
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67
+            ],
+            "ridge_m": [
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33
+            ],
+            "rows": [
+              {
+                "x_m": -11.6,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": -6.8,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": 6.8,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": 11.6,
+                "z_m": [],
+                "matched": 0
+              }
+            ]
+          },
+          "flyer_bands": [
+            5,
+            5
+          ],
+          "apse_widths_m": [
+            36.0,
+            36.0,
+            36.0,
+            14.67
+          ],
+          "apse_mae_m": 4.58,
+          "spire": {
+            "axis_xz_m": [
+              0.0,
+              70.33
+            ],
+            "continuous": true,
+            "spans_m": [
+              12.0,
+              5.33,
+              1.33
+            ]
+          }
+        },
+        "summary": "需复核 双塔与中隙、西面三门和券层、王像带重复细节、西玫瑰与窗棂、北玫瑰与窗棂、南玫瑰与窗棂、中殿拱顶与屋面、双侧四排离散柱列、交叉部尖塔。仍需人工比对实景，施工一致性另行检查。",
+        "evidence": {
+          "sources": "docs/architect/high-fidelity/REFERENCE.md",
+          "published": "P/W/I/S 的尺寸、窗与拱廊结构",
+          "estimated": "D 的柱位、横厅与后殿，F 的西立面标高和门轴",
+          "unverified": "雕像身份、真实材料、实测网格、完整内部和现场状态"
+        },
+        "limitations": [
+          "独立几何探针，不能换算为照片相似度。",
+          "按可见方块色类估算窗格。"
+        ]
+      }
+    },
+    "stone_except_glass_and_lapis": {
+      "base": "old144",
+      "changed_cells": 83118,
+      "levels_m": [
+        33,
+        43,
+        45,
+        69
+      ],
+      "version": "93a72e0a129f225abc7f217ca7df677c1d00e4e616e081a20da94fbc7949392a",
+      "size": [
+        72,
+        144,
+        190
+      ],
+      "blocks": 85034,
+      "materials": {
+        "stone": 83118,
+        "glass": 1804,
+        "lapis_block": 112
+      },
+      "legacy": {
+        "passed": true,
+        "checks": {
+          "尺寸比例": true,
+          "每层非空": true,
+          "面连通": true,
+          "镜像对称": true,
+          "西面双塔": true,
+          "中轴尖顶": true,
+          "西玫瑰窗": true,
+          "三座入口": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "count": 85034,
+          "symmetry": 1.0,
+          "dimension_error_blocks": [
+            0.0,
+            0.5
+          ],
+          "tower_heights": [
+            104,
+            104
+          ],
+          "rose_width": 14,
+          "portals": 3
+        },
+        "summary": "通过 8 项几何检查。 需人工对照参考图。"
+      },
+      "audit": {
+        "protocol": "ND-West-1",
+        "passed": false,
+        "checks": {
+          "可辨细节的分辨率": true,
+          "长宽高关系": true,
+          "西立面宽高": true,
+          "双塔与中隙": true,
+          "塔上成对长孔": false,
+          "西面三门和券层": false,
+          "王像带重复细节": false,
+          "西玫瑰与窗棂": false,
+          "北玫瑰与窗棂": false,
+          "南玫瑰与窗棂": false,
+          "中殿拱顶与屋面": false,
+          "双侧四排离散柱列": false,
+          "两侧飞扶壁": true,
+          "后殿平面收分": true,
+          "交叉部尖塔": false
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "blocks_per_m": 1.5,
+          "width_m": 48.0,
+          "length_m": 126.67,
+          "west": {
+            "widths_m": [
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.0
+            ],
+            "center_height_m": 45.33,
+            "tower_heights_m": [
+              69.33,
+              69.33
+            ],
+            "tower_spans_m": [
+              12.67,
+              12.67
+            ],
+            "clear_gap_at_54m": true,
+            "dark_stripes": [
+              1,
+              1
+            ]
+          },
+          "portals": [
+            {
+              "shadow": 0.75,
+              "max_edges": 2,
+              "profiles": 8
+            },
+            {
+              "shadow": 1.0,
+              "max_edges": 2,
+              "profiles": 7
+            },
+            {
+              "shadow": 0.75,
+              "max_edges": 2,
+              "profiles": 8
+            }
+          ],
+          "gallery_edges": 0,
+          "roses": {
+            "西": {
+              "passed": false,
+              "center_m": [
+                0,
+                28.33
+              ],
+              "color_fraction": 1.0,
+              "contrast": 1.0,
+              "octants": 8,
+              "spans_m": [
+                9.33,
+                10.0
+              ],
+              "edge_crossings": 0
+            },
+            "北": {
+              "passed": false,
+              "center_m": [
+                64.33,
+                17.67
+              ],
+              "color_fraction": 0.0,
+              "contrast": 0.0,
+              "octants": 0,
+              "spans_m": [
+                0.0,
+                0.0
+              ],
+              "edge_crossings": 0
+            },
+            "南": {
+              "passed": false,
+              "center_m": [
+                64.33,
+                17.67
+              ],
+              "color_fraction": 0.0,
+              "contrast": 0.0,
+              "octants": 0,
+              "spans_m": [
+                0.0,
+                0.0
+              ],
+              "edge_crossings": 0
+            }
+          },
+          "nave": {
+            "clear_stations": 7,
+            "vault_m": [
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67
+            ],
+            "ridge_m": [
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33
+            ],
+            "rows": [
+              {
+                "x_m": -11.6,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": -6.8,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": 6.8,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": 11.6,
+                "z_m": [],
+                "matched": 0
+              }
+            ]
+          },
+          "flyer_bands": [
+            5,
+            5
+          ],
+          "apse_widths_m": [
+            36.0,
+            36.0,
+            36.0,
+            14.67
+          ],
+          "apse_mae_m": 4.58,
+          "spire": {
+            "axis_xz_m": [
+              0.0,
+              70.33
+            ],
+            "continuous": true,
+            "spans_m": [
+              12.0,
+              5.33,
+              1.33
+            ]
+          }
+        },
+        "summary": "需复核 塔上成对长孔、西面三门和券层、王像带重复细节、西玫瑰与窗棂、北玫瑰与窗棂、南玫瑰与窗棂、中殿拱顶与屋面、双侧四排离散柱列、交叉部尖塔。仍需人工比对实景，施工一致性另行检查。",
+        "evidence": {
+          "sources": "docs/architect/high-fidelity/REFERENCE.md",
+          "published": "P/W/I/S 的尺寸、窗与拱廊结构",
+          "estimated": "D 的柱位、横厅与后殿，F 的西立面标高和门轴",
+          "unverified": "雕像身份、真实材料、实测网格、完整内部和现场状态"
+        },
+        "limitations": [
+          "独立几何探针，不能换算为照片相似度。",
+          "按可见方块色类估算窗格。"
+        ]
+      }
+    },
+    "west_lapis_to_glass": {
+      "base": "old144",
+      "changed_cells": 112,
+      "levels_m": [
+        33,
+        43,
+        45,
+        69
+      ],
+      "version": "058cdcbf755a065d2ffd6583f214d18c1e0659eabfb0e1f94ff1c5312758b8ec",
+      "size": [
+        72,
+        144,
+        190
+      ],
+      "blocks": 85034,
+      "materials": {
+        "smooth_sandstone": 38248,
+        "gray_concrete": 25802,
+        "cut_sandstone": 18698,
+        "glass": 1916,
+        "brown_concrete": 368,
+        "gold_block": 2
+      },
+      "legacy": {
+        "passed": true,
+        "checks": {
+          "尺寸比例": true,
+          "每层非空": true,
+          "面连通": true,
+          "镜像对称": true,
+          "西面双塔": true,
+          "中轴尖顶": true,
+          "西玫瑰窗": true,
+          "三座入口": true
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "count": 85034,
+          "symmetry": 1.0,
+          "dimension_error_blocks": [
+            0.0,
+            0.5
+          ],
+          "tower_heights": [
+            104,
+            104
+          ],
+          "rose_width": 14,
+          "portals": 3
+        },
+        "summary": "通过 8 项几何检查。 需人工对照参考图。"
+      },
+      "audit": {
+        "protocol": "ND-West-1",
+        "passed": false,
+        "checks": {
+          "可辨细节的分辨率": true,
+          "长宽高关系": true,
+          "西立面宽高": true,
+          "双塔与中隙": true,
+          "塔上成对长孔": true,
+          "西面三门和券层": false,
+          "王像带重复细节": false,
+          "西玫瑰与窗棂": false,
+          "北玫瑰与窗棂": false,
+          "南玫瑰与窗棂": false,
+          "中殿拱顶与屋面": false,
+          "双侧四排离散柱列": false,
+          "两侧飞扶壁": true,
+          "后殿平面收分": true,
+          "交叉部尖塔": false
+        },
+        "metrics": {
+          "size": [
+            72,
+            144,
+            190
+          ],
+          "blocks_per_m": 1.5,
+          "width_m": 48.0,
+          "length_m": 126.67,
+          "west": {
+            "widths_m": [
+              44.0,
+              44.0,
+              44.0,
+              44.0,
+              44.0
+            ],
+            "center_height_m": 45.33,
+            "tower_heights_m": [
+              69.33,
+              69.33
+            ],
+            "tower_spans_m": [
+              12.67,
+              12.67
+            ],
+            "clear_gap_at_54m": true,
+            "dark_stripes": [
+              3,
+              3
+            ]
+          },
+          "portals": [
+            {
+              "shadow": 0.75,
+              "max_edges": 3,
+              "profiles": 9
+            },
+            {
+              "shadow": 1.0,
+              "max_edges": 4,
+              "profiles": 7
+            },
+            {
+              "shadow": 0.75,
+              "max_edges": 3,
+              "profiles": 9
+            }
+          ],
+          "gallery_edges": 0,
+          "roses": {
+            "西": {
+              "passed": false,
+              "center_m": [
+                0,
+                28.33
+              ],
+              "color_fraction": 1.0,
+              "contrast": 1.0,
+              "octants": 8,
+              "spans_m": [
+                9.33,
+                10.0
+              ],
+              "edge_crossings": 0
+            },
+            "北": {
+              "passed": false,
+              "center_m": [
+                64.33,
+                17.67
+              ],
+              "color_fraction": 0.0,
+              "contrast": 0.0,
+              "octants": 0,
+              "spans_m": [
+                0.0,
+                0.0
+              ],
+              "edge_crossings": 0
+            },
+            "南": {
+              "passed": false,
+              "center_m": [
+                64.33,
+                17.67
+              ],
+              "color_fraction": 0.0,
+              "contrast": 0.0,
+              "octants": 0,
+              "spans_m": [
+                0.0,
+                0.0
+              ],
+              "edge_crossings": 0
+            }
+          },
+          "nave": {
+            "clear_stations": 7,
+            "vault_m": [
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67,
+              42.67
+            ],
+            "ridge_m": [
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33,
+              43.33
+            ],
+            "rows": [
+              {
+                "x_m": -11.6,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": -6.8,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": 6.8,
+                "z_m": [],
+                "matched": 0
+              },
+              {
+                "x_m": 11.6,
+                "z_m": [],
+                "matched": 0
+              }
+            ]
+          },
+          "flyer_bands": [
+            5,
+            5
+          ],
+          "apse_widths_m": [
+            36.0,
+            36.0,
+            36.0,
+            14.67
+          ],
+          "apse_mae_m": 4.58,
+          "spire": {
+            "axis_xz_m": [
+              0.0,
+              70.33
+            ],
+            "continuous": true,
+            "spans_m": [
+              12.0,
+              5.33,
+              1.33
+            ]
+          }
+        },
+        "summary": "需复核 西面三门和券层、王像带重复细节、西玫瑰与窗棂、北玫瑰与窗棂、南玫瑰与窗棂、中殿拱顶与屋面、双侧四排离散柱列、交叉部尖塔。仍需人工比对实景，施工一致性另行检查。",
+        "evidence": {
+          "sources": "docs/architect/high-fidelity/REFERENCE.md",
+          "published": "P/W/I/S 的尺寸、窗与拱廊结构",
+          "estimated": "D 的柱位、横厅与后殿，F 的西立面标高和门轴",
+          "unverified": "雕像身份、真实材料、实测网格、完整内部和现场状态"
+        },
+        "limitations": [
+          "独立几何探针，不能换算为照片相似度。",
+          "按可见方块色类估算窗格。"
+        ]
+      }
+    }
+  },
+  "render": {
+    "qt": "6.11.1",
+    "divisor": 1,
+    "sections": "plan 取 y=round(3 × 高度 / 96) 单层，西朝左。nave 沿中轴纵剖。",
+    "cameras": {
+      "west": {
+        "title": "西立面",
+        "pixels": [
+          1080,
+          1920
+        ],
+        "camera": {
+          "yaw": 0,
+          "pitch": 0.0,
+          "zoom": 1.1,
+          "pan": [
+            0,
+            0
+          ],
+          "night": false,
+          "layer": -1,
+          "cut": false,
+          "floor": false,
+          "terrain": false,
+          "changes": false,
+          "relief": true
+        },
+        "layer_64": -1
+      },
+      "side": {
+        "title": "南立面",
+        "pixels": [
+          1920,
+          1470
+        ],
+        "camera": {
+          "yaw": 1.5707963267948966,
+          "pitch": 0.0,
+          "zoom": 1.1,
+          "pan": [
+            0,
+            0
+          ],
+          "night": false,
+          "layer": -1,
+          "cut": false,
+          "floor": false,
+          "terrain": false,
+          "changes": false,
+          "relief": true
+        },
+        "layer_64": -1
+      },
+      "east": {
+        "title": "东立面",
+        "pixels": [
+          1080,
+          1920
+        ],
+        "camera": {
+          "yaw": 3.141592653589793,
+          "pitch": 0.0,
+          "zoom": 1.1,
+          "pan": [
+            0,
+            0
+          ],
+          "night": false,
+          "layer": -1,
+          "cut": false,
+          "floor": false,
+          "terrain": false,
+          "changes": false,
+          "relief": true
+        },
+        "layer_64": -1
+      },
+      "aerial": {
+        "title": "鸟瞰",
+        "pixels": [
+          1920,
+          1470
+        ],
+        "camera": {
+          "yaw": 1.25,
+          "pitch": 0.99,
+          "zoom": 1.27,
+          "pan": [
+            0.012,
+            -0.13
+          ],
+          "night": false,
+          "layer": -1,
+          "cut": false,
+          "floor": false,
+          "terrain": false,
+          "changes": false,
+          "relief": true
+        },
+        "layer_64": -1
+      },
+      "oblique": {
+        "title": "西南斜视",
+        "pixels": [
+          1800,
+          1710
+        ],
+        "camera": {
+          "yaw": 0.74,
+          "pitch": 0.32,
+          "zoom": 1.21,
+          "pan": [
+            0.031,
+            -0.073
+          ],
+          "night": false,
+          "layer": -1,
+          "cut": false,
+          "floor": false,
+          "terrain": false,
+          "changes": false,
+          "relief": true
+        },
+        "layer_64": -1
+      },
+      "portals": {
+        "title": "西门与王像带",
+        "pixels": [
+          1800,
+          1080
+        ],
+        "camera": {
+          "yaw": 0,
+          "pitch": 0.0,
+          "zoom": 3.6632580382580384,
+          "pan": [
+            -0.0,
+            -1.1324786324786327
+          ],
+          "night": false,
+          "layer": -1,
+          "cut": false,
+          "floor": false,
+          "terrain": false,
+          "changes": false,
+          "relief": true
+        },
+        "layer_64": -1
+      },
+      "rose": {
+        "title": "西玫瑰窗",
+        "pixels": [
+          1260,
+          1080
+        ],
+        "camera": {
+          "yaw": 0,
+          "pitch": 0.0,
+          "zoom": 6.897030651340996,
+          "pan": [
+            -0.0,
+            -1.206896551724138
+          ],
+          "night": false,
+          "layer": -1,
+          "cut": false,
+          "floor": false,
+          "terrain": false,
+          "changes": false,
+          "relief": true
+        },
+        "layer_64": -1
+      },
+      "flyers": {
+        "title": "中殿飞扶壁",
+        "pixels": [
+          1800,
+          1200
+        ],
+        "camera": {
+          "yaw": 2.12,
+          "pitch": 0.38,
+          "zoom": 4.541941678948357,
+          "pan": [
+            0.5888007714995492,
+            -0.6298451232530553
+          ],
+          "night": false,
+          "layer": -1,
+          "cut": false,
+          "floor": false,
+          "terrain": false,
+          "changes": false,
+          "relief": true
+        },
+        "layer_64": -1
+      },
+      "apse": {
+        "title": "后殿",
+        "pixels": [
+          1650,
+          1350
+        ],
+        "camera": {
+          "yaw": 2.48,
+          "pitch": 0.5,
+          "zoom": 2.876774460233656,
+          "pan": [
+            -0.3431639998554426,
+            -0.702742263927651
+          ],
+          "night": false,
+          "layer": -1,
+          "cut": false,
+          "floor": false,
+          "terrain": false,
+          "changes": false,
+          "relief": true
+        },
+        "layer_64": -1
+      },
+      "nave": {
+        "title": "中殿纵剖",
+        "pixels": [
+          1800,
+          1200
+        ],
+        "camera": {
+          "yaw": 1.24,
+          "pitch": 0.15,
+          "zoom": 1.08,
+          "pan": [
+            0,
+            0
+          ],
+          "night": false,
+          "layer": -1,
+          "cut": false,
+          "floor": false,
+          "terrain": false,
+          "changes": false,
+          "relief": true
+        },
+        "layer_64": -1
+      },
+      "plan": {
+        "title": "近地剖面",
+        "pixels": [
+          2100,
+          840
+        ],
+        "camera": {
+          "yaw": 1.5707963267948966,
+          "pitch": 1.5707963267948966,
+          "zoom": 1.1,
+          "pan": [
+            0,
+            0
+          ],
+          "night": false,
+          "layer": 4,
+          "cut": false,
+          "floor": true,
+          "terrain": false,
+          "changes": false,
+          "relief": true
+        },
+        "layer_64": 2
+      }
+    }
+  },
+  "comparisons": {
+    "west": "compare-west.jpg",
+    "oblique": "compare-oblique.jpg",
+    "rose": "compare-rose.jpg",
+    "nave": "compare-nave.jpg",
+    "plan": "compare-plan.jpg"
+  }
+}

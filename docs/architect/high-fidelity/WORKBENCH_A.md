@@ -54,6 +54,11 @@ A3 的 10,206 个地面净空候选中，从西中门附近 (34, 1) 可经四邻
 包括边缘留空。未对楼廊、塔楼和所有房间做通行承诺。该检查假设图中未画区域为空，
 不能取代施工时对世界原有方块的读取。
 
+冻结 A3 后用统一 `precision.evaluate` 另测。独立参照的 15 项几何筛查均通过，
+但整体判定未通过。A3 地面自 z=1 开始，z=0 仅有凸出的立面构件，缺少三门外缘的接驳地面。
+统一检查从交叉厅向外要求走到 z=0，三个门均未达到这一要求。左右镜像的实体占位重合率约
+98.03%，低于附加要求的 98.5%。两项保留为失败，不将门内连通替代外部接驳。
+
 ## 按原型方法复盘
 
 参照[原型审美检查](https://github.com/richard20061103-gif/minecraft-architecture-workbench/blob/3fda2cbe33108c7f6cd4567a2d7377ff5eb28e77/skills/minecraft-architecture/references/aesthetic-review.md)
