@@ -161,7 +161,7 @@ class Window(QMainWindow):
         self.timer.start(150)
         self.render(controller.get_status(), [])
         self.home.setFocus()
-        self.opening = StartupOverlay(self)
+        self.opening = StartupOverlay(self, self.mark)
         self.opening.deadline.timeout.connect(self._slow_start)
         self.opening.begin(
             self.light,

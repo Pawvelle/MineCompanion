@@ -53,7 +53,7 @@ def render_icon(
         if tile:
             QSvgRenderer(str(ASSETS / "app-tile.svg")).render(painter, box)
             # The supplied block's vertical centre is 86.5 on a 180-unit canvas.
-            side = 784 if compact else 718
+            side = 908 if compact else 866
             box = QRectF(512 - side / 2, 512 - side * 86.5 / 180, side, side)
         data = mark_svg(light=light, mono=mono, compact=compact, tile=tile)
         if eye_scale != 1.0:

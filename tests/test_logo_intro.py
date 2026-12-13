@@ -183,3 +183,50 @@ def test_opening_keeps_logo_readable_without_replaying_slow_discovery(monkeypatc
         assert opening.done and not opening.isVisible()
     finally:
         home.close()
+
+
+def test_larger_dock_artwork_stays_inside_the_macos_tile():
+    from desktop.brand import render_icon
+
+    for size in (32, 128, 256):
+        icon = render_icon(size)
+        ink = [
+            (x, y)
+            for x in range(size)
+            for y in range(size)
+            if icon.pixelColor(x, y).alpha() > 200 and icon.pixelColor(x, y).green() < 171
+        ]
+        assert ink
+        xs, ys = zip(*ink, strict=True)
+        assert 0.61 < (max(xs) - min(xs) + 1) / size < 0.73
+        assert min(ys) >= 0.12 * size and max(ys) < 0.88 * size
+        assert abs((min(xs) + max(xs) + 1) / 2 - size / 2) < 1
+
+
+@pytest.mark.parametrize("light", [False, True])
+def test_opening_draws_the_outline_then_wakes_the_eyes(light):
+    from PySide6.QtCore import QRectF, Qt
+    from PySide6.QtGui import QImage, QPainter
+
+    from desktop.intro import ENTER_MS, HOLD_MS, Greeting
+
+    mark = Greeting(light)
+
+    def frame(ms):
+        surface = QImage(360, 360, QImage.Format.Format_ARGB32_Premultiplied)
+        surface.fill(Qt.GlobalColor.transparent)
+        with QPainter(surface) as painter:
+            mark.draw(painter, QRectF(0, 0, 360, 360), ms)
+        return surface
+
+    early, middle, awake, closed, steady = map(frame, [205, 500, 812, 930, ENTER_MS + HOLD_MS])
+    assert early.pixelColor(180, 36).alpha() == 255
+    assert early.pixelColor(180, 310).alpha() == 0
+    assert middle.pixelColor(180, 310).alpha() == 255
+    assert middle.pixelColor(92, 205).alpha() == 0
+    for x, y in [(92, 205), (138, 229)]:
+        assert awake.pixelColor(x, y - 5).alpha() == 255
+        assert closed.pixelColor(x, y - 5).alpha() == 0
+        assert closed.pixelColor(x, y).alpha() > 150
+        assert steady.pixelColor(x, y - 5).alpha() == 255
+    assert awake.copy(200, 165, 50, 60) == closed.copy(200, 165, 50, 60)
