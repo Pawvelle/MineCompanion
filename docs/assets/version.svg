@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="111" height="24" viewBox="0 0 111 24">
   <title>Source v0.1.0</title>
-  <rect width="111" height="24" rx="6" fill="#30383B"/>
-  <path fill="#D9E6DD" d="M58 0h47q6 0 6 6v12q0 6-6 6H58Z"/>
+  <rect width="111" height="24" rx="6" fill="#392D3B"/>
+  <path fill="#FFD5E4" d="M58 0h47q6 0 6 6v12q0 6-6 6H58Z"/>
   <g font-family="Helvetica Neue, Arial, sans-serif" font-size="12" font-weight="500" text-anchor="middle">
-    <text fill="#FAFCFB" x="29.0" y="16.5">Source</text>
-    <text fill="#213B30" x="84.5" y="16.5">v0.1.0</text>
+    <text fill="#FFF8FA" x="29.0" y="16.5">Source</text>
+    <text fill="#6E2C4D" x="84.5" y="16.5">v0.1.0</text>
   </g>
 </svg>
