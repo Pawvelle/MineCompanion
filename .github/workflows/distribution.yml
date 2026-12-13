@@ -124,6 +124,7 @@ jobs:
           tests/test_bridge.py tests/test_desktop_login.py tests/test_model_panel.py
           tests/test_model_store.py tests/test_mod_install.py tests/test_migration.py
           tests/test_notices.py tests/test_release.py tests/test_seal_candidate.py
+          tests/test_bridge_resources.py tests/test_windows_python_notices.py
       - name: Complete source regression on macOS
         if: runner.os == 'macOS'
         run: |
@@ -143,12 +144,40 @@ jobs:
           $result = Start-Process -FilePath $file -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER',"/DIR=`"$folder`"") -Wait -PassThru
           if ($result.ExitCode -ne 0) { throw "Inno Setup install failed $($result.ExitCode)" }
           "ISCC=$folder\ISCC.exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Configure the native Windows compiler and SDK
+        if: needs.mod.outputs.package == 'true' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $arch = '${{ matrix.arch }}'
+          $find = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $find -latest -products '*' -property installationPath
+          if (!$vs) { throw 'Visual Studio with MSVC 14.44 required' }
+          $dev = "$vs\Common7\Tools\VsDevCmd.bat"
+          $vars = cmd.exe /c "`"$dev`" -no_logo -arch=$arch -host_arch=$arch -vcvars_ver=14.44 && set"
+          if ($LASTEXITCODE) { throw "VsDevCmd failed $LASTEXITCODE" }
+          if (!($vars -match '^VCToolsVersion=14\.44\.')) { throw 'Expected MSVC 14.44' }
+          foreach ($line in $vars) {
+            if ($line -match '^(INCLUDE|LIB|LIBPATH|VCToolsInstallDir|VCINSTALLDIR|WindowsSdkDir|WindowsSDKVersion|UniversalCRTSdkDir|UCRTVersion)=') {
+              $line | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+            } elseif ($line -match '^Path=(.+)$') {
+              $matches[1].Split(';') | Where-Object { $_ -and $_ -notin $env:Path.Split(';') } |
+                Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+            }
+          }
+          "$env:ProgramFiles\LLVM\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Package, install, exercise the installed UI and verify the exact build
         if: needs.mod.outputs.package == 'true'
-        run: >-
-          python -c "import os; from pathlib import Path; from scripts.release import release;
-          (jar,) = Path('client-mod/build/libs').glob('minecompanion-client-*.jar');
-          release(jar, exercise_ui=True, download=os.environ['REAL_MODEL']=='true')"
+        run: |
+          cmake --version
+          ninja --version
+          clang --version
+          python -c "import os; from pathlib import Path; from scripts.release import release; (jar,) = Path('client-mod/build/libs').glob('minecompanion-client-*.jar'); release(jar, exercise_ui=True, download=os.environ['REAL_MODEL']=='true')"
+      - name: Check Microsoft download from Setup without installing the prerequisite
+        if: needs.mod.outputs.package == 'true' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem 'dist/release/*-Setup.exe').FullName
+          python -m scripts.windows_setup --verify-redist "$setup"
       - name: Assemble notices, review items and matching Qt sources
         if: needs.mod.outputs.package == 'true'
         run: python -m scripts.license_archive

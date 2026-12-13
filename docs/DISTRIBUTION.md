@@ -1,15 +1,15 @@
 # 构建与验收桌面客户端
 
-从仓库根目录运行。源码调试见[开发环境](DEVELOPMENT.md)，最终用户操作见[安装与使用](../README.zh-CN.md)。当前版本为 [v0.2.0-preview.1](release-0.2.0-preview.1.md#简体中文)。本流程只生成内部候选安装包和校验资料。第三方再分发授权仍待核实，禁止公开上传二进制文件。
+从仓库根目录运行。源码调试见[开发环境](DEVELOPMENT.md)，最终用户操作见[安装与使用](../README.zh-CN.md)。当前版本为 [v0.2.0-preview.1](release-0.2.0-preview.1.md#简体中文)。本流程只生成候选安装包和校验资料。公开发布由维护者复核后单独进行。
 
 ## 构建输入
 
 | 类别 | 内容与边界 |
 | --- | --- |
 | 开发和测试 | Git、可选 Conda、pytest、pytest-asyncio、coverage、Ruff、开发版 Swift 快捷入口。分发程序不会调用这些工具。 |
-| 通用构建 | 原生 CPython 3.13.17、pip、PyInstaller 6.22.3、Node 22.23.5 与 npm、JDK 25、Gradle Wrapper 9.8.2、Loom 1.19.7。 |
-| 各平台构建 | macOS Apple Silicon 上使用 clang、codesign、ditto、hdiutil，公证时需要 Xcode 的 notarytool 和 stapler。Windows 11 x64 或 ARM64 使用原生 Python 与 Node、Inno Setup 7.1.1。 |
-| 产品进程 | CPython 与运行库、PySide6 Essentials / Qt / Shiboken 6.11.1、Agent 和桌面界面、Node 22.23.5、Bridge、Mineflayer 4.39.0、Pathfinder 2.4.5 和生产依赖。 |
+| 通用构建 | CMake 3.24+、Ninja、原生 CPython 3.13.17、pip、PyInstaller 6.22.3、Node 22.23.5 与 npm、JDK 25、Gradle Wrapper 9.8.2、Loom 1.19.7。 |
+| 各平台构建 | macOS Apple Silicon 上使用 clang、codesign、ditto、hdiutil，公证时需要 Xcode 的 notarytool 和 stapler。Windows 11 x64 或 ARM64 使用原生 Python 与 Node、Inno Setup 7.1.1、LLVM clang、MSVC 14.44 C++ 目标架构开发环境和 Windows SDK。 |
+| 产品进程 | CPython 与运行库、PySide6 Essentials / Qt / Shiboken 6.11.1、Agent 和桌面界面、Node 22.23.5、Bridge、Mineflayer 4.39.0、Pathfinder 2.4.5 和生产依赖。首次连接由客户端直接从 npm 获取 [三个固定版本的包](BRIDGE_LICENSES.md)，约 27 MB，校验后在用户数据目录展开，需预留 600 MB。 |
 | 推理 | llama.cpp b13065 的 llama-server、依赖库和 CPU 后端。Mac 实机优先使用 Metal，检测到虚拟 Mac 时内置引擎选用 CPU。Windows 使用 CPU 构建。可按需选择外部引擎。 |
 | 只读资源 | 配置、模型及引擎清单、图标和皮肤、Mod 0.1.14、Fabric API 0.145.1+26.1、许可证、组件清单。 |
 | 由用户选择 | 默认 GGUF 另行下载，已有模型直接引用。在线服务取决于用户授权与费用。 |
@@ -21,7 +21,7 @@
 
 ## 本机构建
 
-在目标架构上使用干净的 Git 检出和独立测试账号，每次构建使用空的 `dist/release/`。Windows 测试实际安装、覆盖并卸载程序，检测到已有安装会中止。设置 `JAVA_HOME` 指向 JDK 25，确认可执行 Git 和 npm。运行 Mod 安装测试前退出游戏及其他 Java 进程。在 macOS 上执行下列命令。
+在目标架构上使用干净的 Git 检出和独立测试账号，每次构建使用空的 `dist/release/`。Windows 测试实际安装、覆盖并卸载程序，检测到已有安装会中止。设置 `JAVA_HOME` 指向 JDK 25，确认可执行 Git 和 npm。Windows 在 Visual Studio 的 MSVC 14.44 目标架构开发者命令行中执行，先确认 clang、clang++、ninja、cmake、rc.exe 与链接工具可用。运行 Mod 安装测试前退出游戏及其他 Java 进程。在 macOS 上执行下列命令。
 
 ```sh
 python -m venv .venv
@@ -66,8 +66,8 @@ python -m scripts.license_archive
 ## 从编译到安装
 
 1. Gradle 编译并测试 Mod。指定 `--jar` 时仅使用受信任的同一提交产物。构建将版本标识、Git 提交和工作区状态写入只读资源的 `build-info.json`，安装后再次比对。CI 拒绝脏工作区或与 `GITHUB_SHA` 不符的提交。
-2. 冻结应用并按允许清单复制资源，生产目录独立执行 `npm ci --omit=dev --ignore-scripts --no-bin-links`。Node、llama.cpp、Fabric API 和相关源码声明的 HTTPS 下载及缓存均验证固定 SHA-256，见 [stage_runtime.py](../scripts/stage_runtime.py)、[运行清单](../runtime/manifest.json)与 [notices.py](../scripts/notices.py)。
-3. 拒绝目录外符号链接、模型文件名、GGUF 文件头、超大单文件、下载残片和典型私人文件。检查 Mach-O 架构、最低系统、动态链接与 Cocoa 插件，或检查 PE、DLL、Qt 插件及应用本地 VC++ 库。输出独立应用、组件清单和声明。
+2. 冻结应用并按允许清单复制资源，生产目录独立执行 `npm ci --omit=dev --ignore-scripts --no-bin-links`。Node、llama.cpp、Fabric API 源码和相关声明的 HTTPS 下载及缓存均验证固定 SHA-256，见 [stage_runtime.py](../scripts/stage_runtime.py)、[固定引擎源码和编译选项](../scripts/build_engine.py)与 [notices.py](../scripts/notices.py)。
+3. 拒绝目录外符号链接、模型文件名、GGUF 文件头、超大单文件、下载残片和典型私人文件。检查 Mach-O 架构、最低系统、动态链接与 Cocoa 插件，或检查 PE、DLL、Qt 插件，排除应用本地 VC++ 库，另由安装程序检测[系统运行库](WINDOWS_LICENSES.md)。输出独立应用、组件清单和声明。
 4. macOS 完成签名、DMG 封装、校验、只读挂载和复制，验证 Applications 链接。移动至带中文与空格的临时目录后再次启动。Windows 以当前用户权限安装到临时目录，检查卸载注册，验证修复安装、启动和卸载。测试使用隔离用户目录、模型和记忆占位文件，PATH 仅保留 System32 或指向空位置。
 5. 检查 Qt 窗口和设置、引擎版本、真实 Bridge 的未连接状态及退出行为。`scripts.release` 在 `dist/release/` 中生成安装包、CycloneDX 1.6 清单 `*.cdx.json` 及校验文件。只有带有真实模型的测试才覆盖推理。
 6. 在同一检出中运行 `python -m scripts.license_archive`，从展开的应用生成各平台的 `*-notices.zip`、`*.review.txt` 及校验文件。macOS 构建还从 `build/distribution/downloads/qt-sources/` 核验并归档 Qt 6.11.1 的 `qtbase`、`qtsvg`、`qtimageformats`、`qttranslations` 和 `pyside-setup` 五份源码，输出 `MineCompanion-0.2.0-qt-sources.zip`，内含 `SHA256SUMS`。
@@ -93,7 +93,7 @@ python -m scripts.license_archive
 
 - macOS 默认 ad hoc 签名仅校验本地代码完整性。配置构建账号钥匙串的 `MAC_SIGN_IDENTITY` 后按嵌套组件、应用、映像顺序使用 Developer ID。启用 Hardened Runtime，Node 单独取得 JIT 权限。设置 `MAC_NOTARY_PROFILE` 后提交 Apple 公证、装订并校验票据。需要有效 Developer ID 和预先配置的 notarytool 钥匙串项目。不要关闭 Gatekeeper。
 - Windows 设置 `WINDOWS_CERT_SHA1` 指向当前用户证书库中的合法签名证书，`SIGNTOOL` 指向 Windows SDK 的 signtool.exe。使用 SHA-256 摘要及时间戳，签署客户端和安装、卸载程序。未配置时保持未签名。签名本身不保证 SmartScreen 信誉。
-- 对外分发前逐项处理[再分发限制](DISTRIBUTION_LICENSES.md#unresolved-redistribution-rights)和内置 `licenses/REVIEW.txt`，核实 vec3、minecraft-data、Visual C++ 运行库等组件的授权与声明。生成归档不代表已取得许可。公开分发时需随二进制提供匹配的 Qt 源码和构建、替换说明，临时 CI 附件无法满足长期获取要求。
+- 对外分发前逐项处理[第三方授权要求](DISTRIBUTION_LICENSES.md)和内置 `licenses/REVIEW.txt`，核实 vec3、minecraft-data、Visual C++ 运行库等组件的授权与声明。生成归档不代表已取得许可。公开分发时需随二进制提供匹配的 Qt 源码和构建、替换说明，临时 CI 附件无法满足长期获取要求。
 
 ## 负责人验收步骤
 

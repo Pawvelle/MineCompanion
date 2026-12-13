@@ -10,6 +10,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from companion.bridge_resources import EXTERNAL, tree_digest
 from companion.version import TAG, VERSION
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,6 +47,37 @@ def stage_bridge(target: Path) -> None:
         "--no-fund",
         cwd=target,
     )
+
+
+def externalize_bridge(bridge: Path) -> None:
+    """Keep only private forwarding modules at the original Node resolution sites."""
+    if not bridge.resolve().is_relative_to(DIST.resolve()):
+        raise ValueError("Only transform the staged Bridge")
+    hashes = {}
+    lock = json.loads((bridge / "package-lock.json").read_bytes())["packages"]
+    excluded = {
+        k for k in lock if k.rsplit("/", 1)[-1] in {"vec3", "minecraft-data"}
+    }
+    if excluded != EXTERNAL.keys():
+        raise ValueError("Review changed game dependencies")
+    for relative, spec in EXTERNAL.items():
+        package = bridge / relative
+        if (
+            not package.resolve().is_relative_to(bridge.resolve())
+            or spec != package.name + "-" + lock[relative]["version"]
+            or not (package / "index.js").is_file()
+        ):
+            raise ValueError("Unexpected package layout")
+        hashes[spec] = tree_digest(package)
+        shutil.rmtree(package)
+        package.mkdir()
+        stub = (
+            "const path = require('node:path')\n"
+            f"module.exports = require(path.join(process.env.MC_BRIDGE_MODULES, '{spec}',"
+            " 'index.js'))\n"
+        )
+        (package / "index.js").write_text(stub, "utf-8")
+    (bridge / "upstream.json").write_text(json.dumps(hashes, sort_keys=True), "utf-8")
 
 
 def build_mod() -> Path:
@@ -230,11 +262,12 @@ def assemble(cache: Path, jar: Path | None = None) -> None:
     provenance = dict(tag=TAG, commit=commit, clean=not bool(dirty))
     (RESOURCES / "build-info.json").write_text(json.dumps(provenance), "utf-8")
     print("Build identity", provenance, flush=True)
-    generate(RESOURCES)
     if not MAC:
         from scripts.windows_runtime import prepare
 
         prepare(APP)
+    generate(RESOURCES)
+    externalize_bridge(RESOURCES / "bridge")
     audit(APP)
     print(json.dumps({"app": str(APP), "version": VERSION}))
 
@@ -257,7 +290,6 @@ def copy_resources() -> None:
         target = RESOURCES / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / relative, target)
-    shutil.copyfile(ROOT / "runtime/manifest.json", RESOURCES / "runtime-manifest.json")
 
 
 if __name__ == "__main__":

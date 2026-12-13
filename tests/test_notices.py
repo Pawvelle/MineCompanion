@@ -170,6 +170,9 @@ def test_inventory_excludes_weights_and_local_paths(tmp_path, monkeypatch):
     _npm_fixture(tmp_path / "bridge")
     for method in ("_qt_notices", "_llama_notices", "_native_notices", "_python_notices"):
         monkeypatch.setattr(notices, method, lambda *args: [])
+    # Synthetic test roots have no staged interpreter or platform binaries.
+    if notices.sys.platform == "win32":
+        monkeypatch.setattr("scripts.windows_python_notices.generate", lambda root: [])
     notices.generate(tmp_path)
     text = (tmp_path / "sbom.json").read_text("utf-8")
     assert str(tmp_path) not in text
@@ -234,7 +237,7 @@ def test_archive_only_verified_sources_and_notices(tmp_path, monkeypatch):
     source.write_bytes(b"wrong")
     with pytest.raises(ValueError, match="unverified"):
         export._sources(tmp_path)
-    with pytest.raises(ValueError, match="llvm-openmp"):
+    with pytest.raises(ValueError, match="windows-python"):
         export.archive(tmp_path, out, "Windows-arm64")
     (folder / "user-private.txt").write_text("fixture", "utf-8")
     with pytest.raises(ValueError, match="Unexpected license"):

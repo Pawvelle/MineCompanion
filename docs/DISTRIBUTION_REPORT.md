@@ -1,6 +1,6 @@
 # MineCompanion v0.2.0-preview.1 验证范围
 
-安装版本为 `0.2.0`。本页记录验证方法和已观察到的行为。不同构建的结果分别注明，最终候选须按同一 Git 提交、版本标识和各自的 SHA-256 核验。详细证据在构建机的 `dist/verification/preview/` 本地留存。第三方再分发授权仍有[未决事项](DISTRIBUTION_LICENSES.md#unresolved-redistribution-rights)，暂无公开安装包。
+安装版本为 `0.2.0`。本页记录验证方法和已观察到的行为。不同构建的结果分别注明，最终候选须按同一 Git 提交、版本标识和各自的 SHA-256 核验。详细证据在构建机的 `dist/verification/preview/` 本地留存。本页记录首次发行前的候选构建。有关重新编译的推理引擎及独立获取的组件，请参阅[发行许可说明](DISTRIBUTION_LICENSES.md)。
 
 ## 客户端和模型
 
