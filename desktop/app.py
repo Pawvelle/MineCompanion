@@ -139,6 +139,7 @@ class Window(QMainWindow):
         shell.setSpacing(0)
         self.pages = QStackedWidget()
         self.workbench = None
+        self.mode_page = 0
         self.tabs = QStackedWidget()
         self.icon_buttons: dict[QPushButton, str] = {}
         self.field_icons: dict[QLabel, str] = {}
@@ -167,7 +168,7 @@ class Window(QMainWindow):
         for control in self.findChildren(QPushButton):
             control.setCursor(Qt.CursorShape.PointingHandCursor)
         QShortcut(QKeySequence.StandardKey.Preferences, self, activated=lambda: self._navigate(2))
-        QShortcut(QKeySequence("Escape"), self, activated=lambda: self._navigate(0))
+        QShortcut(QKeySequence("Escape"), self, activated=self._back)
         QShortcut(QKeySequence("Ctrl+L"), self, activated=lambda: self._navigate(1))
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
@@ -214,7 +215,7 @@ class Window(QMainWindow):
         self.navigation = QButtonGroup(self)
         for index, symbol, title in (
             (0, "back", "返回主页"),
-            (2, "model", "模型"),
+            (2, "model", "伙伴模型"),
             (3, "game", "游戏连接"),
             (5, "persona", "伙伴人格"),
             (8, "cube", "伙伴外观"),
@@ -237,12 +238,18 @@ class Window(QMainWindow):
             button.setCheckable(True)
             self.navigation.addButton(button, index)
             menu.addWidget(button)
-        self.navigation.idClicked.connect(self._navigate)
+        self.navigation.idClicked.connect(self._sidebar_click)
         menu.addStretch()
         name = "模拟模式  ·" if self.simulated else "MineCompanion"
         version = label(f"{name}  {APP_VERSION}", "mode")
         version.setIndent(11)
         menu.addWidget(version)
+
+    def _sidebar_click(self, index: int) -> None:
+        self._navigate(index or self.mode_page)
+
+    def _back(self) -> None:
+        self._navigate(self.mode_page if self.pages.currentIndex() in (1, 2) else 0)
 
     def _navigate(self, index: int) -> None:
         self.opening.dismiss()
@@ -251,7 +258,9 @@ class Window(QMainWindow):
                 from .architect import Workbench
 
                 self.workbench = Workbench(self.worker, lambda: self._navigate(0))
+                self.workbench.theme(self.light)
                 self.pages.addWidget(self.workbench)
+            self._sync_world_access()
             self.pages.setCurrentWidget(self.workbench)
         elif index >= 2:
             self.tabs.setCurrentIndex(index - 2)
@@ -263,8 +272,14 @@ class Window(QMainWindow):
         section = self.tabs.currentIndex()
         page = self.pages.currentIndex()
         self.sidebar.setVisible(page in (1, 2))
+        self.mode_header.setVisible(page in (0, 3))
+        if page in (0, 3):
+            self.mode_page = 9 if page == 3 else 0
+            self.modes.button(self.mode_page).setChecked(True)
+            self.navigation.button(0).setText("  返回建筑工作台" if page == 3 else "  返回主页")
+        self.column.setSpacing(10 if page == 3 else 0 if page == 0 else 14)
         if page == 3:
-            self.column.setContentsMargins(22, 16, 22, 18)
+            self.column.setContentsMargins(22, 16, 22, 16)
             return
         # The update badge is only visible in settings. Keep JAR inspection off the
         # normal home → launch → exit path, including very short launcher sessions.
@@ -299,16 +314,40 @@ class Window(QMainWindow):
         layout = QVBoxLayout(self.home)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
-        header = QHBoxLayout()
+        self.mode_header = QWidget()
+        self.column.insertWidget(0, self.mode_header)
+        header = QHBoxLayout(self.mode_header)
+        header.setContentsMargins(0, 0, 0, 0)
         header.addWidget(label("MineCompanion", "brand"))
         if self.simulated:
             header.addWidget(label("  模拟模式", "caption"))
         header.addStretch()
-        for symbol, title, page in (
-            ("cube", "建筑工作台", 9),
-            ("logs", "日志", 1),
-            ("settings", "设置", 2),
+        modes = QWidget()
+        modes.setObjectName("modes")
+        switch = QHBoxLayout(modes)
+        switch.setContentsMargins(3, 3, 3, 3)
+        switch.setSpacing(2)
+        self.modes = QButtonGroup(self)
+        for page, symbol, text, accessible in (
+            (0, "persona", "生存陪伴", "生存陪伴"),
+            (9, "cube", "创造建筑", "建筑工作台"),
         ):
+            button = QPushButton("  " + text)
+            button.setObjectName("switch")
+            button.setCheckable(True)
+            button.setAccessibleName(accessible)
+            button.setIconSize(QSize(16, 16))
+            self.icon_buttons[button] = symbol
+            self.modes.addButton(button, page)
+            switch.addWidget(button)
+        self.modes.idClicked.connect(self._navigate)
+        self.modes.button(0).setChecked(True)
+        header.addWidget(modes)
+        self.building_note = label("建筑任务进行中", "accent")
+        self.building_note.hide()
+        header.addWidget(self.building_note)
+        header.addStretch()
+        for symbol, title, page in (("logs", "日志", 1), ("settings", "设置", 2)):
             button = QPushButton(" " + title)
             button.setObjectName("quiet")
             button.setAccessibleName(title)
@@ -316,7 +355,6 @@ class Window(QMainWindow):
             button.clicked.connect(lambda checked=False, dest=page: self._navigate(dest))
             self.icon_buttons[button] = symbol
             header.addWidget(button)
-        layout.addLayout(header)
         center = Qt.AlignmentFlag.AlignHCenter
         layout.addStretch(4)
         self.mark = WelcomeMark(self.home)
@@ -412,6 +450,8 @@ class Window(QMainWindow):
         for glyph, symbol in self.field_icons.items():
             glyph.setPixmap(icon(symbol, 17, colors["secondary"]).pixmap(QSize(17, 17), 2.0))
         self.light = light
+        if self.workbench:
+            self.workbench.theme(light)
         self.mark.set_theme(light, self.motion.isChecked())
         if hasattr(self, "opening"):
             self.opening.dismiss()
@@ -804,7 +844,7 @@ class Window(QMainWindow):
 
     def _save_settings(self) -> None:
         if self._save_current_profile():
-            self.pages.setCurrentIndex(0)
+            self._navigate(self.mode_page)
             self.issue = ""
             if self._credential_saved:
                 self.statusBar().showMessage("配置已保存", 2500)
@@ -1111,7 +1151,20 @@ class Window(QMainWindow):
         finally:
             self._probe = None
 
+    def _sync_world_access(self) -> None:
+        if not self.workbench:
+            return
+        active = self._last_status.lifecycle in ("starting", "running", "stopping")
+        self.workbench.world_state(active or bool(self.command), self.world)
+        button = self.modes.button(9)
+        busy = self.workbench.future is not None
+        self.building_note.setVisible(busy and self.pages.currentIndex() == 0)
+        button.setToolTip(self.workbench.status.text())
+
     def _on_connect_clicked(self) -> None:
+        if self.workbench and self.workbench.controls:
+            self.statusBar().showMessage("建筑任务正在使用游戏连接，请等待或在工作台暂停。", 5000)
+            return
         if self.simulated:
             self.call(self.worker.controller.start, self.config)
         elif self.config is not None:
@@ -1419,6 +1472,9 @@ class Window(QMainWindow):
                 self._on_disconnect_clicked()
 
         self._last_status = status
+        self._sync_world_access()
+        if self.workbench and self.workbench.controls:
+            idle = False
         error = self.issue or status.error or self.bridge_error
         if self._logs != logs or error != self._log_error:
             self._logs = list(logs)
@@ -1497,6 +1553,9 @@ class Window(QMainWindow):
         ready = profile.manual or world.port or cfg or self.simulated
         installing = self.update_job is not None and self.plan is not None
         self.connect_button.setEnabled(bool(idle and ready and not installing and not view.fix))
+        if self.workbench and self.workbench.controls:
+            self.details.setText("建筑任务正在使用游戏连接。请等待完成或在创造建筑页暂停。")
+
         self.connect_button.setText("  重新启动" if status.lifecycle == "error" else "  启动伙伴")
         self.disconnect_button.setVisible(running or stopping)
         self.disconnect_button.setEnabled(running and not self.command)

@@ -25,7 +25,8 @@ from .terrain_states import NATURAL, SOIL
 class Controls:
     pause: bool = False
     cancel: bool = False
-    progress: tuple[str, int, int] = ("等待授权", 0, 0)
+    progress: tuple[str, int, int] = ("等待预检", 0, 0)
+    batches: int = 0
 
 
 def _batches(edits: list, plan: Plan):
@@ -219,6 +220,7 @@ async def execute(
                     archive.record(
                         key, "undo_commit" if rollback else "commit", positions=positions
                     )
+                controls.batches += 1
                 done += len(batch)
                 update("回滚" if rollback else "施工", done)
             check()

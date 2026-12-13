@@ -6,6 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QIODevice, QSaveFile, Qt, QTimer
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QDoubleSpinBox,
@@ -79,12 +80,22 @@ class ModelDialog(QDialog):
         super().__init__(parent)
         self.setObjectName("content")
         self.setWindowTitle("建筑模型")
-        self.setMinimumWidth(450)
+        self.setFixedWidth(540)
         self.worker = worker
         self.values = settings
         self.job = None
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(14)
+        title = QLabel("经济模式 · 建筑模型")
+        title.setObjectName("title")
+        layout.addWidget(title)
+        scope = QLabel("仅用于建筑设计和修订，独立于生存伙伴的模型与密钥。")
+        scope.setObjectName("secondary")
+        layout.addWidget(scope)
         form = QFormLayout()
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        form.setVerticalSpacing(11)
         layout.addLayout(form)
 
         def choice(label, key, items):
@@ -123,6 +134,17 @@ class ModelDialog(QDialog):
             spin.setValue(settings.get(key, 0.0))
             form.addRow(title, spin)
             self.prices[key] = spin
+        self.advanced = QCheckBox("高级设置")
+        form.insertRow(6, self.advanced)
+        for widget in (
+            self.protocol,
+            self.effort,
+            self.prices["input_usd_per_million"],
+            self.prices["output_usd_per_million"],
+        ):
+            form.setRowVisible(widget, False)
+            self.advanced.toggled.connect(lambda on, w=widget: form.setRowVisible(w, on))
+        self.advanced.toggled.connect(lambda _: QTimer.singleShot(0, self.adjustSize))
         for field in (
             self.base.textChanged,
             self.provider.currentTextChanged,
@@ -132,9 +154,10 @@ class ModelDialog(QDialog):
         self.note = QLabel(
             "预算为 0 时禁止生成。官方模型单价留零使用内置估算，自填单价不低于内置值。"
             "自定义服务需填写单价。"
-            "模型仅用于主动选择的自由设计。"
+            "检测模型只读取可用目录。"
         )
         self.note.setWordWrap(True)
+        self.note.setObjectName("caption")
         self.note.setTextFormat(Qt.TextFormat.PlainText)
         layout.addWidget(self.note)
         buttons = QHBoxLayout()
@@ -145,10 +168,23 @@ class ModelDialog(QDialog):
         self.save.clicked.connect(lambda: self.submit(True))
         buttons.addWidget(self.test)
         buttons.addStretch()
+        close = QPushButton("关闭")
+        close.clicked.connect(self.reject)
+        buttons.addWidget(close)
         buttons.addWidget(self.save)
         layout.addLayout(buttons)
         self.poll = QTimer(self)
         self.poll.timeout.connect(self.completed)
+
+    def reject(self):
+        if self.job and self.saving:
+            self.note.setText("正在保存，请稍候。")
+            return
+        self.poll.stop()
+        if self.job:
+            self.job.cancel()
+        self.key.clear()
+        super().reject()
 
     def reset_rates(self):
         for name, spin in self.prices.items():
@@ -177,6 +213,16 @@ class ModelDialog(QDialog):
         self.saving = save
         self.save.setEnabled(False)
         self.test.setEnabled(False)
+        for field in (
+            self.base,
+            self.provider,
+            self.model,
+            self.key,
+            self.protocol,
+            self.effort,
+            *self.prices.values(),
+        ):
+            field.setEnabled(False)
         self.job = self.worker.submit(self.request, values, self.key.text().strip(), save)
         self.poll.start(80)
 
@@ -194,10 +240,21 @@ class ModelDialog(QDialog):
         if not self.job.done():
             return
         self.poll.stop()
+        job, self.job = self.job, None
         self.save.setEnabled(True)
         self.test.setEnabled(True)
+        for field in (
+            self.base,
+            self.provider,
+            self.model,
+            self.key,
+            self.protocol,
+            self.effort,
+            *self.prices.values(),
+        ):
+            field.setEnabled(True)
         try:
-            result = self.job.result()
+            result = job.result()
             if self.saving:
                 self.values = self.pending
                 if not result:

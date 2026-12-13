@@ -117,6 +117,19 @@ class Archive:
                 (page * 200,),
             ).fetchall()
 
+    def card(self, version: str, plan_id: str | None) -> tuple[Blueprint, dict, str | None]:
+        """Look up only the selected preview, respecting per-plan provenance and old rows."""
+        bp, meta = self.load(version)
+        if plan_id:
+            plan = self.latest(version, plan_id)
+            if plan is not None:
+                meta = plan.get("meta", meta)
+        with closing(self.open()) as db:
+            date = db.execute(
+                "SELECT min(at) FROM events WHERE id=? AND phase='source'", (version,)
+            ).fetchone()[0]
+        return bp, meta, date
+
     def latest(self, version: str, plan_id: str | None = None) -> dict | None:
         with closing(self.open()) as db:
             result = db.execute(

@@ -54,7 +54,9 @@ def read_world(path: Path) -> World | None:
         if data["minecraft"] != "26.1":
             return World("自动连接仅支持 26.1", player, reason="manual")
         if data["published"] is not True:
-            return World("请按 Esc → 对局域网开放", player, reason="lan")
+            # Architect also works before the owner opens the LAN for a companion.
+            session = f"{pid}/{data['world']}" if isinstance(data["world"], str) else ""
+            return World("请按 Esc → 对局域网开放", player, identity=session, reason="lan")
         port = data["port"]
         if type(port) is int and 1 <= port <= 65535 and isinstance(data["world"], str):
             key = data.get("saveKey")

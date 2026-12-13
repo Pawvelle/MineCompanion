@@ -24,7 +24,9 @@ from .worker import ControllerWorker
 
 
 def language(zh: str, en: str) -> str:
-    return zh if QLocale.system().language() == QLocale.Language.Chinese else en
+    return (
+        zh if QLocale.system().language() in (QLocale.Language.Chinese, QLocale.Language.C) else en
+    )
 
 
 STATUS = {

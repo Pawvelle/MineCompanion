@@ -9,6 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QDialog,
     QFileDialog,
@@ -51,9 +52,17 @@ def describe(status: dict) -> str:
     for field in ("primary", "secondary"):
         window = limits.get(field)
         if window and "usedPercent" in window:
-            text += (
-                f" · {window.get('windowDurationMins', '?')} 分钟内已用 {window['usedPercent']}%"
+            minutes = window.get("windowDurationMins")
+            duration = (
+                "本周期"
+                if not minutes
+                else f"{minutes // 1440} 天内"
+                if minutes % 1440 == 0
+                else f"{minutes // 60} 小时内"
+                if minutes % 60 == 0
+                else f"{minutes} 分钟内"
             )
+            text += f" · {duration}已用 {window['usedPercent']}%"
     if not limits:
         text += " · 用量未知"
     from companion.architect.codex_turn import allowed_usage
@@ -73,7 +82,17 @@ async def status_for(path: str, action: str, show, expected: str = "") -> dict:
             if action == "login":
                 show(await client.login())
                 if not await client.wait_login():
-                    raise ValueError("官方登录未完成 · " + client.login_error)
+                    reasons = {
+                        "keyring": "系统无法保存登录信息。请检查默认钥匙串并解锁，再重新登录。",
+                        "network": "无法连接登录服务。请检查网络后重试。",
+                        "callback": "登录回调未匹配。请关闭旧标签页后重新登录。",
+                        "cancelled": "登录已取消。",
+                        "denied": "请检查账号与工作区授权。",
+                        "timeout": "登录已超时，请重试。",
+                    }
+                    raise ValueError(
+                        reasons.get(client.login_error, "官方登录未完成，请重新检测连接。")
+                    )
             if action == "logout":
                 await client.logout()
             return await client.status()
@@ -84,20 +103,28 @@ class CodexDialog(QDialog):
         super().__init__(parent)
         self.setObjectName("content")
         self.setWindowTitle("专业模式 · Codex")
-        self.setMinimumWidth(495)
+        self.setFixedWidth(540)
         self.worker, self.values = worker, settings
         self.trust = settings.get("fingerprint", "")
         self.job = None
         self.catalog = {}
         self.url = None
         layout = QVBoxLayout(self)
-        self.note = QLabel("仅使用官方 ChatGPT 登录。独立配置，不继承宿主的 MCP 和脚本。")
+        self.detected = None
+        layout.setContentsMargins(24, 20, 24, 20)
+        layout.setSpacing(14)
+        title = QLabel("专业模式 · Codex")
+        title.setObjectName("title")
+        layout.addWidget(title)
+        self.note = QLabel()
+        self.note.setObjectName("secondary")
         self.note.setTextFormat(Qt.TextFormat.PlainText)
         self.note.setWordWrap(True)
         layout.addWidget(self.note)
         row = QHBoxLayout()
         self.path = QLineEdit(settings["path"])
-        self.path.setPlaceholderText(find_codex() or "选择官方 Codex 程序")
+        self.path.setPlaceholderText("自动查找官方 Codex 0.177.x")
+        self.path.setToolTip(settings["path"] or find_codex() or "选择可信的本机程序")
         self.path.setReadOnly(True)
         self.pick = QPushButton("选择程序")
         self.pick.clicked.connect(self.choose)
@@ -127,23 +154,40 @@ class CodexDialog(QDialog):
         self.cap = QSpinBox()
         self.cap.setRange(1, 40)
         self.cap.setValue(settings["max_tools"])
-        for label, widget in (
-            ("模型", self.model),
+        form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+        form.setVerticalSpacing(11)
+        form.addRow("建筑模型", self.model)
+        self.advanced = QCheckBox("高级设置")
+        form.addRow(self.advanced)
+        self.seconds.setSuffix(" 秒")
+        self.cap.setSuffix(" 次")
+        self.cap.setToolTip("仅预览至少 3 次，含选址至少 4 次。复杂设计需要更多调用。")
+        for name, widget in (
             ("推理强度", self.effort),
-            ("单轮秒数", self.seconds),
-            ("建筑工具调用上限", self.cap),
+            ("单轮超时", self.seconds),
+            ("工具调用上限", self.cap),
         ):
-            form.addRow(label, widget)
+            form.addRow(name, widget)
+            form.setRowVisible(widget, False)
+            self.advanced.toggled.connect(lambda on, w=widget: form.setRowVisible(w, on))
+        self.advanced.toggled.connect(lambda _: QTimer.singleShot(0, self.adjustSize))
         hint = QLabel(
-            "每次生成或反馈只启动一轮。以服务端报告的用量为准。"
-            "支持受控 Python 绘图语言，禁止任意脚本。取消将中断当前操作。"
+            "此账号仅用于建筑工作台。检测连接不会生成建筑。"
+            "设计和反馈各需确认一次订阅用量，施工另行审批。"
         )
+        hint.setObjectName("caption")
         hint.setWordWrap(True)
         layout.addWidget(hint)
-        self.save = QPushButton("保存")
+        actions = QHBoxLayout()
+        self.save = QPushButton("保存设置")
         self.save.setObjectName("primary")
         self.save.clicked.connect(self.store)
-        layout.addWidget(self.save)
+        cancel = QPushButton("关闭")
+        cancel.clicked.connect(self.reject)
+        actions.addStretch()
+        actions.addWidget(cancel)
+        actions.addWidget(self.save)
+        layout.addLayout(actions)
         self.poll = QTimer(self)
         self.poll.timeout.connect(self.check)
         self.connect_to("status")
@@ -170,6 +214,21 @@ class CodexDialog(QDialog):
     def connect_to(self, action):
         if self.job:
             return
+        if (
+            action == "logout"
+            and QMessageBox.question(
+                self,
+                "退出建筑账号",
+                "退出工作台的 ChatGPT 账号？本地建筑档案会保留。",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            != QMessageBox.StandardButton.Yes
+        ):
+            return
+        self.detected = None
+        self.catalog.clear()
+        self.model.clear()
         for w in [self.pick, self.save, *self.actions]:
             w.setEnabled(False)
         self.note.setText("正在连接本机 Codex…")
@@ -216,19 +275,28 @@ class CodexDialog(QDialog):
                     self.trust = status
                     self.connect_to("status")
                 return
+            self.detected = status
             self.note.setText(describe(status))
+            self.actions[1].setVisible(not status["logged_in"])
+            self.actions[2].setVisible(status["logged_in"])
             self.catalog = {item["id"]: item for item in status["models"]}
             self.model.addItems(list(self.catalog))
             self.model.setCurrentText(self.values["model"])
             if self.model.currentText() == self.values["model"]:
                 self.effort.setCurrentText(self.values["effort"])
-            self.save.setEnabled(bool(self.catalog))
+            self.save.setEnabled(bool(self.catalog and status["logged_in"]))
+            if self.values["model"] and self.values["model"] not in self.catalog:
+                self.note.setText(self.note.text() + "\n上次的模型不可用，请重新选择。")
         except (CodexError, ValueError) as exc:
+            self.actions[1].show()
+            self.actions[2].hide()
             self.note.setText(str(exc))
         except Exception:
             self.note.setText("连接中断，请核对程序版本、钥匙串和网络。")
 
     def store(self):
+        if self.job or not self.detected or not self.detected["logged_in"]:
+            return
         root = user_paths().config
         values = dict(
             path=self.path.text(),

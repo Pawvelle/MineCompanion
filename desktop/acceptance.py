@@ -1,5 +1,6 @@
 """Explicit, isolated checks of the installed Qt client. No test server or game login."""
 
+import asyncio
 import json
 import os
 import stat
@@ -98,6 +99,8 @@ def installed_ui(window: Window, stage: str) -> dict:
     home = user_paths().data
     _require(os.getenv("MINECOMPANION_NO_KEYRING") == "1", "test keyring required")
     _require(home.name.startswith("MC-验收-"), "disposable test home required")
+    if stage in ("architect", "architect-world"):
+        return _architect(window, home, world=stage == "architect-world")
     window.navigation.button(2).click()
     panel = window.local_models
     store = panel.store
@@ -159,4 +162,118 @@ def installed_ui(window: Window, stage: str) -> dict:
         result["mods"] = "installed, verified, rolled back, repaired, backups verified"
     else:
         raise ValueError("unknown test stage")
+    return result
+
+
+def _architect(window: Window, home: Path, *, world: bool) -> dict:
+    """Opt-in native UI QA. Only read an existing NBT, a disposable world and CLI status."""
+    from PySide6.QtWidgets import QDialog
+
+    from companion.architect.backends import DeterministicBackend, Request
+
+    from .architect_codex import CodexDialog
+    from .architect_records import ApprovalDialog, ArchiveDialog
+    from .architect_site import SiteDialog, heightmap
+
+    fixture = home / "observatory.nbt"
+    _require(
+        fixture.is_file()
+        and not fixture.is_symlink()
+        and fixture.stat().st_size < 32_768
+        and digest(fixture) == "44e6327285a6170e0c5736af10db97e2cb0b2a7e16512ac4af576ef93533f98a",
+        "provide the approved offline fixture",
+    )
+    out = home / "cache" / "screens"
+    out.mkdir(parents=True, exist_ok=True)
+
+    def capture(name: str, widget=window) -> None:
+        until = time.monotonic() + 0.24
+        _wait(lambda: time.monotonic() >= until)
+        _require(
+            widget.isVisible() and widget.grab().save(str(out / (name + ".png"))),
+            "could not capture the visible window",
+        )
+
+    def close_dialog(dialog: QDialog) -> None:
+        dialog.reject()
+        dialog.deleteLater()
+
+    window.opening.dismiss()
+    window.resize(830, 628)
+    window.modes.button(0).click()
+    _require(window.home.isVisible() and window.modes.checkedId() == 0, "survival mode")
+    capture("companion")
+    window.navigation.button(7).click()
+    capture("settings")
+    window.navigation.button(0).click()
+    window.modes.button(9).click()
+    panel = window.workbench
+    _require(panel.isVisible() and panel.backend.currentData() == "offline", "mode switch failed")
+    capture("entry")
+    window.resize(1050, 710)
+    panel.mode.setCurrentIndex(panel.mode.findData("import"))
+    panel.auto.setChecked(False)
+    panel.start(
+        panel.harness.design, DeterministicBackend(), Request("import", str(fixture), 96, False)
+    )
+    _wait(lambda: panel.future is None)
+    _require(panel.project and len(panel.project.blueprint.blocks) == 4368, "NBT import failed")
+    _wait(lambda: panel.view.ready)
+    _require(not panel.build.isEnabled(), "unexpected permission")
+    project = panel.project
+    capture("preview")
+    window.modes.button(0).click()
+    window.modes.button(9).click()
+    _require(window.workbench is panel and panel.project is project, "design lost")
+    rows = panel.worker.submit(asyncio.to_thread, panel.agent.archive.entries)
+    _wait(rows.done)
+    archive = ArchiveDialog(panel, panel.worker, panel.agent.archive, rows.result(), 0)
+    archive.show()
+    _wait(lambda: bool(archive.summary.text()))
+    capture("archive", archive)
+    close_dialog(archive)
+    result = dict(
+        platform=QApplication.platformName(),
+        pixel_ratio=window.devicePixelRatioF(),
+        blocks=len(project.blueprint.blocks),
+        preview=project.blueprint.version,
+        world_survey=False,
+    )
+    if world:
+        panel.scan.click()
+        _wait(lambda: panel.future is None)
+        project = panel.project
+        _require(project.survey, "world survey failed")
+        _require(not project.activity, "unexpected world operation")
+        result.update(
+            world_survey=True, columns=len(project.survey.columns), candidates=len(project.choices)
+        )
+        _wait(lambda: panel.view.ready)
+        capture("terrain")
+        image = panel.worker.submit(asyncio.to_thread, heightmap, project.survey, project.choices)
+        _wait(image.done)
+        sites = SiteDialog(panel, project, image.result())
+        sites.show()
+        capture("sites", sites)
+        close_dialog(sites)
+        if project.allowed:
+            review = ApprovalDialog(panel, project, False)
+            review.show()
+            _require(not review.approve.isEnabled(), "world consent must be explicit")
+            capture("review", review)
+            close_dialog(review)
+        _require(not project.activity and not panel.controls, "world operation started")
+    # No login, logout, turn/start, tool request or account identifiers in the report.
+    dialog = CodexDialog(panel, panel.worker, panel.codex)
+    dialog.show()
+    _wait(lambda: dialog.job is None)
+    _require(dialog.detected is not None, "official Codex check failed")
+    result.update(
+        codex=dialog.detected["version"],
+        logged_in=dialog.detected["logged_in"],
+        models=dialog.model.count(),
+        login_action=dialog.actions[1].isVisible(),
+    )
+    capture("codex", dialog)
+    close_dialog(dialog)
     return result

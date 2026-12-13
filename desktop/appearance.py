@@ -25,6 +25,17 @@ PATHS = {
     "persona": "M5 4h14q2 0 2 2v10q0 2-2 2h-8l-5 3v-3H5q-2 0-2-2V6q0-2 2-2 M9 9v3m6-3v3",
     "advanced": "M11 3h2l1 2 3 1 2-1 2 3-1 2v4l1 2-2 3-2-1-3 1-1 2h-2l-1-2-3-1-2 1-2-3"
     " 1-2v-4L3 8l2-3 2 1 3-1z M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
+    "archive": "M3 4h18v4H3z M5 8v12h14V8 M10 12h4",
+    "task": "M9 5h10M9 12h10M9 19h10 M3 5l1 1 2-2M3 12l1 1 2-2M3 19l1 1 2-2",
+    "plus": "M12 5v14M5 12h14",
+    "minus": "M5 12h14",
+    "night": "M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z",
+    "light": "M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1 1M18 18l1 1M5 19l1-1M18 6l1-1"
+    "M7 12a5 5 0 1 0 10 0a5 5 0 1 0-10 0",
+    "terrain": "M2 19l7-13 5 8 3-5 5 10H2zM6.5 11l3 2 2-3",
+    "fit": "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M9 9h6v6H9z",
+    "photo": "M3 4h18v16H3z M3 16l5-5 4 4 3-3 6 6 M16 8a1 1 0 1 0 .1 0",
+    "pin": "M12 22s8-9 8-13a8 8 0 1 0-16 0c0 4 8 13 8 13z M9 9a3 3 0 1 0 6 0a3 3 0 1 0-6 0",
     "home": "M3 10l9-8 9 8v10H15v-7H9v7H3z",
     "logs": "M3 11a9 9 0 1 1 2 7 M3 4v7h6 M12 7v5l4 2",
     "model": "M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3",
@@ -139,7 +150,29 @@ def stylesheet(light: bool) -> str:
 
 
 _STYLE = Template("""
-QMainWindow, QWidget#content, QScrollArea, QWidget#form { background: $bg; border: none; }
+QMainWindow, QDialog, QWidget#content, QScrollArea, QWidget#form { background: $bg; border: none; }
+QWidget#modes { background: $rail; border-radius: 12px; border: 1px solid $line; }
+QPushButton#switch {
+    border: none; background: transparent; color: $secondary;
+    padding: 6px 15px; border-radius: 8px; min-height: 18px;
+}
+QPushButton#switch:hover { background: $hover; color: $text; }
+QPushButton#switch:checked { background: $selected; color: $text; font-weight: 600; }
+QPushButton#switch:focus { color: $accent; }
+QWidget#composer {
+    background: $control; border: 1px solid $border; border-radius: 16px;
+}
+QComboBox#request, QComboBox#request QLineEdit {
+    font-size: 16px; color: $text; background: transparent; border: none; padding: 5px;
+}
+QComboBox#request:focus { border: 1px solid $focus; padding: 4px; }
+QComboBox#compact, QSpinBox#compact { padding: 5px 8px; }
+QLabel#accent { color: $accent; font-weight: 500; }
+QLabel#sectionTitle { font-size: 17px; font-weight: 600; }
+QTreeWidget::item:selected { background: $selected; color: $text; }
+QMenu { background: $control; color: $text; padding: 5px; }
+QMenu::item { padding: 6px 15px; border-radius: 6px; }
+QMenu::item:selected { background: $selected; }
 QWidget#stage { background: $selected; border-radius: 14px; }
 QWidget#sidebar { background: $rail; }
 QLabel, QCheckBox, QPushButton, QStatusBar {
@@ -205,6 +238,7 @@ QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {
 QComboBox QAbstractItemView {
     color: $text; background: $control; selection-background-color: $hover; selection-color: $text;
 }
+QPushButton#quiet:disabled {color: $dim;}
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: $focus; }
 QCheckBox { spacing: 8px; min-height: 24px; }
 QCheckBox::indicator {
@@ -221,6 +255,10 @@ QHeaderView, QHeaderView::section {
 QHeaderView::section { padding: 9px 0; border-bottom: 1px solid $line; }
 QTreeWidget::item { padding: 11px 0; border-bottom: 1px solid $line; }
 QPlainTextEdit { background: $bg; padding: 2px; border: 0; }
+QPlainTextEdit#feedback {
+    padding: 10px; background: $control; border: 1px solid $border; border-radius: 9px;
+}
+QPlainTextEdit#feedback:focus { border-color: $focus; }
 QScrollBar { background: transparent; }
 QScrollBar:vertical { width: 7px; }
 QScrollBar:horizontal { height: 7px; }

@@ -47,13 +47,15 @@ def desktop(tmp_path, monkeypatch):
         wait(lambda: window.closed and not window.worker.thread.is_alive())
 
 
-def test_native_architect_offline_history_and_views(desktop, monkeypatch):
-    from PySide6.QtWidgets import QInputDialog
+def test_native_architect_offline_history_and_views(desktop):
+    from PySide6.QtCore import QTimer
+
+    from desktop.architect_records import ArchiveDialog
 
     work, wait, click = desktop
     assert work.isVisible() and work.simulated
     assert not work.auto.isEnabled() and not work.online.isChecked()
-    assert not work.paid.isChecked()
+    assert work.backend.currentData() == "offline"
     assert work.mode.currentData() == "landmark"
     work.prompt.setCurrentText("胡夫金字塔")
     work.height_box.setValue(32)
@@ -74,16 +76,28 @@ def test_native_architect_offline_history_and_views(desktop, monkeypatch):
     assert work.view.camera.cut
     work.height_box.setValue(33)
     assert not work.project and not work.view.frame and not work.build.isEnabled()
-    monkeypatch.setattr(QInputDialog, "getItem", lambda *args: (args[3][0], True))
+    # Exercise the real archive, including its asynchronous thumbnail.
+    summaries = []
+
+    def choose():
+        box = work.findChild(ArchiveDialog)
+        if not box or not box.summary.text():
+            QTimer.singleShot(30, choose)
+            return
+        summaries.append(box.summary.text())
+        box.open_btn.click()
+
+    QTimer.singleShot(30, choose)
     click(work.history_btn)
     wait(lambda: not work.future and work.view.frame is not None)
+    assert summaries and "32" in summaries[0]
     assert work.project.blueprint.version == original.version
     work.mode.setCurrentIndex(1)
     assert not work.project and not work.build.isEnabled()
-    click(work.paid)
+    work.backend.setCurrentIndex(1)
     click(work.create)
     assert work.future is None and "不允许" in work.status.text()
-    click(work.paid)
+    work.backend.setCurrentIndex(0)
     click(work.create)
     wait(lambda: not work.future and work.view.frame is not None)
     assert work.project.meta["recipe"] and not work.project.meta["usage"]
