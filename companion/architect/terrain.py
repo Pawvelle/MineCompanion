@@ -2,6 +2,7 @@
 
 from collections import Counter
 from dataclasses import dataclass
+from functools import cached_property
 from heapq import nsmallest
 from math import hypot
 from uuid import uuid4
@@ -14,6 +15,7 @@ from .terrain_states import SOIL
 
 FRONT = ((0, -1), (1, 0), (0, 1), (-1, 0))
 VOID = {"air", "cave_air", "void_air"}
+MAX_PROBES = 96
 
 
 @dataclass(frozen=True)
@@ -26,6 +28,21 @@ class Footprint:
     base: set[XZ]
     door: XZ
     open_door: bool
+
+    @cached_property
+    def supports(self) -> frozenset[int]:
+        return frozenset(i for i, p in enumerate(self.columns) if p in self.base)
+
+    @cached_property
+    def edges(self) -> list[tuple[int, int]]:
+        # The same projected pairs are tested at every origin of this orientation.
+        index = {p: i for i, p in enumerate(self.columns)}
+        return [
+            (i, index[q])
+            for (x, z), i in index.items()
+            for q in ((x + 1, z), (x, z + 1))
+            if q in index
+        ]
 
     def runs(self):
         for z in range(self.depth):
@@ -77,31 +94,40 @@ class Search:
         self.n = n = site.radius * 2 + 1
         self.a, self.b, _, _ = site.bounds
         px, _, pz = site.world.player
-        self.clear: list[int] = []
+        self.clear = [0] * n
+        self.blocked_door = False
+        self.rejected: Counter[str] = Counter()
+        self.sums: list[list[int]] = []
+        self.squares: list[list[int]] = []
+        self.grid = []
+        self.runs: dict[int, list[int]] = {}
+        for (x, z), c in site.columns.items():
+            if (
+                0 <= x - self.a < n
+                and 0 <= z - self.b < n
+                and (abs(x - px) > 1 or abs(z - pz) > 1)
+                and (x, z) not in excluded
+                and c.status in {"ground", "cover"}
+            ):
+                self.clear[z - self.b] |= 1 << (x - self.a)
+
+    def _integrals(self) -> None:
+        # Large footprints often fail the bitmask test in every orientation.
+        # Allocate the ranking tables only when an actual anchor survives.
+        n = self.n
         self.sums = [[0] * (n + 1)]
         self.squares = [[0] * (n + 1)]
-        self.runs: dict[int, list[int]] = {}
         for j in range(n):
-            row = total = squared = 0
+            total = squared = 0
             sums, squares = [0], [0]
             for i in range(n):
-                x, z = self.a + i, self.b + j
-                c = site.columns.get((x, z))
-                if (
-                    c
-                    and c.status in {"ground", "cover"}
-                    and (abs(x - px) > 1 or abs(z - pz) > 1)
-                    and (x, z) not in excluded
-                    and c.below not in {"lava", "water"}
-                    and not (c.below in VOID and c.ground in {"sand", "red_sand", "gravel"})
-                ):
-                    row |= 1 << i
+                c = self.site.columns.get((self.a + i, self.b + j))
+                self.grid.append(c)
                 y = c.y if c else 0
                 total += y
                 squared += y * y
                 sums.append(self.sums[-1][i + 1] + total)
                 squares.append(self.squares[-1][i + 1] + squared)
-            self.clear.append(row)
             self.sums.append(sums)
             self.squares.append(squares)
 
@@ -126,12 +152,14 @@ class Search:
             ]
         return self.runs[length]
 
-    def shortlist(self, shape: Footprint, preferred: XZ):
+    def shortlist(self, shape: Footprint, preferred: XZ, limit: int):
         w, d = shape.width, shape.depth
         runs = [(z, x, self.horizontal(n)) for z, x, n in shape.runs()]
         area = w * d
         dx, dz = FRONT[shape.turns]
         ax, az = shape.door
+        door = ax + dx
+        zones: dict[XZ, tuple[float, int, int]] = {}
 
         def region(grid, i, j):
             return grid[j + d][i + w] + grid[j][i] - grid[j + d][i] - grid[j][i + w]
@@ -143,19 +171,60 @@ class Search:
                     valid &= mask[z + j] >> start
                     if not valid:
                         break
+                if not valid:
+                    continue
+                line = j + az + dz
+                row = self.clear[line] if 0 <= line < self.n else 0
+                valid &= row >> door if door >= 0 else row << -door
+                if not valid:
+                    self.blocked_door = True
+                    continue
+                if not self.sums:
+                    self._integrals()
                 while valid:
                     i = (valid & -valid).bit_length() - 1
                     valid &= valid - 1
                     x, z = i + self.a, j + self.b
-                    if not self.free(x + ax + dx, z + az + dz):
-                        continue
                     distance = hypot(x + ax + dx * 6 - preferred[0], z + az + dz * 6 - preferred[1])
                     variance = (
                         region(self.squares, i, j) / area - (region(self.sums, i, j) / area) ** 2
                     )
-                    yield distance + 3 * variance, x, z
+                    proposal = distance + 3 * variance, x, z
+                    zone = i // 16, j // 16
+                    if zone not in zones or proposal < zones[zone]:
+                        zones[zone] = proposal
+                    yield proposal
 
-        return nsmallest(96, options())
+        # Keep local refinements, but reserve part of the same 96 checks for
+        # distinct patches. A blocked landing or tall plateau needn't hide a
+        # viable field just beyond the nearest cluster of adjacent origins.
+        near = nsmallest(MAX_PROBES, options())
+        leaders = nsmallest(MAX_PROBES // 4, zones.values())
+        local = near[: MAX_PROBES - len(leaders)]
+        probes = dict.fromkeys(near[: 3 * limit] + leaders[:limit] + local + leaders + near)
+        return list(probes)[:MAX_PROBES]
+
+    def explain(self, bp: Blueprint, relief: int, fixed: bool) -> str:
+        w, h, d = bp.size
+        if self.rejected or self.blocked_door:
+            reason = self.rejected.most_common(1)[0][0] if self.rejected else "entry"
+            detail = {
+                "entry": "入口前方缺少连续落脚点，请调整朝向或移到开阔地",
+                "slope": "相邻地面高差超过 6 格，请寻找更平缓的区域",
+                "relief": f"占地高差超过 {relief} 格，请换到缓坡"
+                + ("或调整高差上限" if relief < 28 else ""),
+                "ceiling": f"建筑高 {h} 格，超出世界上限，请移到低处或手动减小比例",
+                "hollow": "承重面下方空洞过多，请移到坚实地面",
+            }.get(reason, reason + "，请换到更平缓的区域或手动减小比例")
+        else:
+            stats = self.site.stats
+            detail = (
+                f"缺少可容纳 {w} × {d} 格轮廓的连续空地。"
+                f"区域内未知 {stats['unknown']:,} 列、保护 {stats['protected']:,} 列、"
+                f"水域 {stats['water']:,} 列、树木 {stats['categories'].get('tree', 0):,} 列。"
+                + ("请尝试自动朝向或移到开阔地" if fixed else "请移到开阔地，避开建筑和实体")
+            )
+        return f"未找到合适场地。{detail}后重新勘测"
 
 
 @dataclass(frozen=True)
@@ -170,6 +239,25 @@ class Choice:
     @property
     def score(self) -> float:
         return round(100 - sum(self.terms.values()), 3)
+
+
+def _rank(choices: list[Choice]) -> list[Choice]:
+    """Prefer a distinct alternative over a tiny move if their costs are close."""
+    distinct = []
+    ranked = []
+    for choice in sorted(choices, key=lambda c: -c.score):
+        x, _, z = choice.origin
+        shape = choice.shape
+        nearby = any(
+            c.shape is shape
+            and abs(c.origin[0] - x) * 4 < shape.width
+            and abs(c.origin[2] - z) * 4 < shape.depth
+            for c in distinct
+        )
+        if not nearby:
+            distinct.append(choice)
+        ranked.append((choice.score - (4 if nearby else 0), choice))
+    return [choice for _, choice in sorted(ranked, key=lambda item: -item[0])]
 
 
 def _walk(search: Search, shape: Footprint, origin: Cell) -> tuple[Cell, ...]:
@@ -196,6 +284,7 @@ def _walk(search: Search, shape: Footprint, origin: Cell) -> tuple[Cell, ...]:
 def _cost(
     search: Search,
     shape: Footprint,
+    offsets: list[int],
     x: int,
     z: int,
     height: int,
@@ -204,23 +293,22 @@ def _cost(
     allow_cut: bool,
 ) -> Choice | None:
     site = search.site
-    points = {p: site.columns[x + p[0], z + p[1]] for p in shape.columns}
-    low = min(c.y for c in points.values())
-    high = max(c.y for c in points.values())
+    start = (z - search.b) * search.n + x - search.a
+    points = [search.grid[start + i] for i in offsets]
+    heights = [c.y for c in points]
+    low, high = min(heights), max(heights)
     if high - low > max_relief:
+        search.rejected["relief"] += 1
         return None
-    slope = max(
-        (
-            abs(c.y - points[q].y)
-            for p, c in points.items()
-            for q in ((p[0] + 1, p[1]), (p[0], p[1] + 1))
-            if q in points
-        ),
-        default=0,
-    )
+    base = shape.supports
+    if sum(points[i].below in VOID for i in base) * 10 > len(base):
+        search.rejected["hollow"] += 1
+        return None
+    slope = max((abs(heights[i] - heights[j]) for i, j in shape.edges), default=0)
     if slope > 6:
+        search.rejected["slope"] += 1
         return None
-    highest = [p for p, c in points.items() if c.y == high]
+    highest = [i for i, h in enumerate(heights) if h == high]
     # Only isolated, single-layer soil crests, no stone excavation or void below.
     cut = 0
     if (
@@ -229,32 +317,32 @@ def _cost(
         and low < high
         and len(highest) <= min(256, max(1, len(shape.base) // 20))
         and all(
-            p in shape.base
-            and points[p].ground_state in SOIL
-            and points[p].below.split("[")[0] in GROUND
+            p in base and points[p].ground_state in SOIL and points[p].below.split("[")[0] in GROUND
             for p in highest
         )
     ):
         cut = len(highest)
     floor = high if cut else high + 1
     if floor + height - 1 > site.world.ceiling:
+        search.rejected["ceiling"] += 1
         return None
     origin = x, floor, z
     walkway = _walk(search, shape, origin)
     if not walkway:
+        search.rejected["entry"] += 1
         return None
     dx, dz = FRONT[shape.turns]
     a, b = shape.door
     front = x + a, z + b
     unblocked = sum(search.free(front[0] + dx * k, front[1] + dz * k) for k in range(1, 13))
     area = len(shape.base)
-    fill = sum(max(0, floor - points[p].y - 1) for p in shape.base)
+    fill = sum(max(0, floor - heights[p] - 1) for p in base)
     terms = dict(
         relief=high - low,
         slope=slope,
         fill=round(2 * fill / area, 3),
         cut=round(10 * cut / area, 3),
-        cover=round(sum(len(points[p].cover) for p in shape.base) / area, 3),
+        cover=round(sum(len(points[p].cover) for p in base) / area, 3),
         path=2 * (len(walkway) - 1),
         distance=round(
             hypot(front[0] + dx * 6 - preferred[0], front[1] + dz * 6 - preferred[1]) / 5, 3
@@ -420,7 +508,9 @@ def candidates(
     ):
         raise ValueError("候选数量、地势或朝向越界")
     if max(bp.size[0], bp.size[2]) > 2 * site.radius + 1:
-        raise GameError("占地超出勘测范围，请扩大半径或调整尺度")
+        span = 2 * site.radius + 1
+        hint = "扩大半径或调整尺度" if site.radius < 128 else "手动调整建筑尺度"
+        raise GameError(f"占地超出 {span} × {span} 格勘测范围，请{hint}后重新勘测")
     available = site.world.materials
     options = ("stone_bricks", "stone", "smooth_sandstone", "sandstone", "bricks")
     material = material or next((b for b in options if b in available), "stone")
@@ -431,25 +521,33 @@ def candidates(
     preferred = preferred or (px, pz)
     choices = []
     for shape in _footprints(bp, rotations, entrance):
+        shortlist = search.shortlist(shape, preferred, limit)
+        if not shortlist:
+            continue
+        offsets = [j * search.n + i for i, j in shape.columns]
         accepted = 0
-        for _, x, z in search.shortlist(shape, preferred):
-            choice = _cost(search, shape, x, z, bp.size[1], preferred, max_relief, allow_cut)
+        for _, x, z in shortlist:
+            choice = _cost(
+                search, shape, offsets, x, z, bp.size[1], preferred, max_relief, allow_cut
+            )
             if choice:
                 choices.append(choice)
                 accepted += 1
-                if accepted >= 3 * limit:
+                if accepted >= 4 * limit:
                     break
     result = []
-    for choice in sorted(choices, key=lambda c: -c.score):
+    for choice in _rank(choices):
         try:
-            result.append(_adapt(bp, site, choice, material))
-        except (GameError, ValueError):
+            plan = _adapt(bp, site, choice, material)
+        except (GameError, ValueError) as exc:
+            search.rejected[str(exc)] += 1
             continue
+        plan.stats["filters"] = dict(
+            rotations=rotations, max_relief=max_relief, allow_cut=allow_cut
+        )
+        result.append(plan)
         if len(result) == limit:
             break
     if not result:
-        raise GameError(
-            "未找到满足已加载、保护、避水、树木、坡度、高度、入口及预算的场地。"
-            "请向开阔地移动后重新勘测，或降低建筑尺度。"
-        )
-    return result
+        raise GameError(search.explain(bp, max_relief, len(set(rotations)) == 1))
+    return sorted(result, key=lambda plan: -plan.stats["score"])

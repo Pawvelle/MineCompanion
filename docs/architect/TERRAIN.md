@@ -23,6 +23,10 @@
 
 默认每次重新读取。相同连接、身份、位置、版本和半径可以显式传入 `SurveyCache` 重用 5 秒内的矩形，调用 `invalidate(x,z)` 可只刷新受影响矩形，施工提交使旧缓存失效。无外部事件通知，其他玩家和随机刻可让缓存立即过时。预检与回读始终直接访问游戏。
 
+第四阶段将世界高度、权限、建材和恢复记录也纳入缓存身份。读取期间若缓存被主动失效、切换身份或同一客户端提交了施工批次，正在等待的勘测响应会被丢弃。已失效的矩形不会被旧响应写回。此机制仍受限于客户端能观测到的事件，无法检测所有外部改动。
+
+勘测中的 `below` 使用完整方块状态。旧实现只匹配过简写的水和熔岩名称。实际临时切片含 `water[level=0]` 等值，现将带属性的水与熔岩、含水方块，以及下方为空气的砂砾或沙地一并标为危险。入口和承重位置共用这一过滤，勘测图也同步标记。保留实际施工前的权限、材料、保护及原值复查。
+
 实现参考 [GDPC 的 WorldSlice](https://github.com/avdstaaij/gdpc/blob/d93406efabecb3eb4af5b7b2de6d2e0983415c36/src/gdpc/world_slice.py) 分层观测以及 [Editor](https://github.com/avdstaaij/gdpc/blob/d93406efabecb3eb4af5b7b2de6d2e0983415c36/src/gdpc/editor.py) 的缓存失效思路。静态复核的版本与 MIT 许可见 [来源清单](UPSTREAM_SOURCE_MAP.md)。未运行上游工程、接入 GDMC 服务、复制实现或引入新依赖。
 
 ## 计划、审批和执行
@@ -52,7 +56,7 @@
 ## 自动化复核
 
 ```sh
-python -m pytest -q tests/test_architect_terrain.py tests/test_architect_execution.py tests/test_architect_geodata.py tests/test_architect_tools.py
+python -m pytest -q tests/test_architect_terrain.py tests/test_frontend_architect_site.py tests/test_architect_execution.py tests/test_architect_geodata.py tests/test_architect_tools.py
 cd client-mod
 ./gradlew --offline --no-daemon test
 ```

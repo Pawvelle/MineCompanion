@@ -264,3 +264,108 @@ async def test_originals_round_trip_through_controller_scheduler_and_archive(tmp
         )
         assert reverted["restored_non_air"] == len(plan.originals)
         assert {p: cells.get(p, "air") for p in before} == before
+
+
+@pytest.mark.parametrize("below", ["water[level=0]", "lava[level=8]", "oak_slab[waterlogged=true]"])
+def test_full_liquid_states_under_a_surface_are_never_footings(below):
+    site, bp = fixture_site()
+    site.columns[7, 7] = soil(below=below)
+    assert site.status(7, 7) == "hazard"
+    with pytest.raises(GameError, match="连续空地"):
+        candidates(bp, site, rotations=(0,))
+
+
+def test_site_explanation_uses_the_failing_constraint_and_keeps_scale():
+    site, bp = fixture_site()
+    version = bp.version
+    with pytest.raises(GameError, match="高差超过 2 格.*调整高差"):
+        candidates(bp, site, rotations=(0,), max_relief=2)
+    with pytest.raises(GameError, match="世界上限"):
+        candidates(bp, replace(site, world=replace(WORLD, ceiling=67)), rotations=(0,))
+    with pytest.raises(GameError, match="入口.*朝向"):
+        candidates(bp, site, rotations=(0,), excluded=frozenset({(6, 4)}))
+    site.columns[7, 7] = replace(soil(), guarded=True)
+    with pytest.raises(GameError, match="保护 1 列.*重新勘测"):
+        candidates(bp, site, rotations=(0,))
+    assert version == bp.version
+
+
+def test_remote_anchor_is_checked_when_close_cluster_hits_world_height():
+    # Hundreds of nearby, level positions fail on height; only the distant patch fits.
+    grid = {(x, z): soil(318) for x in range(3, 22) for z in range(3, 25)}
+    grid.update({(x, z): soil(65) for x in range(28, 34) for z in range(30, 36)})
+    blocks = {(x, 0, z): "stone" for x in range(3) for z in range(4)}
+    blocks[2, 3, 3] = "stone"
+    bp = Blueprint("地形测试", "synthetic", blocks)
+    plans = candidates(bp, Survey(WORLD, grid, 40), rotations=(0,), preferred=(12, 12))
+    assert plans and all(p.origin[1] == 66 and p.origin[0] >= 28 for p in plans)
+    assert all(p.blueprint is bp and p.bounds[4] <= WORLD.ceiling for p in plans)
+    assert [p.stats["score"] for p in plans] == sorted(
+        (p.stats["score"] for p in plans), reverse=True
+    )
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+def test_rotated_footprint_avoids_all_unknowns_and_entrance_is_checked(rotation):
+    site, bp = fixture_site()
+    grid = {(x, z): soil(64 + x // 6) for x in range(-16, 17) for z in range(-16, 17)}
+    for x in range(-16, 17, 11):
+        for z in range(-16, 17):
+            grid.pop((x, z))
+    site = replace(site, columns=grid, radius=16)
+    plans = candidates(bp, site, rotations=(rotation,))
+    assert len(plans) == 3
+    for plan in plans:
+        assert plan.turns * 90 == rotation
+        assert all(site.status(x, z) == "ground" for x, _, z in plan.ground)
+        assert all(not (-1 <= x <= 1 and -1 <= z <= 1) for x, _, z in plan.ground)
+        assert all((x, z) in grid for x, _, z in plan.stats["walkway"])
+        assert len(plan.diff()) == plan.count
+        assert {
+            translate(p, plan.bounds[:3]): v for p, v in plan.preview().blocks.items()
+        } == plan.targets()
+
+
+async def test_inflight_survey_does_not_repopulate_invalidated_tile():
+    class Fake:
+        terrain_epoch = 0
+        calls = 0
+        world = WORLD
+
+        async def info(self):
+            return self.world
+
+        async def call(self, name, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                cache.invalidate(0, 0)
+            if self.calls == 2:
+                self.terrain_epoch += 1
+            row = [
+                0,
+                64,
+                0,
+                "dirt",
+                "plains",
+                False,
+                64,
+                "dirt",
+                None,
+                None,
+                False,
+                [],
+                "dirt",
+                "stone",
+            ]
+            return {"columns": [row]}
+
+    game, cache = Fake(), SurveyCache()
+    for _ in range(2):
+        with pytest.raises(GameError, match="重新勘测"):
+            await survey(game, 1, cache=cache)
+        assert not cache.tiles
+    assert not (await survey(game, 1, cache=cache)).cached_tiles
+    assert (await survey(game, 1, cache=cache)).cached_tiles == 1
+    game.world = replace(WORLD, writable=False)
+    assert not (await survey(game, 1, cache=cache)).cached_tiles
+    assert game.calls == 4

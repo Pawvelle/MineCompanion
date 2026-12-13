@@ -54,6 +54,17 @@ class Surface:
             return "hazard"
         if self.ground not in GROUND:
             return "obstacle"
+        # Surface material is a name, but the supporting block is a full 26.1 state.
+        if self.below.startswith(("water[", "lava[")) or self.below in {"water", "lava"}:
+            return "hazard"
+        if "waterlogged=true" in self.below:
+            return "hazard"
+        if self.ground in {"sand", "red_sand", "gravel"} and self.below in {
+            "air",
+            "cave_air",
+            "void_air",
+        }:
+            return "hazard"
         if self.surface_y is not None and self.surface_y != self.y + len(self.cover):
             return "obstacle"
         if self.cover:
@@ -172,8 +183,10 @@ class SurveyCache:
     def __init__(self) -> None:
         self.tiles: dict[tuple, tuple[float, dict[XZ, Surface]]] = {}
         self.identity = None
+        self.revision = 0
 
     def invalidate(self, x: int, z: int) -> None:
+        self.revision += 1
         for tile in list(self.tiles):
             a, b, w, d = tile
             if a <= x < a + w and b <= z < b + d:
@@ -217,10 +230,13 @@ async def survey(
     world = await game.info()
     px, _, pz = world.player
     cache = cache or SurveyCache()
-    identity = game, world.identity, world.player, world.terrain, radius, game.terrain_epoch
+    epoch = game.terrain_epoch
+    identity = game, world, radius, epoch
     if cache.identity != identity:
         cache.tiles.clear()
         cache.identity = identity
+        cache.revision += 1
+    revision = cache.revision
     columns = {}
     stamp = time.time()
     reused = 0
@@ -236,6 +252,8 @@ async def survey(
             else:
                 params = {"detail": 2} if world.terrain == 2 else {}
                 data = await game.call("survey", x=x, z=z, width=w, depth=d, **params)
+                if revision != cache.revision or game.terrain_epoch != epoch:
+                    raise GameError("勘测期间场地已变化，请重新勘测")
                 tile = {}
                 for row in data["columns"]:
                     p, c = _parse(row, world)
