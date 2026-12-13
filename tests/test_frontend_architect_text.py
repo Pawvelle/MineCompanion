@@ -14,7 +14,7 @@ from companion.architect.landmarks import CATALOGUE, identify
 from companion.architect.site import Survey
 from companion.architect.tasks import STAGES
 from companion.architect.terrain import Search
-from desktop.architect_text import canonical_landmark, landmark, message
+from desktop.architect_text import canonical_landmark, error_summary, landmark, message
 from desktop.i18n import is_english, set_language
 
 HAN = re.compile(r"[\u3400-\u9fff]")
@@ -62,6 +62,9 @@ def test_english_progress_does_not_imply_approval():
     assert message("找到 3 个候选场地，尚未授权") == "Found 3 candidate sites. Build not approved."
     assert message("已编译草稿，共 4,368 格") == "Draft compiled · 4,368 blocks"
     assert message("尚未批准当前蓝图、世界和范围").endswith("still need approval.")
+    assert message("已完成验收，请重新勘测并审批新计划") == (
+        "Build already verified. Survey again and approve a new plan."
+    )
     assert "stopped" in message("现场冲突 (-6, 64, 128)，已停止").lower()
     assert message("有 12 格与目标不同").endswith("12")
     assert "(-6, 64, 128)" in message("现场冲突 (-6, 64, 128)，已停止")
@@ -112,3 +115,14 @@ def test_account_and_budget_errors_never_lose_actionable_details():
     assert "at least 4" in message("编译、检查和交付至少需要 4 次工具，请调整上限")
     assert "HTTP 429" in message("建筑模型请求失败 (HTTP 429)")
     assert "Check your bill" in message("服务未确认本次模型用量，已暂停，请核对账单")
+
+
+def test_player_errors_keep_implementation_details_in_diagnostics():
+    failure = PermissionError(13, "Permission denied", "mock-private.nbt")
+    assert "permissions" in message(error_summary(failure))
+    assert "mock-private" not in error_summary(failure)
+    assert "Target blocks changed" in message(
+        error_summary(ValueError("Fabric 拒绝请求 (block_changed)"))
+    )
+    assert "JSON" not in message(error_summary(ValueError("服务返回了无效 JSON")))
+    assert "account/read" not in message(error_summary(ValueError("Codex 超时（account/read）")))

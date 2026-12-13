@@ -238,8 +238,12 @@ async def test_no_change_after_mock_inference_preserves_usage(tmp_path, monkeypa
     assert err.value.stats == {"calls": 1}
 
 
-def test_backend_buttons_task_recovery_and_mock_guard(desktop, monkeypatch):
-    from PySide6.QtWidgets import QInputDialog
+def test_backend_buttons_task_recovery_and_mock_guard(desktop):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QDialogButtonBox
+
+    from companion.architect.tasks import Task
+    from desktop.choice import ChoiceBox
 
     work, wait, click = desktop
     assert [work.backend.itemData(i) for i in range(3)] == ["offline", "economy", "codex"]
@@ -253,8 +257,33 @@ def test_backend_buttons_task_recovery_and_mock_guard(desktop, monkeypatch):
     wait(lambda: work.project and work.view.frame is not None)
     key = work.project.meta["task_id"]
     work.prompt.setCurrentText("巴黎圣母院")
-    monkeypatch.setattr(QInputDialog, "getItem", lambda *args: (args[3][0], True))
+    checks = []
+
+    def select_task():
+        dialog = QApplication.activeModalWidget()
+        if not dialog:
+            QTimer.singleShot(30, select_task)
+            return
+        choice = dialog.findChild(ChoiceBox)
+        buttons = dialog.findChild(QDialogButtonBox)
+        if not choice or not buttons:
+            dialog.reject()
+            return
+        accept = buttons.button(QDialogButtonBox.StandardButton.Ok)
+        cancel = buttons.button(QDialogButtonBox.StandardButton.Cancel)
+        checks.append((choice.currentIndex(), accept.text(), cancel.text()))
+        accept.click()
+
+    QTimer.singleShot(30, select_task)
     click(work.tasks_btn)
     wait(lambda: not work.future and work.project and work.view.frame is not None)
+    assert checks == [(0, "确定", "取消")]
     assert work.project.meta["task_id"] == key and work.prompt.currentText() == "胡夫金字塔"
     assert not work.build.isEnabled() and not work.sites_btn.isEnabled()
+
+    # A failed import can have the very same height as the active preview.
+    missing = Task("mock.nbt", "offline", "import", work.height_box.value(), status="failed")
+    QTimer.singleShot(30, select_task)
+    work.choose_task([missing])
+    assert not work.project and not work.view.frame and not work.future
+    assert work.import_btn.isVisible() and "重新导入" in work.status.text()

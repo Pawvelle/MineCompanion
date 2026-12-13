@@ -209,6 +209,7 @@ def test_mock_fabric_approval_recheck_progress_and_rollback(launcher, monkeypatc
     assert checks == [True] * 4 and not work.undo.isEnabled()
     assert "reverted" in work.project.activity and set(server.blocks.values()) == {"air"}
     assert "自然变化" in work.info.toPlainText()
+    assert "目标方块已验证" not in work.info.toPlainText()
 
 
 @pytest.mark.parametrize("stage", ["architect", "architect-world"])

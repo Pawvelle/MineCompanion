@@ -27,7 +27,7 @@ from companion.architect.codex_rpc import fingerprint, verify_trust
 from companion.paths import user_paths
 
 from .architect_settings import atomic_save, effort_name
-from .architect_text import message
+from .architect_text import error_summary, message
 from .choice import ChoiceBox
 from .i18n import language
 
@@ -210,6 +210,15 @@ class CodexDialog(QDialog):
         form.addRow(language("建筑模型", "Design model"), self.model)
         self.advanced = QCheckBox(language("高级设置", "Advanced settings"))
         form.addRow(self.advanced)
+        self.diagnostic = QLabel()
+        self.diagnostic.setObjectName("caption")
+        self.diagnostic.setTextFormat(Qt.TextFormat.PlainText)
+        self.diagnostic.setWordWrap(True)
+        form.addRow(self.diagnostic)
+        self.diagnostic.hide()
+        self.advanced.toggled.connect(
+            lambda on: self.diagnostic.setVisible(on and bool(self.diagnostic.text()))
+        )
         form.addRow(language("本机程序", "Codex CLI"), row)
         form.setRowVisible(row, False)
         self.advanced.toggled.connect(lambda enabled: form.setRowVisible(row, enabled))
@@ -309,6 +318,8 @@ class CodexDialog(QDialog):
             return
         self.detected = None
         self.catalog.clear()
+        self.diagnostic.clear()
+        self.diagnostic.hide()
         self.model.clear()
         for w in [self.pick, self.save, *self.actions]:
             w.setEnabled(False)
@@ -391,7 +402,11 @@ class CodexDialog(QDialog):
         except (CodexError, ValueError) as exc:
             self.actions[1].show()
             self.actions[2].hide()
-            self.note.setText(message(str(exc)))
+            summary = error_summary(exc)
+            self.note.setText(message(summary))
+            if summary != str(exc):
+                self.diagnostic.setText(message(str(exc)))
+                self.diagnostic.setVisible(self.advanced.isChecked())
             if isinstance(exc, CodexError) and exc.code in {"version", "missing", "signature"}:
                 self.advanced.setChecked(True)
         except Exception:

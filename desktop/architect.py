@@ -55,7 +55,7 @@ from .architect_parts import inspect_parts
 from .architect_records import ApprovalDialog, ArchiveDialog, describe_source, method_label, rule
 from .architect_settings import ModelDialog, atomic_save, key_for, preferences
 from .architect_site import SiteDialog, heightmap
-from .architect_text import canonical_landmark, landmark, message
+from .architect_text import canonical_landmark, error_summary, landmark, message
 from .architect_view import Scene, Viewport
 from .choice import ChoiceBox
 from .discovery import world_message
@@ -884,9 +884,9 @@ class Workbench(QWidget):
             if hasattr(exc, "stats"):
                 self._diagnostics = json.dumps(exc.stats, ensure_ascii=False)
             self._diagnostics = str(exc) + "\n" + self._diagnostics[:2048]
-            self._error_text = str(exc)
+            self._error_text = error_summary(exc)
             self.status.setText(message(self._error_text)[:180])
-            self.info.appendPlainText("\n" + message(str(exc)))
+            self.info.appendPlainText("\n" + message(self._error_text))
         except Exception:
             self.status.setText(
                 tr(
@@ -1021,21 +1021,34 @@ class Workbench(QWidget):
             f"{t.id[:6]}"
             for t in tasks
         ]
-        row, ok = QInputDialog.getItem(
-            self,
-            tr("任务记录", "Task history"),
-            tr(
-                "打开检查点，施工始终需要重新授权",
-                "Open a checkpoint. Building requires fresh approval.",
-            ),
-            rows,
-            0,
-            False,
+        dialog = QDialog(self)
+        dialog.setWindowTitle(tr("任务记录", "Task history"))
+        layout = QVBoxLayout(dialog)
+        layout.setContentsMargins(22, 20, 22, 20)
+        layout.setSpacing(14)
+        layout.addWidget(_label(dialog.windowTitle(), "title"))
+        choices = ChoiceBox()
+        choices.setAccessibleName(dialog.windowTitle())
+        choices.addItems(rows)
+        layout.addWidget(choices)
+        layout.addWidget(
+            _label(
+                tr(
+                    "打开检查点，施工始终需要重新授权。",
+                    "Open a checkpoint. Building requires fresh approval.",
+                )
+            )
         )
-        if not ok:
+        self.buttons(dialog, layout)
+        accepted = dialog.exec()
+        index = choices.currentIndex()
+        dialog.deleteLater()
+        if not accepted or index < 0:
             self.status.setText(tr("未更换任务。", "Current task unchanged."))
             return
-        task = tasks[rows.index(row)]
+        task = tasks[index]
+        # Matching titles and sizes are common. Never retain the previous task's plan.
+        self.invalidate()
         self.picture = None
         self.thumbnail.hide()
         self.photo.setText(tr("参考图", "Reference"))
@@ -1051,6 +1064,13 @@ class Workbench(QWidget):
         self._diagnostics = "\n".join(e["summary"] for e in task.events)
         if task.version or task.draft:
             self.start(self.harness.recover, task.id)
+        elif task.mode == "import":
+            self.status.setText(
+                tr(
+                    "该任务没有可恢复的蓝图，请重新导入原文件。",
+                    "This task has no saved blueprint. Import the original file again.",
+                )
+            )
         elif task.backend == "codex" and task.thread:
             text, ok = QInputDialog.getMultiLineText(
                 self,
@@ -1827,7 +1847,7 @@ class Workbench(QWidget):
 
     def finished(self, result):
         self.project.meta["last_result"] = result
-        self._receipt(result)
+        self._describe(self.project, refresh=True)
 
     def _receipt(self, result):
         phase = result["phase"]

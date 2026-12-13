@@ -65,6 +65,24 @@ _OPERATIONS = {
     "建筑工具": "Running a design tool",
 }
 _MESSAGES = {
+    "无法读写本地文件，请检查文件位置和访问权限。": (
+        "Cannot access the file. Check its location and permissions."
+    ),
+    "Codex 响应超时，请检查连接。": "Codex timed out. Check the connection.",
+    "Codex 请求未完成，请检查连接和程序版本。": (
+        "Codex couldn't complete the request. Check the connection and CLI version."
+    ),
+    "Codex 安全设置未生效，已停止本次操作。": (
+        "Stopped because the Codex safety settings did not take effect."
+    ),
+    "无法读取模型服务的响应，请检查服务地址和模型配置。": (
+        "Could not read the provider response. Check the service URL and model settings."
+    ),
+    "目标方块已变化，请重新检查场地。": "Target blocks changed. Check the site again.",
+    "目标区域包含受保护的方块，请更换场地。": "Protected blocks here. Choose another site.",
+    "游戏拒绝了本次操作，请检查世界状态和诊断记录。": (
+        "The game declined this action. Check the world and diagnostics."
+    ),
     **{"正在" + key: value + "…" for key, value in _OPERATIONS.items()},
     **{key + "未通过": value + " · Failed" for key, value in _OPERATIONS.items()},
     **{"已" + key: value + " · Done" for key, value in _OPERATIONS.items()},
@@ -256,6 +274,9 @@ _MESSAGES = {
     "原始地形状态不可安全恢复": "The original terrain cannot be safely restored.",
     "已完成回滚，原计划已关闭": "Rollback complete. Original plan closed.",
     "已启动回滚，请重新勘测并审批新计划": "Rollback started. Survey again and approve a new plan.",
+    "已完成验收，请重新勘测并审批新计划": (
+        "Build already verified. Survey again and approve a new plan."
+    ),
     "没有本次施工写入记录": "No block edits recorded for this build.",
     "地基状态或保护范围已变化": "Foundation state or protected area changed.",
     "入口净高或悬空区域发生变化，请重新勘测": (
@@ -917,6 +938,29 @@ def _translate(text: str) -> str:
     for pattern, template in _TEMPLATES:
         if match := re.fullmatch(pattern, text):
             return template.format(*match.groups())
+    return text
+
+
+def error_summary(error: Exception) -> str:
+    """Keep machine details in diagnostics. Return canonical text for language changes."""
+    text = str(error)
+    if isinstance(error, OSError) and (error.errno is not None or error.filename):
+        return "无法读写本地文件，请检查文件位置和访问权限。"
+    if text.startswith("Codex 超时（"):
+        return "Codex 响应超时，请检查连接。"
+    if text.startswith(("Codex 请求失败（", "无法识别 Codex 响应（", "Codex 返回了无法处理的协议")):
+        return "Codex 请求未完成，请检查连接和程序版本。"
+    if text.startswith("Codex 安全设置未生效（"):
+        return "Codex 安全设置未生效，已停止本次操作。"
+    if text in {"服务返回了无效 JSON", "需要 JSON 对象"}:
+        return "无法读取模型服务的响应，请检查服务地址和模型配置。"
+    if match := re.match(r"Fabric 拒绝请求 \(([a-z_]+)\)", text):
+        return {
+            "permission_denied": "当前世界没有施工权限，请检查服务端权限后重新勘测",
+            "block_changed": "目标方块已变化，请重新检查场地。",
+            "protected_block": "目标区域包含受保护的方块，请更换场地。",
+            "unknown_block": "区块未知、未加载或读数不完整",
+        }.get(match[1], "游戏拒绝了本次操作，请检查世界状态和诊断记录。")
     return text
 
 

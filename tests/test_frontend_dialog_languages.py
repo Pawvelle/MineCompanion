@@ -115,3 +115,28 @@ def test_mock_codex_localized_effort_preserves_official_value(dialog_ui, monkeyp
         assert box.path.isVisible() and box.effort.currentText() == effort
         box.save.click()
         assert codex.preferences()["effort"] == "high"
+
+
+def test_mock_codex_timeout_details_only_in_advanced_settings(dialog_ui, monkeypatch):
+    from desktop import architect_codex as codex
+
+    class MockWorker:
+        def submit(self, callback, path, action, *_args):
+            assert callback == codex.status_for and action == "status"
+            reply = Future()
+            reply.set_exception(codex.CodexError("timeout", "Codex 超时（account/read）"))
+            return reply
+
+    app, parent = dialog_ui
+    monkeypatch.setattr(codex, "find_codex", lambda: None)
+    box = codex.CodexDialog(parent, MockWorker(), codex.DEFAULT.copy())
+    box.show()
+    box.check()
+    app.processEvents()
+    assert "timed out" in box.note.text() and "account/read" not in box.note.text()
+    assert not box.diagnostic.isVisible() and not box.save.isEnabled()
+    box.advanced.click()
+    assert box.diagnostic.isVisible() and "account/read" in box.diagnostic.text()
+    box.advanced.click()
+    assert not box.diagnostic.isVisible()
+    box.reject()
