@@ -1,0 +1,546 @@
+{
+  "game": "Minecraft Java 26.1",
+  "data_version": 4786,
+  "commit": "86f8c06ffe81c226c070703eb71c8bdcef83711c",
+  "model_calls": 0,
+  "landmarks": [
+    {
+      "name": "埃菲尔铁塔",
+      "version": "674c3bae08c91c4d3516ac2012983c275f076d04610b4743e8ed68b2cb6c03a8",
+      "size": [
+        36,
+        96,
+        36
+      ],
+      "count": 3896,
+      "build": {
+        "ground_changes": 1,
+        "light": "指定范围普查共 1492 点、45 层，方块光均值 6.15，天空光均值 13.80。",
+        "phase": "verified",
+        "checked": 3896,
+        "changed": 3896,
+        "seconds": 0.37,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 2,
+        "light": null,
+        "phase": "reverted",
+        "checked": 3896,
+        "changed": 3896,
+        "seconds": 0.274,
+        "mismatches": 0
+      },
+      "photo": true,
+      "survey": 66049,
+      "geometry_checks_passed": 10
+    },
+    {
+      "name": "胡夫金字塔",
+      "version": "f19eca2e3a1650cc6fbc52edc4f6d0c2f6aed4d7d89d6f6c07c042f6821048f3",
+      "size": [
+        101,
+        64,
+        101
+      ],
+      "count": 22602,
+      "build": {
+        "ground_changes": 16,
+        "light": "指定范围普查共 10201 点、51 层，方块光均值 0.00，天空光均值 15.00。",
+        "phase": "verified",
+        "checked": 22602,
+        "changed": 22602,
+        "seconds": 1.238,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 28,
+        "light": null,
+        "phase": "reverted",
+        "checked": 22602,
+        "changed": 22602,
+        "seconds": 1.057,
+        "mismatches": 0
+      },
+      "photo": true,
+      "survey": 66049,
+      "geometry_checks_passed": 7
+    },
+    {
+      "name": "卡夫拉金字塔",
+      "version": "6ffaa9a3a4389975d8e199045e0dee017c6ca97a868ae3627d0a2cd59a37b775",
+      "size": [
+        72,
+        48,
+        72
+      ],
+      "count": 11812,
+      "build": {
+        "ground_changes": 5,
+        "light": "指定范围普查共 5184 点、36 层，方块光均值 0.00，天空光均值 15.00。",
+        "phase": "verified",
+        "checked": 11812,
+        "changed": 11812,
+        "seconds": 0.623,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 11,
+        "light": null,
+        "phase": "reverted",
+        "checked": 11812,
+        "changed": 11812,
+        "seconds": 0.539,
+        "mismatches": 0
+      },
+      "photo": true,
+      "survey": 66049,
+      "geometry_checks_passed": 7
+    },
+    {
+      "name": "天坛祈年殿",
+      "version": "ec7c2f54d15d4a13da131910d0b14cd4cb3824fd31968d9c1f632c3aeaae3d44",
+      "size": [
+        112,
+        48,
+        112
+      ],
+      "count": 23560,
+      "build": {
+        "ground_changes": 13,
+        "light": "指定范围普查共 13284 点、37 层，方块光均值 0.00，天空光均值 12.77。",
+        "phase": "verified",
+        "checked": 23560,
+        "changed": 23560,
+        "seconds": 1.308,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 20,
+        "light": null,
+        "phase": "reverted",
+        "checked": 23560,
+        "changed": 23560,
+        "seconds": 1.151,
+        "mismatches": 0
+      },
+      "photo": true,
+      "survey": 66049,
+      "geometry_checks_passed": 8
+    },
+    {
+      "name": "比萨斜塔",
+      "version": "bc105d3295e12711094235e72c1ad4e30478aec6ea961927984a80478e1da35a",
+      "size": [
+        22,
+        64,
+        18
+      ],
+      "count": 6676,
+      "build": {
+        "ground_changes": 0,
+        "light": "指定范围普查共 1764 点、18 层，方块光均值 0.00，天空光均值 9.56。",
+        "phase": "verified",
+        "checked": 6676,
+        "changed": 6676,
+        "seconds": 0.31,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 2,
+        "light": null,
+        "phase": "reverted",
+        "checked": 6676,
+        "changed": 6676,
+        "seconds": 0.304,
+        "mismatches": 0
+      },
+      "photo": true,
+      "survey": 66049,
+      "geometry_checks_passed": 6
+    },
+    {
+      "name": "伊丽莎白塔",
+      "version": "4bc17958b265a6788243508cb32d6a8e80bb887d6f01cf04d3999be6aed84651",
+      "size": [
+        8,
+        64,
+        8
+      ],
+      "count": 1612,
+      "build": {
+        "ground_changes": 0,
+        "light": "指定范围普查共 64 点、4 层，方块光均值 0.50，天空光均值 15.00。",
+        "phase": "verified",
+        "checked": 1612,
+        "changed": 1612,
+        "seconds": 0.112,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 0,
+        "light": null,
+        "phase": "reverted",
+        "checked": 1612,
+        "changed": 1612,
+        "seconds": 0.079,
+        "mismatches": 0
+      },
+      "photo": true,
+      "survey": 66049,
+      "geometry_checks_passed": 6
+    },
+    {
+      "name": "泰姬陵",
+      "version": "34b93cc6771644463cbe939fdc930183c9f0b771db804cfede4b5054eec20e5f",
+      "size": [
+        84,
+        64,
+        84
+      ],
+      "count": 23428,
+      "build": {
+        "ground_changes": 7,
+        "light": "指定范围普查共 10036 点、23 层，方块光均值 0.00，天空光均值 11.83。",
+        "phase": "verified",
+        "checked": 23428,
+        "changed": 23428,
+        "seconds": 1.147,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 12,
+        "light": null,
+        "phase": "reverted",
+        "checked": 23428,
+        "changed": 23428,
+        "seconds": 0.995,
+        "mismatches": 0
+      },
+      "photo": true,
+      "survey": 66049,
+      "geometry_checks_passed": 8
+    },
+    {
+      "name": "古罗马斗兽场",
+      "version": "79678f59bb475e960a7365b8939362a2ce87522bcc083fba237a497bf0925ce5",
+      "size": [
+        125,
+        32,
+        103
+      ],
+      "count": 25119,
+      "build": {
+        "ground_changes": 27,
+        "light": "指定范围普查共 11203 点、19 层，方块光均值 0.00，天空光均值 14.88。",
+        "phase": "verified",
+        "checked": 25119,
+        "changed": 25119,
+        "seconds": 1.28,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 61,
+        "light": null,
+        "phase": "reverted",
+        "checked": 25119,
+        "changed": 25119,
+        "seconds": 1.197,
+        "mismatches": 0
+      },
+      "photo": true,
+      "survey": 66049,
+      "geometry_checks_passed": 8
+    },
+    {
+      "name": "巴黎圣母院",
+      "version": "540b6fbe32a4cee6e122eeb28dc566ef61d5a93d6da40d338a42a6f84a9124b0",
+      "size": [
+        32,
+        64,
+        85
+      ],
+      "count": 15998,
+      "build": {
+        "ground_changes": 4,
+        "light": "指定范围普查共 2436 点、27 层，方块光均值 0.00，天空光均值 14.65。",
+        "phase": "verified",
+        "checked": 15998,
+        "changed": 15998,
+        "seconds": 0.722,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 6,
+        "light": null,
+        "phase": "reverted",
+        "checked": 15998,
+        "changed": 15998,
+        "seconds": 0.759,
+        "mismatches": 0
+      },
+      "photo": true,
+      "survey": 66049,
+      "geometry_checks_passed": 8
+    },
+    {
+      "name": "悉尼歌剧院",
+      "version": "28d518f72e18ff0ffdb0c41b8650ba26673b1ed54e6bad30ecb023db1d0734f5",
+      "size": [
+        81,
+        45,
+        123
+      ],
+      "count": 44284,
+      "build": {
+        "ground_changes": 12,
+        "light": "指定范围普查共 14457 点、45 层，方块光均值 0.00，天空光均值 10.36。",
+        "phase": "verified",
+        "checked": 44284,
+        "changed": 44284,
+        "seconds": 2.091,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 27,
+        "light": null,
+        "phase": "reverted",
+        "checked": 44284,
+        "changed": 44284,
+        "seconds": 1.953,
+        "mismatches": 0
+      },
+      "photo": true,
+      "survey": 66049,
+      "geometry_checks_passed": 6
+    }
+  ],
+  "additional": [
+    {
+      "name": "cube.obj",
+      "version": "3140f336dcc99dc950d9cc14ba3977e02866fd555df435e0e90a5b48cdaf48a8",
+      "size": [
+        16,
+        16,
+        16
+      ],
+      "count": 1352,
+      "build": {
+        "ground_changes": 0,
+        "light": "指定范围普查共 452 点、2 层，方块光均值 0.00，天空光均值 8.50。",
+        "phase": "verified",
+        "checked": 1352,
+        "changed": 1352,
+        "seconds": 0.084,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 2,
+        "light": null,
+        "phase": "reverted",
+        "checked": 1352,
+        "changed": 1352,
+        "seconds": 0.06,
+        "mismatches": 0
+      },
+      "method": "网格体素化 · OBJ · Y 轴向上 · 表面"
+    },
+    {
+      "name": "demo.geojson",
+      "version": "cc7871bcb3b68580f0736ff8d0e050b73ca705796c3e0f1a709c60271d5e0284",
+      "size": [
+        30,
+        16,
+        15
+      ],
+      "count": 2830,
+      "build": {
+        "ground_changes": 0,
+        "light": "指定范围普查共 1543 点、4 层，方块光均值 0.00，天空光均值 11.64。",
+        "phase": "verified",
+        "checked": 2830,
+        "changed": 2830,
+        "seconds": 0.135,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 0,
+        "light": null,
+        "phase": "reverted",
+        "checked": 2830,
+        "changed": 2830,
+        "seconds": 0.117,
+        "mismatches": 0
+      },
+      "method": "GeoJSON 轮廓拉伸"
+    },
+    {
+      "name": "demo.nbt",
+      "version": "7aaa74eab40e49921309e0417e838ac35f9231d503b8453cc6d296a065c580b6",
+      "size": [
+        21,
+        12,
+        17
+      ],
+      "count": 1551,
+      "build": {
+        "ground_changes": 1,
+        "light": "指定范围普查共 666 点、6 层，方块光均值 1.29，天空光均值 11.55。",
+        "phase": "verified",
+        "checked": 1551,
+        "changed": 1551,
+        "seconds": 0.099,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 1,
+        "light": null,
+        "phase": "reverted",
+        "checked": 1551,
+        "changed": 1551,
+        "seconds": 0.087,
+        "mismatches": 0
+      },
+      "method": "蓝图导入 · Java NBT / 4786"
+    },
+    {
+      "name": "demo.schem",
+      "version": "8f797caa40ab412885733b553f6aedeec84460148653c8f9261f84b3f1f094f8",
+      "size": [
+        21,
+        12,
+        17
+      ],
+      "count": 1551,
+      "build": {
+        "ground_changes": 0,
+        "light": "指定范围普查共 666 点、6 层，方块光均值 1.29，天空光均值 11.55。",
+        "phase": "verified",
+        "checked": 1551,
+        "changed": 1551,
+        "seconds": 0.077,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 1,
+        "light": null,
+        "phase": "reverted",
+        "checked": 1551,
+        "changed": 1551,
+        "seconds": 0.073,
+        "mismatches": 0
+      },
+      "method": "蓝图导入 · Sponge v3 / 4786"
+    },
+    {
+      "name": "日式别墅",
+      "version": "418d5a96f1a09b30ec32a3e244265f976820f3e1727fc8656b42a37a961907fa",
+      "size": [
+        21,
+        12,
+        17
+      ],
+      "count": 1551,
+      "build": {
+        "ground_changes": 0,
+        "light": "指定范围普查共 666 点、6 层，方块光均值 1.29，天空光均值 11.55。",
+        "phase": "verified",
+        "checked": 1551,
+        "changed": 1551,
+        "seconds": 0.081,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 0,
+        "light": null,
+        "phase": "reverted",
+        "checked": 1551,
+        "changed": 1551,
+        "seconds": 0.089,
+        "mismatches": 0
+      },
+      "method": "自由设计 · 声明式配方"
+    },
+    {
+      "name": "现代博物馆",
+      "version": "b05d5d081cb69554daecfe03a9aa03c90077fe515e284b8776a75120d3818f77",
+      "size": [
+        28,
+        11,
+        22
+      ],
+      "count": 2198,
+      "build": {
+        "ground_changes": 0,
+        "light": "指定范围普查共 1055 点、4 层，方块光均值 5.34，天空光均值 12.59。",
+        "phase": "verified",
+        "checked": 2198,
+        "changed": 2198,
+        "seconds": 0.105,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 0,
+        "light": null,
+        "phase": "reverted",
+        "checked": 2198,
+        "changed": 2198,
+        "seconds": 0.103,
+        "mismatches": 0
+      },
+      "method": "自由设计 · 声明式配方"
+    },
+    {
+      "name": "哥特教堂",
+      "version": "40dc788e7adb3c67901c6f3b802056249382925341bcd2c7324f59bab1d5bab4",
+      "size": [
+        23,
+        29,
+        35
+      ],
+      "count": 5043,
+      "build": {
+        "ground_changes": 0,
+        "light": "指定范围普查共 1898 点、14 层，方块光均值 0.23，天空光均值 9.04。",
+        "phase": "verified",
+        "checked": 5043,
+        "changed": 5043,
+        "seconds": 0.222,
+        "mismatches": 0
+      },
+      "undo": {
+        "ground_changes": 6,
+        "light": null,
+        "phase": "reverted",
+        "checked": 5043,
+        "changed": 5043,
+        "seconds": 0.224,
+        "mismatches": 0
+      },
+      "method": "自由设计 · 声明式配方"
+    }
+  ],
+  "restart": {
+    "name": "埃菲尔铁塔",
+    "version": "674c3bae08c91c4d3516ac2012983c275f076d04610b4743e8ed68b2cb6c03a8",
+    "paused_after": 512,
+    "build": {
+      "ground_changes": 15,
+      "light": "指定范围普查共 1492 点、45 层，方块光均值 6.15，天空光均值 13.80。",
+      "phase": "verified",
+      "checked": 3896,
+      "changed": 3896,
+      "seconds": 0.361,
+      "mismatches": 0
+    },
+    "undo": {
+      "ground_changes": 15,
+      "light": null,
+      "phase": "reverted",
+      "checked": 3896,
+      "changed": 3896,
+      "seconds": 0.278,
+      "mismatches": 0
+    }
+  }
+}
