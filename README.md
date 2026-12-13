@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="docs/assets/version.svg" alt="v0.1.0"></a>
+  <a href="#download"><img src="docs/assets/version.svg" alt="v0.2.0-preview.1"></a>
   <a href="client-mod/README.md"><img src="docs/assets/minecraft.svg" alt="Minecraft Java 26.1 · Fabric"></a>
   <a href="LICENSE"><img src="docs/assets/license.svg" alt="MIT License"></a>
 </p>
@@ -19,7 +19,7 @@
 <p align="center">
   <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
   <br><br>
-  <a href="#quick-start">Quick start</a>　·　<a href="#playing-together">Play guide</a>　·　<a href="#architecture">Architecture</a>　·　<a href="docs/README.md">Docs</a>　·　<a href="CONTRIBUTING.md">Contribute</a>
+  <a href="#download"><strong>Download</strong></a>　·　<a href="#playing-together">Play guide</a>　·　<a href="#architecture">Architecture</a>　·　<a href="docs/README.md">Docs</a>　·　<a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
 <p align="center">
@@ -54,110 +54,59 @@ MineCompanion plays alongside you as a separate character in **Minecraft Java Ed
 | Stay safe | Watch health and hunger, eat when supplies allow, and react to nearby danger. |
 | Return later | Recall preferences and habits from conversation. Keep shared events and landmarks tied to the right save. |
 
-## Quick start
+## Download
 
-**Already set up?** Open a world to LAN, open MineCompanion, select **启动伙伴** and press **G** in the game. [Jump to the controls](#playing-together).
+**[GitHub Releases](https://github.com/Pawvelle/MineCompanion/releases) has no public installers for v0.2.0-preview.1.** Redistribution rights for several bundled components remain unresolved. See the [preview notes](docs/release-0.2.0-preview.1.md) and [licensing details](docs/DISTRIBUTION_LICENSES.md#unresolved-redistribution-rights).
 
-This is a **source release**. Build the client mod and launcher below. There is no packaged installer. The current UI and most tested prompts are in Simplified Chinese.
+The same standalone app targets all three platforms. It includes the local inference engine, Minecraft client mod and Fabric API. **Model weights are a separate, optional download.** You can open the app offline without a model, Conda, Python, Node.js or a terminal. Minecraft and its launcher are separate.
 
-### 1. Check your setup
-
-| Component | What you need |
+| Computer | Internal preview build |
 | --- | --- |
-| Platform | Apple Silicon macOS is the tested path. Windows x64 and ARM64 have runtime downloads but lack end-to-end verification. Linux and Intel Macs require a separate local runtime or an online model. |
-| Game | Minecraft Java **26.1**, Fabric Loader **0.20.1** (minimum **0.18.4**), Fabric API **0.145.1+26.1**. Use **JDK 25** to build the mod. |
-| Tools | Git, curl and Conda (Miniconda, Miniforge or Anaconda). [environment.yml](environment.yml) pins Python **3.12.16** and Node.js **22.23.5**. The macOS app also needs Xcode Command Line Tools. |
-| Local model | Tested on an M4 with **16 GB** unified memory. Allow **4 GB** for the model and runtime alone, plus room for Minecraft, Conda and Gradle caches. Smaller machines may benefit from Lite with an online model. |
+| Mac with Apple silicon, macOS 15 or later | `MineCompanion-0.2.0-macOS-arm64.dmg` |
+| Windows 11 on Intel or AMD, x64 | `MineCompanion-0.2.0-Windows-x64-Setup.exe` |
+| Windows 11 on Arm, ARM64 | `MineCompanion-0.2.0-Windows-arm64-Setup.exe` |
 
-### 2. Install the app dependencies
+### macOS
 
-Use a Conda-enabled terminal. On Windows, use an initialized PowerShell session. On macOS, run `xcode-select --install` if the command line tools are missing. Keep this environment active for the remaining steps.
+Check **Apple menu → About This Mac** for an Apple M-series chip. Open the disk image, drag **MineCompanion** to **Applications**, then launch it from there. This build has an ad hoc signature only. Without a Developer ID signature or Apple notarization, [Gatekeeper](https://support.apple.com/en-us/102445) may block the app. Keep Gatekeeper enabled.
 
-```sh
-git clone https://github.com/Pawvelle/MineCompanion.git
-cd MineCompanion
-conda env create -f environment.yml
-conda activate minecompanion
-python -m pip install -r desktop/requirements.txt
-```
+### Windows
 
-Already have the project environment? Skip creation. To refresh the pinned dependencies, run `conda env update -f environment.yml` and repeat the desktop install.
+Check **Settings → System → About → System type**. Run the matching setup wizard for your user account, choose whether to add a desktop shortcut, then open **MineCompanion** from Start. On Arm, Windows emulates the x64 installer. The app and bundled runtimes target native ARM64.
 
-**Pick one setup command.** Both install the Node bridge with `npm ci` and use the same agent.
+The installers are unsigned. [Microsoft Defender SmartScreen](https://learn.microsoft.com/en-us/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-smartscreen/) may warn about an unfamiliar app. Keep it enabled. Both architectures have been tested on hosted runners. Windows 11 consumer hardware still needs testing.
 
-**Full** · Local play on Apple Silicon or Windows. Downloads [Qwen3.5-4B Q4_K_M](models/manifest.json) (3.03 GB) and [llama.cpp b13065](runtime/manifest.json). Existing valid weights are reused.
+## Choose a model
 
-```sh
-python scripts/setup.py --edition full
-```
+You can explore the app first. When ready, open **设置 → 模型** (Settings → Model). Much of the interface is in Simplified Chinese.
 
-**Lite** · Bring your own GGUF and `llama-server`, or use an online provider. No model or inference binary is downloaded.
+<p align="center">
+  <a href="docs/assets/model-manager.png"><img src="docs/assets/model-manager.png" width="680" alt="Model settings before download, showing Qwen3.5-4B, the storage folder and GGUF import"></a>
+</p>
 
-```sh
-python scripts/setup.py --edition lite
-```
+| Option | How to set it up |
+| --- | --- |
+| Recommended local model | Choose **本地 llama.cpp** and click **Download model**. The app downloads **Qwen3.5-4B** (Q4_K_M GGUF, 3.03 GB) only on request. It checks the file size and SHA-256 before selecting the model. You can then run inference offline without restarting the app. |
+| Your own local model | Choose **本地 llama.cpp → Import…** and pick a compatible `.gguf` file. The app reads it in place. Leave **Engine (optional)** blank to use the built-in engine. |
+| Online service | Choose OpenAI, Anthropic Claude, Google Gemini, DeepSeek or OpenAI-compatible. Enter the model ID and API key, then confirm the provider's Base URL. You can skip the local download entirely. |
 
-### 3. Install the Fabric client
+Select **保存并返回** (Save and return). If a companion is already running, stop it and start it again to switch models.
 
-Use [Prism Launcher](https://prismlauncher.org/) or a compatible launcher. Create a **26.1** instance, select Fabric Loader **0.20.1** and Java **25**, then launch once and exit Minecraft. Build the mod for your platform.
+**Pause** keeps partial downloads for **Resume**, even after closing the app. **Cancel** discards the partial download. Use **Show folder** or **Move…** to manage storage. The folder in the screenshot is an example. App upgrades normally reuse the model. [Model source on Hugging Face](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF/tree/8d43d974efc48399cb58957ad49c8b26bf5a109c) · [Version, checksum and Apache-2.0 license information](models/manifest.json)
 
-**macOS**
+> Online tests and play may incur charges and send conversations, game context and relevant memories to your provider. Keys are stored per provider and service URL in macOS Keychain or Windows Credential Manager. When upgrading from the source version, check the URL and enter your key again. If secure storage is unavailable, you may need to enter the key again next time.
 
-```sh
-export JAVA_HOME="$(/usr/libexec/java_home -v 25)"
-(cd client-mod && ./gradlew --no-daemon build)
-```
+## Set up Minecraft
 
-**Windows PowerShell** · Set `JAVA_HOME` to JDK 25 first.
+1. Sign in through your Minecraft launcher. Create a dedicated **Minecraft Java 26.1** instance with **Fabric Loader 0.20.1** and **Java 25**. [Prism Launcher](https://prismlauncher.org/) is one option. Launch the instance once, then quit the game and other Java applications.
+2. In MineCompanion, open **设置 → 客户端 Mod** (Client mod). Pick the detected instance or use **选择实例目录…** to locate it. Check the path carefully. Profiles sharing a game folder also share installed mods.
+3. Click **安装或修复** (Install or repair) if offered. MineCompanion backs up replaced files and checks the bundled client mod and Fabric API. Click **重新检查** to check again after changes.
+4. Start the same instance and enter a single-player world. On a trusted network, choose **Esc → Open to LAN → Start LAN World**. Repeat each time you reopen the world. Cheats are unnecessary.
+5. Check the detected player and model. If the world requires authentication, select **设置 → 游戏连接 → 微软账号** and use a separate licensed Minecraft account for your companion. Click **启动伙伴** (Start) and follow any Microsoft sign-in prompts. Once the companion joins, close the Minecraft menus and press **G**.
 
-```powershell
-cd client-mod
-.\gradlew.bat --no-daemon build
-cd ..
-```
+Use the default offline LAN option only where the server allows offline identities and bots. Offline model inference does not change Minecraft's account requirements.
 
-On Linux, set `JAVA_HOME` to JDK 25 and run `(cd client-mod && ./gradlew --no-daemon build)`. The first build needs internet access.
-
-In Prism, open **Edit → Mods → Add file** for the instance. Add both files below, or copy them into the instance’s `minecraft/mods/` directory. Only the player’s client needs the mod.
-
-- [Fabric API](https://modrinth.com/mod/fabric-api/versions?g=26.1) `0.145.1+26.1`
-- `client-mod/build/libs/minecompanion-client-0.1.14.jar`
-
-Keep a single MineCompanion JAR and skip `-sources.jar`. For an existing `MineCompanion-Fabric-26.1` Prism instance, close the game and use **设置 → 客户端 Mod → 备份并更新** after building. [Mod guide](client-mod/README.md)
-
-### 4. Open MineCompanion
-
-On macOS, generate the app once, then double-click **MineCompanion.app** in the project directory. Keep the checkout and environment in place. Rebuild after moving them.
-
-```sh
-python scripts/build_app.py
-```
-
-For Windows, Linux or direct startup on macOS, run the launcher from the activated environment.
-
-```sh
-python -m desktop.app
-```
-
-### 5. Choose a model
-
-Open **设置 → 模型** (Settings → Model). Select **保存并返回** to save your choices for the next session.
-
-**Local.** Select **本地 llama.cpp**. Full normally fills in both paths. The launcher uses a saved path first, then looks for a single `.gguf` in `models/` and for `llama-server` under `runtime/` or on `PATH`. To use another compatible model, select its GGUF file and the executable (`llama-server.exe` on Windows) directly. Choose a model that follows structured instructions. Readiness is checked during startup, so a separate test is optional.
-
-**Online.** Choose OpenAI, Anthropic Claude, Gemini, DeepSeek or OpenAI-compatible. Check the **model ID** (模型名称), enter the **API key** and confirm the provider’s **Base URL**. For a compatible service use its API root, such as `https://api.example.com/v1`. Only use an endpoint you trust.
-
-> Online tests and play may cost money and send conversation, game context and relevant memories to the provider. The launcher uses macOS Keychain when available. Without a working keyring, the key may last only for this session. Keep credentials out of Git.
-
-### 6. Join your first world
-
-1. Enter a single-player world in the modded instance. Press **Esc → Open to LAN → Start LAN World**. Use a trusted network. Cheats are unnecessary. Repeat when you reopen the world.
-2. Open the launcher. Check the player and model. The mod reports the local integrated server’s LAN port and player name automatically.
-3. Select **启动伙伴** (Start). Wait for **伙伴已加入世界** (Joined). Look for the companion in the world, close other menus and press **G**. The panel connects locally without asking for a token.
-
-**Identity.** The owner is your exact in-game name. The companion needs a distinct identity. The desktop defaults to offline LAN, which only works where that identity is explicitly allowed. For authenticated play, use a separate licensed account on a server that permits bots. Complete the first Microsoft device sign-in through the [CLI](#command-line), then select **微软账号** under **设置 → 游戏连接**.
-
-**Manual connection.** For multiple worlds, a remote server or failed discovery, open **设置 → 游戏连接**, enable **手动填写服务器和玩家信息** and enter host (`127.0.0.1` for this computer), current port and owner name. Save and restart the companion. Uncheck the option to restore discovery.
+> **Preview coverage.** On macOS, the mod loaded in Minecraft 26.1, opened both chat panels and reported the LAN port. The test world required authentication. A companion joining with a second account, live chat and in-world tasks remain unverified in this preview.
 
 ## Playing together
 
@@ -182,38 +131,22 @@ Try a short request in Chinese. When a task is blocked, the chat panel can sugge
 
 **Appearance.** In **设置 → 伙伴外观**, preview a **64×64 PNG**, pick **Classic** or **Slim**, or restore the official Slim skin. Changes apply live to the paired offline companion on this client. Other players do not receive the skin. [Client guide](docs/client/client-refresh.md)
 
-### Command line
+## System requirements
 
-<details>
-<summary>Run the agent without the launcher</summary>
-
-Activate `minecompanion` in the project root. Replace `51234` with the current port and `AlexSnow` with your in-game name. Microsoft is the CLI default. Follow the device sign-in instructions if prompted. Add `--auth offline` only where offline identities are allowed.
-
-```sh
-python main.py --edition full --provider local --host 127.0.0.1 --port 51234 --owner AlexSnow --client-port 0 --no-native-chat
-```
-
-For an OpenAI-compatible endpoint, copy [.env.example](.env.example) to `.env` locally, set `MINECOMPANION_API_KEY` and replace the example URL and `MODEL_ID`.
-
-```sh
-python main.py --edition lite --provider openai_compatible --base-url https://api.example.com/v1 --model MODEL_ID --host 127.0.0.1 --port 51234 --owner AlexSnow --client-port 0 --no-native-chat
-```
-
-`--client-port 0` selects a free local panel port. Omit both `--client-port 0` and `--no-native-chat` for vanilla chat without the mod. Press **Ctrl+C** to end the session.
-</details>
+- Use a [listed platform](#download), Minecraft Java **26.1**, Java **25** and Fabric Loader **0.18.4** or later. The desktop app supplies Fabric API **0.145.1+26.1**. Your Minecraft launcher manages Java and Fabric Loader.
+- For the recommended model, we recommend **4 GB** of extra disk space and **16 GB of RAM**. An online provider uses less local memory and needs internet access.
 
 ## Troubleshooting
 
-| Symptom | What to check |
+| Problem | What to try |
 | --- | --- |
-| The model will not load | Check both paths, available memory and the executable’s platform. Run `python scripts/download_model.py` to verify or resume the default GGUF. See **日志 → 高级诊断** for details. |
-| The launcher is waiting for a world | Enter a single-player world, open LAN again and turn off manual mode. Close other instances or use manual connection. |
-| The companion cannot join | Check the port shown in this session, the server’s account requirements and whether it allows bots. The companion must have a different name. |
-| Fabric fails or G does nothing | Check the instance, Minecraft, Loader and API versions. Remove duplicate client JARs with the game closed. Check key conflicts and close other menus before pressing G. |
+| Download interrupted or model fails to load | Check free disk space, then select **Resume** or **Verify** in model settings. Close memory-heavy apps and try **测试模型连接** (Test connection). |
+| Waiting for a world | Open the world to LAN again. To connect manually, enable **设置 → 游戏连接 → 手动填写服务器和玩家信息**. Enter the host (`127.0.0.1` on this computer), current LAN port and exact player name. Save and restart the companion. |
+| The companion cannot join | Check the current port, the server's account requirements and its rules for bots. Use a different name for the companion. |
+| Fabric reports an error or G does nothing | Quit Minecraft, recheck the instance and look for duplicate mod versions. Check key bindings and close other menus before pressing G. |
+| Moving from a source checkout | Import the existing GGUF directly. To bring over memories, stop the companion, open **设置 → 高级选项 → Import from source…** and choose the old project folder. Keep a backup. |
 
-**Limits.** Terrain, missing resources and long interruptions can defeat a plan. A small model may misremember events or give an inaccurate answer. Check the status panel for live values. [Validation scope](docs/release-0.1.0.md) · [Report a problem](https://github.com/Pawvelle/MineCompanion/issues)
-
-Keep `.local/` and `~/.minecompanion/` private. Back up your settings and plaintext memories before moving the project. Redact logs and never share credentials, world files or personal memories in an issue.
+Difficult terrain and missing materials can stop a task. Models can misremember events. Use the status panel for live values. [Report an issue](https://github.com/Pawvelle/MineCompanion/issues) with sensitive details removed. Keep credentials, saves and plaintext memories private.
 
 ## Architecture
 
@@ -224,7 +157,7 @@ Keep `.local/` and `~/.minecompanion/` private. Back up your settings and plaint
 
 The [launcher](desktop/) reads local world information from the [Fabric client](client-mod/) and starts the session. The [Python runtime](companion/) combines observations, memory and model decisions, checks permissions and verifies results. The [Node bridge](bridge/) connects the companion to the game and reports what happened.
 
-[Architecture](docs/ARCHITECTURE.md) · [API contracts](contracts/) · [Research and benchmarks](docs/README.md#research) · [Development](docs/DEVELOPMENT.md) · [Contributing](CONTRIBUTING.md)
+[Architecture](docs/ARCHITECTURE.md) · [API contracts](contracts/) · [Research and benchmarks](docs/README.md#research) · [Development and testing](docs/DEVELOPMENT.md) · [Packaging and distribution](docs/DISTRIBUTION.md) · [Contributing](CONTRIBUTING.md)
 
 ## Acknowledgements
 
@@ -236,4 +169,4 @@ The [launcher](desktop/) reads local world information from the [Fabric client](
 
 ## License
 
-MineCompanion is released under the [MIT License](LICENSE). Third-party components retain their own licenses. This unofficial project is independent of Mojang and Microsoft and is neither sponsored nor endorsed by them.
+MineCompanion is released under the [MIT License](LICENSE). Third-party components retain their own licenses. See [distribution notices and source information](docs/DISTRIBUTION_LICENSES.md). This unofficial project is independent of Mojang and Microsoft and is neither sponsored nor endorsed by them.

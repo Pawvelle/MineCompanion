@@ -9,12 +9,11 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from .paths import user_paths
+
 
 def discovery_home() -> Path:
-    override = os.environ.get("MINECOMPANION_HOME")
-    if override:
-        return Path(override).expanduser().resolve()
-    return (Path.home() / ".minecompanion").resolve()
+    return user_paths().shared
 
 
 def active_client_path() -> Path:

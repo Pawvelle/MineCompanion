@@ -11,6 +11,8 @@ from itertools import islice
 from pathlib import Path
 
 from companion.config import ROOT
+from companion.paths import engine_path, frozen, model_path, node_path, resource_root
+from companion.windows import pid_alive
 
 from .profiles import LauncherProfile, home_config_dir
 
@@ -40,6 +42,8 @@ def read_world(path: Path) -> World | None:
             return None
         if os.name == "posix":
             os.kill(pid, 0)
+        elif os.name == "nt" and not pid_alive(pid):
+            return None
         if not data["world"]:
             return World("请进入单人世界", reason="menu")
         if data["integrated"] is not True:
@@ -79,11 +83,22 @@ def discover_world() -> World:
 
 
 def valid_file(value: str, executable: bool = False) -> bool:
-    path = ROOT / Path(value).expanduser()
+    if frozen():
+        try:
+            path = engine_path() if executable and not value else model_path(value)
+        except ValueError:
+            return False
+    else:
+        path = ROOT / Path(value).expanduser()
+        if not executable and not path.is_file() and ROOT == resource_root():
+            path = model_path(value)
     return path.is_file() and os.access(path, os.X_OK if executable else os.R_OK)
 
 
 def detect_local(profile: LauncherProfile) -> None:
+    if frozen():
+        # Empty engine field means bundled. Never persist an installation-specific path.
+        return
     if not valid_file(profile.gguf_path):
         candidates = list(islice((ROOT / "models").glob("*.gguf"), 32))
         if len(candidates) == 1:
@@ -100,7 +115,7 @@ def detect_local(profile: LauncherProfile) -> None:
 
 
 def check_bridge() -> str:
-    if not shutil.which("node"):
+    if not node_path():
         return "缺少 Node.js 22"
     for name in ("mineflayer", "mineflayer-pathfinder"):
         if not (ROOT / "bridge/node_modules" / name / "package.json").is_file():

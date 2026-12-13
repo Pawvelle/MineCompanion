@@ -13,7 +13,7 @@
 | `get_skills()` | 返回已注册技能描述、参数 Schema 和权限标记。 |
 | `await wait_until_ready()` | 适合 CLI 和测试。等待首次连接、错误或主动停止。GUI 应通过状态刷新。 |
 
-lifecycle 取 idle、starting、running、stopping、error。model 取 idle、loading、configured、ready、error。API 客户端组装后为 configured，成功完成实际请求后为 ready。auth 取 idle、connecting、device_login、connected。设备登录链接及验证码只走当前终端；日志只给提示。重连期间 game.connected 为 false 或快照暂不可读。当前任务取 game.action，暂无动作时为 None。
+lifecycle 取 idle、starting、running、stopping、error。model 取 idle、loading、configured、ready、error。API 客户端组装后为 configured，成功完成实际请求后为 ready。auth 取 idle、connecting、device_login、connected。设备登录验证码只在交互终端或启动器临时显示，由单独的 device_prompt 回调传递；日志只给提示。重连期间 game.connected 为 false 或快照暂不可读。当前任务取 game.action，暂无动作时为 None。
 
 界面用 `desktop.worker.ControllerWorker.submit(method, *args)` 调用这些方法，在 Qt 主线程用 QTimer 消费已完成 Future。禁止在界面线程等待未完成的 Future。关闭窗口前提交 stop_agent，完成后停止 worker。配置由 `load_settings` 合并，输入游戏和模型覆盖项。API Key 只通过环境变量或 Settings 的 SecretStr 传递。状态和日志不会返回配置对象、Bridge Token 或 Microsoft 验证码。
 

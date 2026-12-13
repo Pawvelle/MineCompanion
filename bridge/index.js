@@ -79,6 +79,12 @@ function connect() {
     version: config.version === 'auto' ? false : config.version,
     username: config.bot_username, auth: config.auth,
     profilesFolder: config.profiles_folder,
+    // Private pipe to the parent only. Never send tokens or verification URLs.
+    onMsaCode: ({ user_code: code }) => {
+      if (typeof code === 'string' && /^[A-Za-z0-9-]{6,16}$/.test(code)) {
+        process.stdout.write('MC_DEVICE ' + code + '\n')
+      }
+    },
     hideErrors: true
   })
   bot = current

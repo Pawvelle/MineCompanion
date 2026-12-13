@@ -10,6 +10,7 @@ from tempfile import NamedTemporaryFile
 from typing import Literal
 
 from companion.config import Settings, load_settings
+from companion.paths import frozen, user_paths
 from companion.persona import STYLE_INSTRUCTIONS, PersonaConfig
 from companion.providers import (
     PROVIDER_PRESETS,
@@ -20,14 +21,11 @@ from companion.providers import (
 
 
 def home_config_dir() -> Path:
-    override = os.environ.get("MINECOMPANION_HOME")
-    if override:
-        return Path(override).expanduser().resolve()
-    return (Path.home() / ".minecompanion").resolve()
+    return user_paths().shared
 
 
 def profile_path() -> Path:
-    return home_config_dir() / "launcher-config.json"
+    return (user_paths().config if frozen() else home_config_dir()) / "launcher-config.json"
 
 
 @dataclass
@@ -38,6 +36,7 @@ class LauncherProfile:
     cognitive_mode: CognitiveMode = "lightweight"
     gguf_path: str = "models/Qwen3.5-4B-Q4_K_M.gguf"
     llama_server_path: str = ""
+    model_directory: str = ""
     manual: bool = False
     mc_host: str = "127.0.0.1"
     mc_port: int = 25565
@@ -56,11 +55,14 @@ class LauncherProfile:
 
 def load_profile(path: Path | None = None) -> LauncherProfile:
     target = path or profile_path()
+    if path is None and frozen() and not target.exists():
+        # Read the v1 profile in place, keeping it as a rollback copy on first save.
+        target = home_config_dir() / "launcher-config.json"
     if not target.is_file():
         return LauncherProfile()
     try:
         raw = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return LauncherProfile()
     if not isinstance(raw, dict):
         return LauncherProfile()
@@ -74,11 +76,26 @@ def load_profile(path: Path | None = None) -> LauncherProfile:
         filtered.pop("client_port")
     if not 1 <= filtered.get("mc_port", 25565) <= 65535:
         filtered.pop("mc_port")
+    if not 1 <= filtered.get("max_steps", 28) <= 30:
+        filtered.pop("max_steps")
+    if not 1 <= filtered.get("eat_threshold", 12.0) <= 19:
+        filtered.pop("eat_threshold")
+    for name in ("gguf_path", "llama_server_path", "model_directory"):
+        value = filtered.get(name, "")
+        try:
+            if "\x00" in value:
+                raise ValueError("Invalid path")
+            Path(value).expanduser()
+        except (OSError, ValueError, RuntimeError):
+            filtered.pop(name, None)
     if "provider" in filtered:
         try:
             filtered["provider"] = normalize_provider(str(filtered["provider"]))
         except ValueError:
             filtered["provider"] = "local"
+    if frozen() and raw.get("schema_version") != 2:
+        # An auto-detected v1 path points into the developer checkout.
+        filtered.pop("llama_server_path", None)
     return LauncherProfile(**{**defaults, **filtered})
 
 
@@ -92,6 +109,7 @@ def save_profile(profile: LauncherProfile, path: Path | None = None) -> Path:
     except OSError:
         pass
     data = asdict(profile)
+    data["schema_version"] = 2
     # Guard defensively so no secret key field can ever slip into launcher-config.json.
     for forbidden in ("api_key", "token", "secret", "password"):
         data.pop(forbidden, None)
@@ -109,7 +127,7 @@ def build_settings(
     profile: LauncherProfile,
     *,
     api_key_value: str | None = None,
-    edition: str = "full",
+    edition: str = "desktop",
 ) -> Settings:
     kind = normalize_provider(profile.provider)
     preset = PROVIDER_PRESETS[kind]

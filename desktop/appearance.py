@@ -1,12 +1,13 @@
 """Launch controls and scalable line icons."""
 
 import json
-from pathlib import Path
 from string import Template
 
 from PySide6.QtCore import QIODevice, QSaveFile, Qt
 from PySide6.QtGui import QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
+
+from companion.paths import resource_root
 
 from .profiles import home_config_dir
 
@@ -134,7 +135,7 @@ LIGHT = dict(
 
 def stylesheet(light: bool) -> str:
     values = LIGHT if light else DARK
-    return _STYLE.substitute(**values, assets=Path(__file__).parent.as_posix())
+    return _STYLE.substitute(**values, assets=(resource_root() / "desktop").as_posix())
 
 
 _STYLE = Template("""
@@ -156,6 +157,8 @@ QLabel#field { font-size: 13px; color: $secondary; }
 QLabel#value { font-size: 13px; font-weight: 500; }
 QLabel#dot { font-size: 10px; color: $accent; }
 QWidget#divider { background: $line; }
+QProgressBar { border: 0; background: $line; border-radius: 3px; }
+QProgressBar::chunk { background: $accent; border-radius: 3px; }
 QPushButton {
     padding: 6px 13px; background: $control; border: 1px solid $border;
     border-radius: 9px; min-height: 19px;

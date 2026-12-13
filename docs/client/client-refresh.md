@@ -1,5 +1,7 @@
 # MineCompanion 极简客户端
 
+本文记录源码版界面与当时的验收结果。独立客户端的安装、模型下载、凭据与 Mod 设置见[当前使用指南](../../README.zh-CN.md#下载)。
+
 本轮基于 `161792e`，放慢开场，支持从普通聊天和共同游玩中形成[自动记忆](memory.md)。沿用 Fabric 0.1.14，无需重装 Mod。开发版 MineCompanion.app 直接读取桌面代码。
 
 ![同一角色在应用图标与游戏中的正背面设计](refresh/identity.png)

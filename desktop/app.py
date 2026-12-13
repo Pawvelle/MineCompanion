@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
-from PySide6.QtCore import QEvent, QLockFile, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QLockFile, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QIcon, QKeySequence, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
+    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QScrollArea,
@@ -47,8 +48,14 @@ from companion.config import ROOT, Settings, load_settings
 from companion.controller import ApplicationController
 from companion.events import EventJournal
 from companion.mock_controller import MockController
+from companion.paths import frozen, model_path
 from companion.persona import STYLE_INSTRUCTIONS
-from companion.providers import PROVIDER_PRESETS, ConnectionCheckResult, check_model_connection
+from companion.providers import (
+    LOCAL_PROBE_TIMEOUT,
+    PROVIDER_PRESETS,
+    ConnectionCheckResult,
+    check_model_connection,
+)
 
 from . import appearance
 from .appearance import icon
@@ -56,9 +63,10 @@ from .brand import APP_VERSION, render_icon
 from .discovery import World, check_bridge, detect_local, discover_world, valid_file
 from .intro import StartupOverlay, WelcomeMark, reduced_motion
 from .launch_view import brief, model_name, overview
-from .prism import TARGET, inventory, review
+from .model_panel import ModelPanel, language
+from .prism import inventory, review
 from .profiles import LauncherProfile, build_settings, home_config_dir, load_profile, save_profile
-from .secrets import load_api_key, store_api_key
+from .secrets import key_account, load_api_key, pending_api_key, store_api_key
 from .skin_panel import SkinPanel
 from .skins import skin_session
 from .worker import ControllerWorker
@@ -81,9 +89,11 @@ def divider() -> QWidget:
 class Window(QMainWindow):
     """Lightweight external launcher for configuring, probing, and running MineCompanion."""
 
+    device_login = Signal(str)
+
     def __init__(self, controller: ApplicationController, config: Settings | None = None):
         super().__init__()
-        self.parent_pid = int(os.getenv("MINECOMPANION_WRAPPER", "0"))
+        self.parent_pid = 0 if frozen() else int(os.getenv("MINECOMPANION_WRAPPER", "0"))
         self.worker = ControllerWorker(controller)
         self.config = config
         self.simulated = controller.get_status().simulated
@@ -142,6 +152,8 @@ class Window(QMainWindow):
         column.addWidget(self.dirty_banner)
         column.addWidget(self.pages, 1)
         self._build_home()
+        self.device_login.connect(self._display_device_code, Qt.ConnectionType.QueuedConnection)
+        controller.device_prompt = self.device_login.emit
         self._build_settings()
         self._build_logs_tab()
         self.pages.currentChanged.connect(self._sync_navigation)
@@ -261,6 +273,15 @@ class Window(QMainWindow):
         self.settings_title.setText(self.navigation.button(2 + section).accessibleName())
         self.save_profile_button.setVisible(section not in (2, 5, 6))
 
+    def _display_device_code(self, code: str) -> None:
+        if self.worker.controller.get_status().auth != "device_login" or self.closing:
+            return
+        self.sign_in.setText(
+            '<a href="https://www.microsoft.com/link">Microsoft · 设备登录</a>'
+            f"　{code}　仅用于你发起的登录"
+        )
+        self.sign_in.show()
+
     def _build_home(self) -> None:
         self.home = QWidget()
         self.pages.addWidget(self.home)
@@ -295,6 +316,10 @@ class Window(QMainWindow):
             item.setMinimumHeight(39 if item == self.status else 24)
             layout.addWidget(item, alignment=center)
             layout.addSpacing(5 if item == self.status else 22)
+        self.sign_in = QLabel()
+        self.sign_in.setOpenExternalLinks(True)
+        self.sign_in.hide()
+        layout.addWidget(self.sign_in, alignment=center)
         self.connect_button = QPushButton("  启动伙伴")
         self.disconnect_button = QPushButton("  停止伙伴")
         self.resolve = QPushButton()
@@ -360,6 +385,7 @@ class Window(QMainWindow):
         )
         colors = appearance.LIGHT if light else appearance.DARK
         self.setStyleSheet(appearance.stylesheet(light))
+        self.local_models.theme(colors["accent"])
         for button, symbol in self.icon_buttons.items():
             primary = button in (self.connect_button, self.resolve)
             color = colors["ink" if primary else "secondary"]
@@ -483,36 +509,49 @@ class Window(QMainWindow):
         form.addRow("模型名称", self.model_edit)
 
         self.base_url_edit = QLineEdit()
-        self.base_url_edit.textChanged.connect(self._mark_dirty)
+        self.base_url_edit.textChanged.connect(self._on_base_url_changed)
+        self.base_url_edit.editingFinished.connect(self._sync_api_key)
         form.addRow("Base URL", self.base_url_edit)
 
+        self._key_account: str | None = None
+        self._key_pending = False
+        self._credential_saved = True
+        self.saved_key = ""
         self.api_key_edit = QLineEdit()
         self.api_key_edit.setEchoMode(QLineEdit.EchoMode.Password)
         self.api_key_edit.setPlaceholderText("保存在系统钥匙串中")
         self.api_key_edit.textChanged.connect(self._mark_dirty)
         form.addRow("API Key", self.api_key_edit)
 
+        self.local_models = ModelPanel(self.worker, self.profile.model_directory)
+        self.local_models.selected.connect(self._select_model)
+        self.local_models.directory_changed.connect(self._model_directory)
+        form.addRow(self.local_models)
+
         self.gguf_row = gguf_row = QHBoxLayout()
         self.gguf_edit = QLineEdit()
+        self.gguf_edit.setReadOnly(True)
         self.gguf_edit.setToolTip("本地 GGUF 模型文件")
         self.gguf_edit.textChanged.connect(self._mark_dirty)
-        gguf_btn = QPushButton("浏览…")
+        self.import_button = gguf_btn = QPushButton(language("导入…", "Import…"))
         gguf_btn.clicked.connect(self._browse_gguf)
         gguf_row.setSpacing(8)
         gguf_row.addWidget(self.gguf_edit, stretch=1)
         gguf_row.addWidget(gguf_btn)
-        form.addRow("GGUF 文件", gguf_row)
+        form.addRow(language("本地文件", "GGUF file"), gguf_row)
 
         self.llama_row = llama_row = QHBoxLayout()
         self.llama_server_edit = QLineEdit()
-        self.llama_server_edit.setPlaceholderText("留空则自动探测 runtime/llama-server")
+        self.llama_server_edit.setPlaceholderText(
+            language("留空使用内置引擎", "Built-in engine by default")
+        )
         self.llama_server_edit.textChanged.connect(self._mark_dirty)
-        llama_btn = QPushButton("浏览…")
+        llama_btn = QPushButton(language("浏览…", "Browse…"))
         llama_btn.clicked.connect(self._browse_llama_server)
         llama_row.setSpacing(8)
         llama_row.addWidget(self.llama_server_edit, stretch=1)
         llama_row.addWidget(llama_btn)
-        form.addRow("llama-server", llama_row)
+        form.addRow(language("外部引擎（可选）", "Engine (optional)"), llama_row)
 
         probe_row = QHBoxLayout()
         self.test_model_button = QPushButton("测试模型连接")
@@ -617,24 +656,90 @@ class Window(QMainWindow):
 
         form.addRow(label("饥饿值满值为 20，低于设定值时伙伴会尝试进食。", "caption"))
 
+        self.migration_job = None
+        self.memory_import = None
+        if frozen() and not self.simulated:
+            form.addRow(divider())
+            self.memory_import = QPushButton(language("从源码版导入…", "Import from source…"))
+            self.memory_import.clicked.connect(self._choose_memory)
+            form.addRow(language("伙伴记忆", "Memory"), self.memory_import)
+            self.memory_note = label(
+                language("停止伙伴后，选择旧项目目录。", "Stop your companion first."), "caption"
+            )
+            self.memory_note.setWordWrap(True)
+            form.addRow("", self.memory_note)
+
+    def _choose_memory(self) -> None:
+        if not self.memory_import or not self.memory_import.isEnabled() or self.closing:
+            return
+        directory = QFileDialog.getExistingDirectory(
+            self,
+            language("选择旧版 MineCompanion 项目目录", "Select the old MineCompanion project"),
+            options=QFileDialog.Option.ShowDirsOnly | QFileDialog.Option.DontResolveSymlinks,
+        )
+        if not directory:
+            return
+        choice = QMessageBox.question(
+            self,
+            language("导入伙伴记忆", "Import companion memory"),
+            language(
+                "将此项目中的个人和存档记忆复制到本机。保留原文件，跳过已有文件。继续吗？",
+                "Copy profile and world memories to this device? Originals and existing files "
+                "will be preserved.",
+            ),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if (
+            choice != QMessageBox.StandardButton.Yes
+            or self.closing
+            or not self.memory_import.isEnabled()
+        ):
+            return
+        self.memory_import.setEnabled(False)
+        self.connect_button.setEnabled(False)
+        self.memory_note.setText(language("正在导入…", "Importing…"))
+        self.migration_job = self.worker.submit(self._import_memory, Path(directory))
+
+    async def _import_memory(self, project: Path) -> tuple[int, int]:
+        from companion.migration import import_memory
+
+        async with self._session_lock:
+            if self.worker.controller.get_status().lifecycle != "idle" or self._watcher:
+                raise ValueError("Stop the companion first")
+            return await asyncio.to_thread(import_memory, project)
+
     def _build_mod_tab(self) -> None:
         mod = QWidget()
         panel = QVBoxLayout(mod)
         panel.setContentsMargins(0, 0, 0, 0)
         panel.setSpacing(12)
-        panel.addWidget(label(TARGET))
+        self.mod_directory: Path | None = None
+        guide = label(
+            "在启动器中登录，配置 Minecraft 26.1、Fabric Loader ≥ 0.18.4 和 Java 25。"
+            "先运行一次并退出，再选择实例。安装后进入单人世界，按 Esc 对局域网开放。",
+            "caption",
+        )
+        guide.setWordWrap(True)
+        panel.addWidget(guide)
         self.mod_status = label("正在检查…" if not self.simulated else "模拟模式", "secondary")
         self.mod_status.setWordWrap(True)
         panel.addWidget(self.mod_status)
-        self.update_button = QPushButton("检查更新")
+        buttons = QHBoxLayout()
+        self.update_button = QPushButton("重新检查")
         self.update_button.clicked.connect(self._update_mod)
         self.icon_buttons[self.update_button] = "download"
-        panel.addWidget(self.update_button, alignment=Qt.AlignmentFlag.AlignLeft)
-        panel.addSpacing(18)
+        buttons.addWidget(self.update_button)
+        self.pick_instance = QPushButton("选择实例目录…")
+        self.pick_instance.clicked.connect(self._pick_mod_directory)
+        buttons.addWidget(self.pick_instance)
+        buttons.addStretch()
+        panel.addLayout(buttons)
         self.instances = QTreeWidget()
         self.instances.setRootIsDecorated(False)
-        self.instances.setSelectionMode(QTreeWidget.SelectionMode.NoSelection)
-        self.instances.setHeaderLabels(["Prism 实例", "Minecraft", "Fabric Loader"])
+        self.instances.setHeaderLabels(["游戏实例", "Minecraft", "Fabric Loader"])
+        self.instances.itemClicked.connect(self._select_mod_instance)
+        self.instances.itemActivated.connect(self._select_mod_instance)
         header = self.instances.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
@@ -643,17 +748,50 @@ class Window(QMainWindow):
         panel.addWidget(self.instances)
         self.tabs.addWidget(mod)
 
-    def _update_mod(self) -> None:
-        if self.update_job or self.simulated:
+    def _pick_mod_directory(self) -> None:
+        directory = QFileDialog.getExistingDirectory(self, "选择实例或游戏目录")
+        if directory:
+            self.instances.clearSelection()
+            self._inspect_mod_directory(Path(directory))
+
+    def _select_mod_instance(self, item: QTreeWidgetItem) -> None:
+        self._inspect_mod_directory(Path(item.data(0, Qt.ItemDataRole.UserRole)))
+
+    def _inspect_mod_directory(self, directory: Path) -> None:
+        if self.update_job or self.simulated or self.closing:
             return
-        self.mod_status.setText("正在检查文件…")
-        self.update_job = self.worker.submit(asyncio.to_thread, review, self.plan)
+        self.mod_directory = directory
+        self.plan = None
+        self._update_mod()
+
+    def _update_mod(self) -> None:
+        if self.update_job or self.simulated or self.closing:
+            return
+        if self.plan:
+            question = QMessageBox(self)
+            question.setWindowTitle("确认安装到此实例")
+            question.setTextFormat(Qt.TextFormat.PlainText)
+            question.setText(f"{self.plan.label}\n{self.plan.target.parent}")
+            question.setInformativeText(
+                "将备份要替换的文件。共用此目录的游戏配置都会加载这些 Mod。\n"
+                + "\n".join(change.target.name for change in self.plan.changes)
+            )
+            question.setStandardButtons(
+                QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel
+            )
+            question.setDefaultButton(QMessageBox.StandardButton.Cancel)
+            if question.exec() != QMessageBox.StandardButton.Ok or self.closing:
+                return
+        self.mod_status.setText("正在安装并校验…" if self.plan else "正在检查文件…")
+        self.update_job = self.worker.submit(
+            asyncio.to_thread, review, self.plan, self.mod_directory
+        )
 
     def _save_settings(self) -> None:
         if self._save_current_profile():
             self.pages.setCurrentIndex(0)
             self.issue = ""
-            if self.profile.provider == "local" or self.api_key_edit.text() == self.saved_key:
+            if self._credential_saved:
                 self.statusBar().showMessage("配置已保存", 2500)
 
     def _build_logs_tab(self) -> None:
@@ -718,10 +856,7 @@ class Window(QMainWindow):
             c_idx = self.cognitive_combo.findData(profile.cognitive_mode)
             if c_idx >= 0:
                 self.cognitive_combo.setCurrentIndex(c_idx)
-            self.api_key_edit.setText(
-                "" if profile.provider == "local" else load_api_key(profile.provider)
-            )
-            self.saved_key = self.api_key_edit.text()
+            self._sync_api_key()
             self.gguf_edit.setText(profile.gguf_path)
             self.llama_server_edit.setText(profile.llama_server_path)
             self.manual.setChecked(profile.manual)
@@ -757,24 +892,54 @@ class Window(QMainWindow):
                 c_idx = self.cognitive_combo.findData(preset.default_cognitive_mode)
                 if c_idx >= 0:
                     self.cognitive_combo.setCurrentIndex(c_idx)
-                self.api_key_edit.setText("" if kind == "local" else load_api_key(kind))
-                self.saved_key = self.api_key_edit.text()
+                self._sync_api_key()
             finally:
                 self._loading_form = False
             self._mark_dirty()
         self._update_provider_field_states()
+
+    def _on_base_url_changed(self) -> None:
+        if not self._loading_form:
+            self._sync_api_key(editing=self.base_url_edit.hasFocus())
+            self.test_result_label.clear()
+            self._mark_dirty()
+
+    def _sync_api_key(self, *, editing: bool = False) -> None:
+        provider = self.provider_combo.currentData() or "local"
+        url = self.base_url_edit.text().strip()
+        account = key_account(provider, url)
+        if account is None or account != self._key_account:
+            # Invalidate the old secret immediately, including the line edit's
+            # undo history. Avoid querying the OS keyring on every keystroke.
+            self._key_account = account
+            self._key_pending = account is not None
+            self.saved_key = ""
+            self.api_key_edit.setText("")
+        if self._key_pending and not editing:
+            self._key_pending = False
+            if not self.api_key_edit.text():
+                self.saved_key = load_api_key(provider, url)
+                self.api_key_edit.setText(self.saved_key)
 
     def _update_provider_field_states(self) -> None:
         kind = self.provider_combo.currentData() or "local"
         is_local = kind == "local"
         for field in (self.api_key_edit, self.model_edit, self.base_url_edit):
             self.model_form.setRowVisible(field, not is_local)
+        self.model_form.setRowVisible(self.local_models, is_local)
         for row in (self.gguf_row, self.llama_row):
             self.model_form.setRowVisible(row, is_local)
         self.model_note.setText(
-            "首次启动会自动查找本机文件。选好一次，之后可直接启动。"
+            language(
+                "可下载推荐模型、导入已有 GGUF，或在供应商列表选择在线服务。也可以稍后设置。",
+                "Download, import a GGUF or choose an online provider. You can skip this step.",
+            )
             if is_local
-            else "切换供应商后，请核对模型名称和服务地址。密钥仅保存在本机钥匙串。"
+            else language(
+                "密钥按供应商和服务地址分别保存。首次升级后请核对地址并重新填写密钥。",
+                "Keys are saved per provider and URL. After upgrading, check the URL "
+                "and re-enter your key.",
+            )
         )
         self.cost_note.setText(
             "启动时会自动检查本地模型，无需提前测试。"
@@ -791,6 +956,7 @@ class Window(QMainWindow):
             model=self.model_edit.text().strip(),
             base_url=self.base_url_edit.text().strip(),
             cognitive_mode=self.cognitive_combo.currentData() or "lightweight",
+            model_directory=self.profile.model_directory,
             gguf_path=self.gguf_edit.text().strip() or "models/Qwen3.5-4B-Q4_K_M.gguf",
             llama_server_path=self.llama_server_edit.text().strip(),
             manual=self.manual.isChecked(),
@@ -812,14 +978,8 @@ class Window(QMainWindow):
     def _save_current_profile(self) -> LauncherProfile | None:
         profile = self._collect_profile()
         try:
-            if profile.provider == "local":
-                if not profile.llama_server_path:
-                    detect_local(profile)
-                if not valid_file(profile.gguf_path) or not valid_file(
-                    profile.llama_server_path, True
-                ):
-                    raise ValueError("请选择有效的 GGUF 和 llama-server")
-                self.llama_server_edit.setText(profile.llama_server_path)
+            if profile.provider != "local" and not profile.base_url:
+                raise ValueError("请填写并确认模型服务地址。")
             build_settings(profile)
             save_profile(profile)
         except (OSError, ValueError) as exc:
@@ -828,11 +988,14 @@ class Window(QMainWindow):
             self.pages.setCurrentIndex(1)
             self.tabs.setCurrentIndex(0)
             return None
-        if (
-            profile.provider != "local"
-            and self.api_key_edit.text() != self.saved_key
-            and not store_api_key(profile.provider, self.api_key_edit.text())
-        ):
+        self._sync_api_key()
+        changed = self.api_key_edit.text() != self.saved_key
+        self._credential_saved = (
+            profile.provider == "local"
+            or not (changed or pending_api_key(profile.provider, profile.base_url))
+            or store_api_key(profile.provider, self.api_key_edit.text(), profile.base_url)
+        )
+        if not self._credential_saved:
             self.statusBar().showMessage("钥匙串不可用，密钥更改仅在本次运行中生效。", 9000)
         else:
             self.saved_key = self.api_key_edit.text()
@@ -848,16 +1011,52 @@ class Window(QMainWindow):
             self.dirty_banner.setVisible(True)
             self.restart_button.setEnabled(True)
 
+    def _model_directory(self, directory: str) -> None:
+        self.profile.model_directory = directory
+        self._persist_model()
+
+    def _persist_model(self) -> None:
+        # Leave pending edits and the user's chosen online provider untouched.
+        try:
+            save_profile(self.profile)
+        except (OSError, ValueError):
+            self.statusBar().showMessage(
+                language("模型设置未保存", "Model settings not saved"), 9000
+            )
+
+    def _select_model(self, filename: str) -> None:
+        self.gguf_edit.setText(filename)
+        self.profile.gguf_path = filename
+        self.model_paths = None
+        self._persist_model()
+
+    def _model_ready(self, profile: LauncherProfile) -> bool:
+        if profile.provider != "local":
+            return True
+        try:
+            selected = model_path(profile.gguf_path)
+            if selected == self.local_models.store.target:
+                ready = self.local_models.ready()
+            else:
+                ready = valid_file(profile.gguf_path)
+            return ready and valid_file(profile.llama_server_path, True)
+        except (OSError, ValueError, RuntimeError):
+            # An incomplete ~user prefix may be present while editing the engine field.
+            return False
+
     def _browse_gguf(self) -> None:
         selected, _ = QFileDialog.getOpenFileName(
-            self, "选择本地 GGUF 模型", str(ROOT / "models"), "GGUF (*.gguf);;All (*)"
+            self,
+            language("选择本地模型", "Choose local model"),
+            str(self.local_models.store.directory),
+            "GGUF (*.gguf)",
         )
         if selected:
-            self.gguf_edit.setText(selected)
+            self.local_models.start("import_model", Path(selected))
 
     def _browse_llama_server(self) -> None:
         selected, _ = QFileDialog.getOpenFileName(
-            self, "选择 llama-server 可执行文件", str(ROOT), "All (*)"
+            self, language("选择 llama-server", "Choose llama-server"), str(Path.home()), "All (*)"
         )
         if selected:
             self.llama_server_edit.setText(selected)
@@ -865,6 +1064,13 @@ class Window(QMainWindow):
     def _on_test_model_clicked(self) -> None:
         profile = self._save_current_profile()
         if profile is None:
+            return
+        if not self._model_ready(profile):
+            self.test_result_label.setText(
+                language(
+                    "请先下载、导入或完成校验。", "Finish download, import or verification first."
+                )
+            )
             return
         key = self.api_key_edit.text().strip()
         try:
@@ -883,7 +1089,9 @@ class Window(QMainWindow):
         self._probe = asyncio.current_task()
         try:
             return await check_model_connection(
-                cfg, api_key_override=key or None, timeout=90 if cfg.provider == "local" else 15
+                cfg,
+                api_key_override=key or None,
+                timeout=LOCAL_PROBE_TIMEOUT if cfg.provider == "local" else 15,
             )
         finally:
             self._probe = None
@@ -902,6 +1110,9 @@ class Window(QMainWindow):
         self.issue = ""
         profile = self._save_current_profile()
         if profile is None:
+            return
+        if not self._model_ready(profile):
+            self._navigate(2)
             return
         world = None
         if not profile.manual:
@@ -1038,12 +1249,32 @@ class Window(QMainWindow):
             self.command = self.worker.submit(operation, *args)
 
     def refresh(self) -> None:
+        if self.migration_job and self.migration_job.done():
+            if self.migration_job.exception():
+                message = language(
+                    "导入失败。请检查旧项目中的记忆文件、目录权限和磁盘空间。",
+                    "Import failed. Check the project, memory files, permissions and disk space.",
+                )
+            else:
+                count, skipped = self.migration_job.result()
+                message = language(
+                    f"已导入 {count} 个文件，跳过已有的 {skipped} 个文件。",
+                    f"Imported {count} files. Skipped {skipped} existing files.",
+                )
+            self.memory_note.setText(message)
+            self.migration_job = None
+        self.local_models.refresh(bool(self.live_config or self.model_check_future or self.command))
+        self.import_button.setEnabled(self.local_models.job is None)
         if self.parent_pid and os.getppid() != self.parent_pid and not self.closing:
             self.close()
         if self.inventory_job and self.inventory_job.done():
             if not self.inventory_job.exception():
                 for row in self.inventory_job.result():
-                    QTreeWidgetItem(self.instances, row.rsplit("  ·  ", 2))
+                    item = QTreeWidgetItem(
+                        self.instances, [row.root.name, row.mc, row.loader or "无 Fabric"]
+                    )
+                    item.setData(0, Qt.ItemDataRole.UserRole, str(row.root))
+                    item.setToolTip(0, str(row.game))
             self.inventory_job = None
         if self.update_job and self.update_job.done():
             try:
@@ -1052,12 +1283,14 @@ class Window(QMainWindow):
             except Exception as exc:
                 self.mod_status.setText(f"检查失败：{exc}")
                 self.plan = None
-            self.update_button.setText("备份并更新" if self.plan else "重新检查")
+            self.update_button.setText("安装或修复" if self.plan else "重新检查")
             self.navigation.button(4).setText("  客户端 Mod  •" if self.plan else "  客户端 Mod")
             self.update_job = None
         if self.closing is not None:
             if (
-                not self.update_job
+                not self.local_models.job
+                and not self.migration_job
+                and not self.update_job
                 and not self.inventory_job
                 and self.closing.done()
                 and (self.refreshing is None or self.refreshing.done())
@@ -1158,7 +1391,11 @@ class Window(QMainWindow):
     def render(self, status, logs) -> None:
         running = status.lifecycle in {"running", "starting"}
         stopping = status.lifecycle == "stopping"
-        idle = not (running or stopping or self.command or self.model_check_future)
+        idle = not (
+            running or stopping or self.command or self.model_check_future or self.migration_job
+        )
+        if self.memory_import:
+            self.memory_import.setEnabled(idle and status.lifecycle == "idle")
         if running and self.bound_world and self.world != self.bound_world and not self.command:
             if discover_world() != self.bound_world:
                 self.issue = "游戏世界、玩家或局域网端口有变化，请重新启动伙伴。"
@@ -1171,7 +1408,10 @@ class Window(QMainWindow):
             self._log_error = error
             self._render_logs()
         self.client_info_label.setText(self._client_endpoint_text)
-        self.update_button.setEnabled(idle and not self.update_job and not self.simulated)
+        mod_idle = bool(idle and not self.update_job and not self.simulated)
+        self.update_button.setEnabled(mod_idle)
+        self.pick_instance.setEnabled(mod_idle)
+        self.instances.setEnabled(mod_idle)
         self.test_model_button.setEnabled(idle and not self.simulated and self.config is None)
         self.cancel_button.setEnabled(status.lifecycle == "running" and not self.command)
         self.restart_button.setVisible(
@@ -1199,9 +1439,10 @@ class Window(QMainWindow):
         if profile.provider == "local" and not cfg:
             name = model_name(profile.gguf_path)
             paths = (profile.gguf_path, profile.llama_server_path)
-            if paths != self.model_paths:
+            if paths != self.model_paths or time.monotonic() >= getattr(self, "_recheck", 0):
+                self._recheck = time.monotonic() + 1
                 self.model_paths = paths
-                self.local_files_ok = valid_file(paths[0]) and valid_file(paths[1], True)
+                self.local_files_ok = self._model_ready(profile)
 
         view = overview(
             status,
@@ -1212,6 +1453,24 @@ class Window(QMainWindow):
             issue=self.issue,
             bridge_error=self.bridge_error,
         )
+        if view.page == 2 and not self.simulated:
+            view = replace(
+                view,
+                title=language("选择模型", "Choose a model"),
+                hint=language(
+                    "下载推荐模型、导入已有文件，或选择在线服务。也可稍后设置。",
+                    "Download a model, import a GGUF or use an online provider. Set up anytime.",
+                ),
+                fix=language("配置模型", "Model settings"),
+            )
+        # The queued code can arrive after the worker took this frame's snapshot.
+        # Clear it only when the live login prompt has ended.
+        if (
+            not self.sign_in.isHidden()
+            and self.worker.controller.get_status().auth != "device_login"
+        ):
+            self.sign_in.clear()
+            self.sign_in.hide()
         self.status.setText(view.title)
         self.details.setText(view.hint)
         self.resolution = view.page
@@ -1268,6 +1527,7 @@ class Window(QMainWindow):
         event.ignore()
         if self.closing is None:
             self.setEnabled(False)
+            self.local_models.shutdown()
             self.closing = self.worker.submit(self._shutdown)
 
 
@@ -1276,13 +1536,16 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--mock", action="store_true")
     mode.add_argument("--config", type=Path, help="Start a real session from a settings file")
-    parser.add_argument("--edition", choices=("full", "lite"), default="full")
+    parser.add_argument(
+        "--edition", choices=("full", "lite"), default="desktop", help=argparse.SUPPRESS
+    )
     args = parser.parse_args()
-    load_dotenv(ROOT / ".env")
+    if not frozen():
+        load_dotenv(ROOT / ".env")
     config = load_settings(args.edition, args.config, {}) if args.config else None
     app = QApplication(sys.argv[:1])
     app.setApplicationName("MineCompanion")
-    bundle_icon = os.getenv("MINECOMPANION_ICON")
+    bundle_icon = None if frozen() else os.getenv("MINECOMPANION_ICON")
     app.setWindowIcon(
         QIcon(bundle_icon) if bundle_icon else QIcon(QPixmap.fromImage(render_icon(256)))
     )
