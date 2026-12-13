@@ -16,6 +16,7 @@ from ..models import ModelError
 from ..providers import normalize_provider, validate_base_url
 from .blueprint import PALETTE
 from .design import Part, Recipe, compile_recipe
+from .knowledge import guides
 
 # USD per million tokens, peak rates checked 2026-12-13. See docs/architect/DEEPSEEK.md.
 _RATES = {
@@ -84,9 +85,18 @@ class ModelConfig:
 
     def rates(self) -> tuple[Decimal, Decimal, Decimal]:
         prices = self.input_usd_per_million, self.output_usd_per_million
-        if self.official() and self.model in _RATES and not any(prices):
+        if (
+            str(self.validate()).rstrip("/")
+            in {"https://api.deepseek.com", "https://api.deepseek.com/v1"}
+            and self.model in _RATES
+        ):
             a, b, c = _RATES[self.model]
-            return Decimal(a), Decimal(b), Decimal(c)
+            if not any(prices):
+                return Decimal(a), Decimal(b), Decimal(c)
+            if not all(type(p) in {int, float} and math.isfinite(p) and p > 0 for p in prices):
+                raise ModelError("请同时填写输入和输出单价，或均留零使用内置估算")
+            incoming = max(Decimal(a), Decimal(str(prices[0])))
+            return incoming, max(Decimal(b), Decimal(str(prices[1]))), incoming
         if not all(type(p) in {int, float} and math.isfinite(p) and p > 0 for p in prices):
             raise ModelError("请先设置自定义服务的每百万输入与输出 Token 美元单价")
         a, b = (Decimal(str(p)) for p in prices)
@@ -258,13 +268,14 @@ def _inline(image: bytes) -> str:
 
 
 def _payload(config: ModelConfig, prompt: str, url: str | None) -> dict:
+    instructions = _GUIDE + "\n" + json.dumps(guides("design", prompt), ensure_ascii=False)
     if config.protocol == "responses":
         content = [{"type": "input_text", "text": prompt}]
         if url:
             content.append({"type": "input_image", "image_url": url, "detail": "low"})
         return dict(
             model=config.model,
-            instructions=_GUIDE,
+            instructions=instructions,
             input=[dict(role="user", content=content)],
             text={"format": {"type": "json_schema", "name": "recipe", "schema": _SCHEMA}},
             reasoning={"effort": config.effort},
@@ -279,7 +290,7 @@ def _payload(config: ModelConfig, prompt: str, url: str | None) -> dict:
         messages=[
             {
                 "role": "system",
-                "content": _GUIDE + " Use the measure tool schema for your final JSON.",
+                "content": instructions + " Use the measure tool schema for your final JSON.",
             },
             {"role": "user", "content": content},
         ],

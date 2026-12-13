@@ -413,3 +413,20 @@ async def test_pacing_reserves_non_overlapping_slots(monkeypatch, mock_pacing):
     for _ in range(3):
         await mock_pacing()
     assert delays == [0, 0.25, 0.5]
+
+
+@pytest.mark.parametrize("provider", ["deepseek", "openai_compatible"])
+def test_known_service_rates_cannot_undercut_local_floor(provider):
+    config = replace(
+        CFG,
+        provider=provider,
+        budget_usd=0.0001,
+        input_usd_per_million=0.0001,
+        output_usd_per_million=0.0001,
+    )
+    assert config.rates()[:2] == CFG.rates()[:2]
+    meter = model._Meter(config)
+    payload = model._payload(config, "现代别墅", None)
+    assert "现代立面" in payload["instructions"]
+    with pytest.raises(ModelError, match="预算"):
+        meter.reserve(payload, None)
