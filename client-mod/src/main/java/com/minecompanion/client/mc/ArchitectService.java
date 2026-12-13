@@ -28,6 +28,9 @@ final class ArchitectService {
     }
 
     record Column(int y, String block, String biome, boolean guarded) {}
+    record Profile(int y, String ground, String biome, boolean guarded, int top, String visible,
+                   Integer canopy, Integer water, boolean entity, List<String> cover,
+                   String groundState, String below) {}
     record Cell(String state, boolean guarded, boolean blockEntity, int blockLight, int skyLight) {}
     record Change(Pos pos, String before, String after) {}
 
@@ -39,6 +42,7 @@ final class ArchitectService {
         Pos player();
         boolean canWrite();
         Column surface(int x, int z); // null iff unknown
+        default Profile profile(int x, int z) { return null; }
         Cell read(Pos pos);           // null iff unknown
         boolean replace(Change change);
     }
@@ -61,6 +65,7 @@ final class ArchitectService {
         final Bounds bounds;
         final int count;
         final Map<Pos, String> placed = new HashMap<>();
+        final Map<Pos, String> originals = new HashMap<>();
         final Set<Pos> removed = new HashSet<>();
         boolean undo;
         boolean restored;
@@ -79,6 +84,7 @@ final class ArchitectService {
                 removed.add(change.pos);
             } else {
                 placed.put(change.pos, change.after);
+                if (!change.before.equals("air")) originals.put(change.pos, change.before);
             }
         }
     }
@@ -119,10 +125,12 @@ final class ArchitectService {
         plan.restored = true;
         for (var change : receipt.changes()) {
             String block = receipt.rollback() ? change.before : change.after;
-            check(plan.bounds.contains(change.pos) && MATERIALS.contains(block),
+            String original = receipt.rollback() ? change.after : change.before;
+            check(plan.bounds.contains(change.pos) && allowed(original, block),
                     409, "invalid_journal");
             if (receipt.rollback()) {
                 check(block.equals(plan.placed.get(change.pos)) && !plan.removed.contains(change.pos)
+                                && original.equals(plan.originals.getOrDefault(change.pos, "air"))
                                 && ownership.get(plan.dimension).get(change.pos) == plan,
                         409, "invalid_journal");
             } else {
@@ -148,7 +156,13 @@ final class ArchitectService {
                 "mangrove", "cherry", "bamboo", "pale_oak", "crimson", "warped")) {
             names.add(wood + "_planks");
         }
+        ArchitectStates.extend(names);
         return Set.copyOf(names);
+    }
+
+    private static boolean allowed(String original, String target) {
+        return ArchitectStates.original(original) && (MATERIALS.contains(target)
+                || (target.equals("air") && ArchitectStates.COVER.contains(original)));
     }
 
     private static int number(JsonElement elem) {
@@ -196,10 +210,13 @@ final class ArchitectService {
             var restored = plans.values().stream().filter(plan -> plan.restored
                             && plan.dimension.equals(view.dimension()))
                     .map(plan -> plan.id).sorted().toList();
-            return Map.of("world", world, "saveKey", saveKey, "dimension", view.dimension(),
+            var info = new HashMap<String, Object>(Map.of(
+                    "world", world, "saveKey", saveKey, "dimension", view.dimension(),
                     "player", view.player().vector(), "min_y", view.minY(), "max_y", view.maxY(),
                     "can_write", view.canWrite() && journalReady, "data_version", view.dataVersion(),
-                    "materials", new TreeSet<>(MATERIALS), "resumed_plans", restored);
+                    "materials", new TreeSet<>(MATERIALS), "resumed_plans", restored));
+            info.put("terrain", 2);
+            return info;
         }
         check(view.dimension().equals(text(data.get("dimension"))), 409, "dimension_changed");
         return switch (path) {
@@ -211,7 +228,13 @@ final class ArchitectService {
     }
 
     private Map<String, ?> survey(JsonObject data, World view) {
-        fields(data, "world", "dimension", "x", "z", "width", "depth");
+        boolean profile = data.has("detail");
+        if (profile) {
+            fields(data, "world", "dimension", "x", "z", "width", "depth", "detail");
+            check(number(data.get("detail")) == 2, 400, "unknown_survey_version");
+        } else {
+            fields(data, "world", "dimension", "x", "z", "width", "depth");
+        }
         int x = number(data.get("x")), z = number(data.get("z"));
         int width = number(data.get("width")), depth = number(data.get("depth"));
         check(width > 0 && depth > 0 && (long) width * depth <= 16641, 400, "survey_size");
@@ -220,6 +243,13 @@ final class ArchitectService {
         var columns = new ArrayList<List<?>>();
         for (int i = x; i < x + width; i++) {
             for (int k = z; k < z + depth; k++) {
+                if (profile) {
+                    Profile v = view.profile(i, k);
+                    if (v != null) columns.add(java.util.Arrays.asList(
+                            i, v.y, k, v.ground, v.biome, v.guarded, v.top, v.visible,
+                            v.canopy, v.water, v.entity, v.cover, v.groundState, v.below));
+                    continue;
+                }
                 Column top = view.surface(i, k);
                 if (top != null) {
                     columns.add(List.of(i, top.y, k, top.block, top.biome, top.guarded));
@@ -301,12 +331,13 @@ final class ArchitectService {
             check(bounds.contains(pos), 409, "outside_plan");
             check(seen.add(pos), 400, "duplicate_position");
             String before = text(row.get(3)), after = text(row.get(4));
-            if (seen.size() == 1) undo = after.equals("air");
-            check(undo ? after.equals("air") && MATERIALS.contains(before)
-                            : before.equals("air") && MATERIALS.contains(after),
+            if (seen.size() == 1) undo = allowed(after, before);
+            check(undo ? allowed(after, before) : allowed(before, after),
                     400, "invalid_transition");
             String owner = plan.placed.get(pos);
             if (owner != null) {
+                check(plan.originals.getOrDefault(pos, "air").equals(undo ? after : before),
+                        409, "original_conflict");
                 check(ownership.get(plan.dimension).get(pos) == plan, 409, "ownership_conflict");
             }
             check(undo ? before.equals(owner) : !plan.undo && (owner == null || after.equals(owner)),

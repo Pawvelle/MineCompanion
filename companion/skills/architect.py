@@ -2,6 +2,7 @@
 
 from pydantic import Field
 
+from ..architect.terrain_states import transition
 from ..registry import Skill, SkillContext, SkillRegistry
 from ..schemas import SkillResult, StrictModel
 
@@ -15,8 +16,9 @@ class Batch(StrictModel):
 async def apply_batch(context: SkillContext, params: Batch) -> SkillResult:
     context.check_cancelled()
     x, y, z, a, b, c = params.bounds
+    palette = getattr(context.game, "materials", frozenset())
     if any(
-        not (x <= i <= a and y <= j <= b and z <= k <= c and (old == "air") != (new == "air"))
+        not (x <= i <= a and y <= j <= b and z <= k <= c and transition(old, new, palette))
         for i, j, k, old, new in params.changes
     ):
         return SkillResult(status="failed", message="批次越界或包含不允许的替换")

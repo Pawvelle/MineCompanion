@@ -5,6 +5,11 @@ import com.minecompanion.client.mc.ArchitectService.Change;
 import com.minecompanion.client.mc.ArchitectService.Column;
 import com.minecompanion.client.mc.ArchitectService.ErrorResponse;
 import com.minecompanion.client.mc.ArchitectService.Pos;
+import com.minecompanion.client.mc.ArchitectService.Profile;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import net.minecraft.SharedConstants;
@@ -92,6 +97,50 @@ final class ArchitectWorld implements ArchitectService.World {
         return new Column(y, name(state), biome, guarded(pos, state));
     }
 
+    public Profile profile(int x, int z) {
+        LevelChunk chunk = loaded(x, z);
+        if (chunk == null) return null;
+        int top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
+        var pos = new BlockPos(x, top, z);
+        if (!level.isInsideBuildHeight(pos)) return null;
+        BlockState visible = chunk.getBlockState(pos);
+        if (visible.isAir()) return null;
+        String biome = chunk.getNoiseBiome(x >> 2, top >> 2, z >> 2).unwrapKey()
+                .map(key -> key.identifier().toString()).orElse("unknown");
+        Integer canopy = null, water = null;
+        boolean protectedArea = false;
+        var cover = new ArrayList<String>(2);
+        // Search only within a loaded column. Gaps below foliage are common. Never treat
+        // a deep water column, modded cover or truncated survey as a buildable soil.
+        for (int y = top; y >= Math.max(minY(), top - 64); y--) {
+            pos = new BlockPos(x, y, z);
+            var state = chunk.getBlockState(pos);
+            if (state.isAir()) continue;
+            String block = name(state);
+            protectedArea |= guarded(pos, state);
+            if (block.endsWith("_leaves") || block.endsWith("_log")
+                    || block.equals("bamboo") || block.equals("mangrove_roots")) {
+                if (canopy == null) canopy = y;
+                continue;
+            }
+            if (block.equals("water") || block.equals("kelp") || block.equals("kelp_plant")
+                    || block.equals("seagrass") || block.equals("tall_seagrass")) {
+                if (water == null) water = y;
+                continue;
+            }
+            String full = describe(state);
+            if (ArchitectStates.COVER.contains(full) && cover.size() < 2) {
+                cover.add(full);
+                continue;
+            }
+            Collections.reverse(cover);
+            var below = y > minY() ? chunk.getBlockState(pos.below()) : null;
+            return new Profile(y, block, biome, protectedArea, top, name(visible), canopy, water,
+                    state.hasBlockEntity(), cover, full, below == null ? "" : describe(below));
+        }
+        return null;
+    }
+
     public Cell read(Pos p) {
         LevelChunk chunk = loaded(p.x(), p.z());
         var pos = new BlockPos(p.x(), p.y(), p.z());
@@ -101,6 +150,18 @@ final class ArchitectWorld implements ArchitectService.World {
                 level.getBrightness(LightLayer.BLOCK, pos), level.getBrightness(LightLayer.SKY, pos));
     }
 
+    private static final Map<String, BlockState> STATES = new ConcurrentHashMap<>();
+
+    private static BlockState resolve(String value) {
+        String path = value.split("\\[", 2)[0];
+        var block = BuiltInRegistries.BLOCK.getOptional(
+                Identifier.fromNamespaceAndPath("minecraft", path)).orElseThrow();
+        for (var state : block.getStateDefinition().getPossibleStates()) {
+            if (describe(state).equals(value)) return state;
+        }
+        return null;
+    }
+
     public boolean replace(Change change) {
         Pos p = change.pos();
         var pos = new BlockPos(p.x(), p.y(), p.z());
@@ -108,13 +169,12 @@ final class ArchitectWorld implements ArchitectService.World {
         if (!canWrite() || chunk == null || !level.isInsideBuildHeight(pos)) return false;
         var before = chunk.getBlockState(pos);
         if (!describe(before).equals(change.before()) || guarded(pos, before)) return false;
-        var target = BuiltInRegistries.BLOCK.getOptional(
-                Identifier.fromNamespaceAndPath("minecraft", change.after())).orElseThrow()
-                .defaultBlockState();
-        if (!describe(target).equals(change.after()) || target.hasBlockEntity()
-                || !target.getProperties().isEmpty() || !target.getFluidState().isEmpty()) return false;
-        // The palette has no dependent shapes. Don't cascade neighbour or shape changes
-        // into cells outside the plan, and never generate drops during conditional undo.
+        // Service validates the finite palette and the signed preimage before resolution.
+        var target = STATES.computeIfAbsent(change.after(), ArchitectWorld::resolve);
+        if (target == null || target.hasBlockEntity() || !target.getFluidState().isEmpty()) {
+            return false;
+        }
+        // Use the exact, approved shape. Don't cascade changes outside the plan or drop items.
         int flags = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS;
         return level.setBlock(pos, target, flags) && chunk.getBlockState(pos).equals(target);
     }

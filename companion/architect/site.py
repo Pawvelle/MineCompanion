@@ -1,70 +1,252 @@
-"""Bounded read-only survey and site selection, in absolute XYZ coordinates."""
+"""Bounded, read-only terrain snapshots and reversible placement plans in absolute XYZ."""
 
+import time
 from collections import Counter
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from functools import cached_property
+from types import MappingProxyType
 from uuid import uuid4
 
 from ..client import GameError
 from ..world import Cell
 from .blueprint import Blueprint, digest
 from .game import FabricGame, World
+from .terrain_states import COVER
 
 GROUND = frozenset(
     "grass_block dirt stone coarse_dirt sand sandstone red_sand gravel "
-    "podzol moss_block terracotta snow_block deepslate".split()
+    "podzol moss_block terracotta snow_block deepslate rooted_dirt "
+    "granite andesite diorite calcite tuff red_sandstone mycelium".split()
 )
 
+XZ = tuple[int, int]
 
-@dataclass(frozen=True)
+
+@dataclass(frozen=True, slots=True)
 class Surface:
     y: int
     ground: str
     biome: str
     guarded: bool
+    surface_y: int | None = None
+    surface: str | None = None
+    canopy_y: int | None = None
+    water_y: int | None = None
+    entity: bool = False
+    cover: tuple[str, ...] = ()
+    ground_state: str = ""
+    below: str = ""
+
+    @property
+    def status(self) -> str:
+        if self.entity:
+            return "block_entity"
+        if self.guarded:
+            return "protected"
+        if self.water_y is not None or self.ground == "water":
+            return "water"
+        if self.canopy_y is not None or self.ground.endswith(("_log", "_leaves")):
+            return "tree"
+        if self.ground in {"dirt_path", "gravel_path", "rail", "powered_rail"}:
+            return "road"
+        if self.ground in {"lava", "powder_snow", "magma_block", "fire", "cactus"}:
+            return "hazard"
+        if self.ground not in GROUND:
+            return "obstacle"
+        if self.surface_y is not None and self.surface_y != self.y + len(self.cover):
+            return "obstacle"
+        if self.cover:
+            if not set(self.cover) <= COVER:
+                return "obstacle"
+            if len(self.cover) == 2:
+                lower, upper = self.cover
+                if "half=lower" not in lower or lower.replace("lower", "upper") != upper:
+                    return "obstacle"
+            elif "half=" in self.cover[0] or len(self.cover) > 2:
+                return "obstacle"
+            return "cover"
+        return "ground"
+
+
+def neighbors(x: int, z: int) -> tuple[XZ, ...]:
+    return (x - 1, z), (x + 1, z), (x, z - 1), (x, z + 1)
 
 
 @dataclass(frozen=True)
 class Survey:
     world: World
-    columns: dict[tuple[int, int], Surface]
+    columns: dict[XZ, Surface]
     radius: int
+    sampled_at: float | None = None
+    source: str = "provided"
+    cached_tiles: int = 0
 
     @property
+    def bounds(self) -> tuple[int, int, int, int]:
+        x, _, z = self.world.player
+        r = self.radius
+        return x - r, z - r, x + r, z + r
+
+    def status(self, x: int, z: int) -> str:
+        c = self.columns.get((x, z))
+        return c.status if c else "unknown"
+
+    def slope(self, x: int, z: int) -> int | None:
+        c = self.columns.get((x, z))
+        if not c:
+            return None
+        return max(
+            (abs(n.y - c.y) for p in neighbors(x, z) if (n := self.columns.get(p))),
+            default=None,
+        )
+
+    def heightmap(self, kind: str = "ground", step: int = 8) -> list[list[int | None]]:
+        """Sample X across rows, Z down. Nulls remain unknown or absent; no interpolation."""
+        if type(step) is not int or not 1 <= step <= 257:
+            raise ValueError("高度图步幅越界")
+        if kind not in {"ground", "surface", "canopy", "water", "slope", "water_floor"}:
+            raise ValueError("未知高度图")
+
+        def sample(x, z):
+            c = self.columns.get((x, z))
+            if not c:
+                return None
+            if kind == "ground":
+                return c.y
+            if kind == "surface":
+                return c.surface_y if c.surface_y is not None else c.y
+            if kind == "water_floor":
+                return c.y if c.water_y is not None else None
+            if kind == "slope":
+                return self.slope(x, z)
+            return c.water_y if kind == "water" else c.canopy_y
+
+        a, b, u, v = self.bounds
+        return [[sample(x, z) for x in range(a, u + 1, step)] for z in range(b, v + 1, step)]
+
+    @cached_property
     def stats(self) -> dict:
-        values = list(self.columns.values())
-        ys = [v.y for v in values]
+        ys = [v.y for v in self.columns.values()]
+        categories = Counter(c.status for c in self.columns.values())
+        slopes = Counter(self.slope(*p) for p in self.columns)
+        available = {p for p, c in self.columns.items() if c.status in {"ground", "cover"}}
+        largest = regions = 0
+        while available:
+            stack = [available.pop()]
+            regions += 1
+            size = 0
+            while stack:
+                p = stack.pop()
+                size += 1
+                for q in neighbors(*p):
+                    if q in available and abs(self.columns[p].y - self.columns[q].y) <= 1:
+                        available.remove(q)
+                        stack.append(q)
+            largest = max(largest, size)
         return dict(
             known=len(ys),
             unknown=(2 * self.radius + 1) ** 2 - len(ys),
-            protected=sum(c.guarded for c in values),
-            elevation=(min(ys), max(ys)),
-            water=sum(c.ground == "water" for c in values),
-            biomes=dict(Counter(c.biome for c in values)),
+            protected=sum(c.guarded or c.entity for c in self.columns.values()),
+            elevation=(min(ys), max(ys)) if ys else None,
+            water=sum(c.water_y is not None or c.ground == "water" for c in self.columns.values()),
+            biomes=dict(Counter(c.biome for c in self.columns.values()).most_common(16)),
+            surfaces=dict(Counter(c.ground for c in self.columns.values()).most_common(16)),
+            categories=dict(categories),
+            known_chunks=len({(x >> 4, z >> 4) for x, z in self.columns}),
+            cliffs=sum(n for grade, n in slopes.items() if grade is not None and grade >= 4),
+            max_slope=max((v for v in slopes if v is not None), default=None),
+            largest_walkable=largest,
+            regions=regions,
+            bounds=self.bounds,
+            version=self.world.terrain,
+            sampled_at=self.sampled_at,
+            source=self.source,
+            cached_tiles=self.cached_tiles,
         )
 
 
-async def survey(game: FabricGame, radius: int = 128) -> Survey:
-    if not 1 <= radius <= 128:
+class SurveyCache:
+    """Opt-in, short-lived tiles for repeated planning. Never used by execution."""
+
+    def __init__(self) -> None:
+        self.tiles: dict[tuple, tuple[float, dict[XZ, Surface]]] = {}
+        self.identity = None
+
+    def invalidate(self, x: int, z: int) -> None:
+        for tile in list(self.tiles):
+            a, b, w, d = tile
+            if a <= x < a + w and b <= z < b + d:
+                self.tiles.pop(tile)
+
+
+def _parse(row: list, world: World) -> tuple[XZ, Surface]:
+    if not isinstance(row, list) or len(row) != (14 if world.terrain == 2 else 6):
+        raise GameError("未知勘测格式")
+    x, y, z, block, biome, guard, *detail = row
+    if (
+        any(type(i) is not int for i in (x, y, z))
+        or not world.floor <= y <= world.ceiling
+        or type(guard) is not bool
+        or not all(isinstance(s, str) and s for s in (block, biome))
+    ):
+        raise GameError("无效勘测列")
+    if not detail:
+        return (x, z), Surface(y, block, biome, guard)
+    top, visible, tree, water, entity, cover, ground, below = detail
+    if (
+        type(top) is not int
+        or not y <= top <= world.ceiling
+        or any(k is not None and (type(k) is not int or not y < k <= top) for k in (tree, water))
+        or type(entity) is not bool
+        or not isinstance(cover, list)
+        or not all(isinstance(s, str) for s in (visible, ground, below, *cover))
+        or ground.split("[")[0] != block
+    ):
+        raise GameError("无效地表状态")
+    return (x, z), Surface(
+        y, block, biome, guard, top, visible, tree, water, entity, tuple(cover), ground, below
+    )
+
+
+async def survey(
+    game: FabricGame, radius: int = 128, *, cache: SurveyCache | None = None
+) -> Survey:
+    if type(radius) is not int or not 1 <= radius <= 128:
         raise ValueError("勘测半径越界")
     world = await game.info()
     px, _, pz = world.player
+    cache = cache or SurveyCache()
+    identity = game, world.identity, world.player, world.terrain, radius, game.terrain_epoch
+    if cache.identity != identity:
+        cache.tiles.clear()
+        cache.identity = identity
     columns = {}
+    stamp = time.time()
+    reused = 0
     for x in range(px - radius, px + radius + 1, 128):
         for z in range(pz - radius, pz + radius + 1, 128):
-            data = await game.call(
-                "survey",
-                x=x,
-                z=z,
-                width=min(128, px + radius + 1 - x),
-                depth=min(128, pz + radius + 1 - z),
-            )
-            for i, y, k, b, biome, guard in data["columns"]:
-                if type(guard) is not bool or (i, k) in columns:
-                    raise GameError("无效勘测列")
-                columns[i, k] = Surface(y, b, biome, guard)
+            w, d = min(128, px + radius + 1 - x), min(128, pz + radius + 1 - z)
+            key = x, z, w, d
+            now = time.time()
+            if key in cache.tiles and 0 <= now - cache.tiles[key][0] <= 5:
+                cached_at, tile = cache.tiles[key]
+                stamp = min(stamp, cached_at)
+                reused += 1
+            else:
+                params = {"detail": 2} if world.terrain == 2 else {}
+                data = await game.call("survey", x=x, z=z, width=w, depth=d, **params)
+                tile = {}
+                for row in data["columns"]:
+                    p, c = _parse(row, world)
+                    if p in tile or not (x <= p[0] < x + w and z <= p[1] < z + d):
+                        raise GameError("勘测坐标越界或重复")
+                    tile[p] = c
+                cache.tiles[key] = now, tile
+            columns.update(tile)
     if not columns:
         raise GameError("场地未加载")
-    return Survey(world, columns, radius)
+    return Survey(world, columns, radius, stamp, "fabric/26.1", reused)
 
 
 def translate(p: Cell, offset: Cell) -> Cell:
@@ -77,36 +259,100 @@ class Plan:
     world: World
     origin: Cell
     stats: dict
-    ground: dict[Cell, str]
+    ground: Mapping[Cell, str]
     nonce: str
     first_world: str = ""
+    turns: int = 0
+    foundation: Mapping[Cell, str] = field(default_factory=dict)
+    approach: Mapping[Cell, str] = field(default_factory=dict)
+    originals: Mapping[Cell, str] = field(default_factory=dict)
+    witnesses: Mapping[Cell, str] = field(default_factory=dict)
 
-    @property
+    def __post_init__(self) -> None:
+        if type(self.turns) is not int or not 0 <= self.turns < 4:
+            raise ValueError("朝向越界")
+        for name in ("ground", "foundation", "approach", "originals", "witnesses"):
+            object.__setattr__(self, name, MappingProxyType(dict(getattr(self, name))))
+
+    @cached_property
     def bounds(self) -> tuple[int, ...]:
-        return self.origin + translate(self.origin, tuple(n - 1 for n in self.blueprint.size))
+        w, h, d = self.blueprint.size
+        if self.turns % 2:
+            w, d = d, w
+        low = list(self.origin)
+        high = list(translate(self.origin, (w - 1, h - 1, d - 1)))
+        for positions in (self.foundation, self.approach):
+            for p in positions:
+                for i in range(3):
+                    low[i] = min(low[i], p[i])
+                    high[i] = max(high[i], p[i])
+        return tuple(low + high)
 
-    @property
+    @cached_property
     def key(self) -> str:
-        return digest(
-            [
-                self.original_identity,
-                self.bounds,
-                self.blueprint.version,
-                self.nonce,
-                sorted(self.ground.items()),
-                "air-only-bottom-up-v1",
+        data = [
+            self.original_identity,
+            self.bounds,
+            self.blueprint.version,
+            self.nonce,
+            sorted(self.ground.items()),
+            "air-only-bottom-up-v1",
+        ]
+        if self.turns or self.foundation or self.approach or self.originals:
+            data[-1] = [
+                "terrain-cas-v2",
+                self.origin,
+                self.turns,
+                sorted(self.foundation.items()),
+                sorted(self.approach.items()),
+                sorted(self.originals.items()),
             ]
-        )
+        if self.witnesses:
+            data.append(sorted(self.witnesses.items()))
+        return digest(data)
 
     def approval(self, rollback: bool = False) -> str:
         return digest([self.key, self.world.identity, "rollback" if rollback else "build"])
 
-    def targets(self) -> dict[Cell, str]:
-        return {translate(p, self.origin): b for p, b in self.blueprint.blocks.items()}
+    def original(self, p: Cell) -> str:
+        return self.originals.get(p, "air")
 
-    @property
+    def targets(self) -> dict[Cell, str]:
+        bp = self.blueprint.transform(self.turns) if self.turns else self.blueprint
+        result = {translate(p, self.origin): b for p, b in bp.blocks.items()}
+        for extra in (self.foundation, self.approach):
+            if not result.keys().isdisjoint(extra):
+                raise GameError("地形适配与原建筑重叠")
+            result.update(extra)
+        if not result.keys() >= self.originals.keys():
+            raise GameError("原状态超出批准目标")
+        return result
+
+    def diff(self) -> dict[Cell, tuple[str, str]]:
+        return {
+            p: (original, target)
+            for p, target in self.targets().items()
+            if (original := self.original(p)) != target
+        }
+
+    def preview(self) -> Blueprint:
+        if not (self.turns or self.approach or self.foundation):
+            return self.blueprint
+        x, y, z, u, v, w = self.bounds
+        blocks = {translate(p, (-x, -y, -z)): b for p, b in self.targets().items()}
+        return Blueprint(
+            self.blueprint.name, self.blueprint.method, blocks, (u - x + 1, v - y + 1, w - z + 1)
+        )
+
+    @cached_property
     def count(self) -> int:
-        return len(self.blueprint.blocks) - self.blueprint.materials.get("air", 0)
+        if self.originals:
+            return sum(self.original(p) != b for p, b in self.targets().items())
+        return (
+            len(self.blueprint.blocks)
+            - self.blueprint.materials.get("air", 0)
+            + sum(b != "air" for group in (self.foundation, self.approach) for b in group.values())
+        )
 
     @property
     def original_identity(self) -> tuple[str, str, str]:
@@ -119,6 +365,11 @@ class Plan:
             stats=self.stats,
             ground=[[*p, b] for p, b in self.ground.items()],
             nonce=self.nonce,
+            turns=self.turns,
+            foundation=[[*p, b] for p, b in self.foundation.items()],
+            approach=[[*p, b] for p, b in self.approach.items()],
+            originals=[[*p, b] for p, b in self.originals.items()],
+            witnesses=[[*p, b] for p, b in self.witnesses.items()],
             key=self.key,
         )
 
@@ -132,6 +383,11 @@ class Plan:
             {(x, y, z): b for x, y, z, b in data["ground"]},
             data["nonce"],
             data["identity"][0],
+            data.get("turns", 0),
+            {(x, y, z): b for x, y, z, b in data.get("foundation", ())},
+            {(x, y, z): b for x, y, z, b in data.get("approach", ())},
+            {(x, y, z): b for x, y, z, b in data.get("originals", ())},
+            {(x, y, z): b for x, y, z, b in data.get("witnesses", ())},
         )
         if (
             list(plan.original_identity) != data["identity"]
@@ -145,6 +401,10 @@ class Plan:
 
 def locate(bp: Blueprint, site: Survey) -> Plan:
     """Integral masks for obstacles and height discontinuities. Prefer an open foreground."""
+    if site.world.terrain >= 2:
+        from .terrain import candidates
+
+        return candidates(bp, site, limit=1)[0]
     world = site.world
     px, _, pz = world.player
     w, h, d = bp.size
@@ -170,8 +430,7 @@ def locate(bp: Blueprint, site: Survey) -> Plan:
     def blocked(x, z, c):
         return int(
             c is None
-            or c.guarded
-            or c.ground not in GROUND
+            or c.status != "ground"
             or c.y + h > world.ceiling
             or (abs(x - px) <= 1 and abs(z - pz) <= 1)
         )

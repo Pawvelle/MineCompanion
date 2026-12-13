@@ -32,8 +32,8 @@ import javax.crypto.spec.SecretKeySpec;
  * marker travels with a world. No record in the world can grant a rollback by itself.
  */
 final class ArchitectJournal {
-    private static final long MAX_BYTES = 32L * 1024 * 1024;
-    private static final int MAX_RECORD = 16384;
+    private static final long MAX_BYTES = 128L * 1024 * 1024;
+    private static final int MAX_RECORD = 65536;
     private static final LinkOption NO_FOLLOW = LinkOption.NOFOLLOW_LINKS;
     private final Path marker;
     private final Path secret;
@@ -129,7 +129,8 @@ final class ArchitectJournal {
             require(MessageDigest.isEqual(tail, in.readNBytes(32)));
             length = 32;
             while (length < size) {
-                int n = in.readInt();
+                int format = in.readInt();
+        int n = Math.abs(format);
                 require(n > 0 && n <= MAX_RECORD && length + n + 36L <= size);
                 byte[] body = in.readNBytes(n);
                 tail = sign(signingKey, tail, body);
@@ -180,12 +181,16 @@ final class ArchitectJournal {
         for (int value : record.bounds.max().vector()) out.writeInt(value);
         out.writeInt(record.count);
         out.writeBoolean(record.rollback);
-        out.writeInt(record.changes.size());
+        // v1 (positive count) receipts imply air. Negative counts add the exact preimage.
+        boolean terrain = record.changes.stream().anyMatch(change ->
+                !(record.rollback ? change.after() : change.before()).equals("air"));
+        out.writeInt(terrain ? -record.changes.size() : record.changes.size());
         for (var change : record.changes) {
             out.writeShort(change.pos().x() - min.x());
             out.writeShort(change.pos().y() - min.y());
             out.writeShort(change.pos().z() - min.z());
             out.writeUTF(record.rollback ? change.before() : change.after());
+            if (terrain) out.writeUTF(record.rollback ? change.after() : change.before());
         }
         return bytes.toByteArray();
     }
@@ -197,14 +202,16 @@ final class ArchitectJournal {
         Bounds bounds = new Bounds(min, new Pos(in.readInt(), in.readInt(), in.readInt()));
         int count = in.readInt();
         boolean rollback = in.readBoolean();
-        int n = in.readInt();
+        int format = in.readInt();
+        int n = Math.abs(format);
         require(n >= 1 && n <= 256);
         List<Change> changes = new ArrayList<>(n);
         for (int i = 0; i < n; i++) {
             Pos p = new Pos(min.x() + in.readUnsignedShort(), min.y() + in.readUnsignedShort(),
                     min.z() + in.readUnsignedShort());
             String block = in.readUTF();
-            changes.add(rollback ? new Change(p, block, "air") : new Change(p, "air", block));
+            String original = format < 0 ? in.readUTF() : "air";
+            changes.add(rollback ? new Change(p, block, original) : new Change(p, original, block));
         }
         require(in.read() == -1);
         return new Receipt(plan, dimension, bounds, count, rollback, changes);

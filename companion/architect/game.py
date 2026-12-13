@@ -40,6 +40,7 @@ class World:
     writable: bool
     materials: frozenset[str]
     resumed: frozenset[str] = frozenset()
+    terrain: int = 1
 
     @property
     def identity(self) -> tuple[str, str, str]:
@@ -52,6 +53,8 @@ class FabricGame(HTTPGameClient):
         self.world = world
         self.dimension = ""
         self.inflight: set[str] = set()
+        self.terrain_epoch = 0
+        self.materials: frozenset[str] = frozenset()
 
     async def call(self, kind: str, **params) -> dict:
         payload = {"world": self.world, **params}
@@ -78,6 +81,7 @@ class FabricGame(HTTPGameClient):
         ):
             raise GameError("游戏身份、版本或维度发生变化")
         self.dimension = data["dimension"]
+        self.materials = frozenset(data["materials"])
         return World(
             self.world,
             data["saveKey"],
@@ -86,8 +90,9 @@ class FabricGame(HTTPGameClient):
             data["min_y"],
             data["max_y"],
             data["can_write"] is True,
-            frozenset(data["materials"]),
+            self.materials,
             frozenset(data.get("resumed_plans", [])),
+            data.get("terrain", 1),
         )
 
     async def state(self) -> State:
@@ -123,6 +128,7 @@ class FabricGame(HTTPGameClient):
     async def submit(self, action_id: str, name: str, arguments: dict, timeout: float) -> Action:
         if name != "architect_batch":
             raise GameError("建筑会话禁止其他动作")
+        self.terrain_epoch += 1
         self.inflight.add(action_id)
         try:
             result = await self.call("apply", **arguments)

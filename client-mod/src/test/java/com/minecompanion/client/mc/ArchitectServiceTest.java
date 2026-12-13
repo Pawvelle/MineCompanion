@@ -319,4 +319,63 @@ class ArchitectServiceTest {
         assertEquals("air", mock.read(A).state());
         assertEquals(false, info(service, WORLD).get("can_write"));
     }
+
+    private String exchange(String original, String target) {
+        return "[0,64,0,\"" + original + "\",\"" + target + "\"]";
+    }
+
+    @Test
+    void dryShapeOverCoverRequiresExactSignedPreimageEvenAfterRestart() {
+        String grass = "snow[layers=3]";
+        String step = "stone_brick_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]";
+        mock.blocks.put(A, grass);
+        approve(1);
+        denied("invalid_transition", () -> apply(exchange(grass,
+                step.replace("waterlogged=false", "waterlogged=true"))));
+        denied("block_changed", () -> apply(exchange("snow[layers=1]", step)));
+        apply(exchange(grass, step));
+        apply(exchange(grass, step));
+        assertEquals(step, mock.read(A).state());
+        denied("original_conflict", () -> apply(exchange(step, "air")));
+        denied("original_conflict", () -> apply(exchange("air", step)));
+        service = open(WORLD, owner, SAVE);
+        var resume = request("count", "1");
+        resume.addProperty("resume", true);
+        service.request("/authorize", resume, mock);
+        denied("original_conflict", () -> apply(exchange(step, "short_grass")));
+        apply(exchange(step, grass));
+        apply(exchange(step, grass));
+        assertEquals(grass, mock.read(A).state());
+        assertEquals(2, mock.writes);
+        assertEquals(List.of(PLAN), info(open(WORLD, owner, SAVE), WORLD).get("resumed_plans"));
+    }
+
+    @Test
+    void removalOnlyCoversWhitelistedVegetationAndCannotMintPlants() {
+        approve(2);
+        denied("ownership_conflict", () -> apply(exchange("air", "dandelion")));
+        denied("invalid_transition", () -> apply(exchange("grass_block[snowy=false]", "air")));
+        denied("invalid_transition", () -> apply(exchange("chest", "stone")));
+        denied("invalid_transition", () -> apply(exchange("water", "stone")));
+        denied("invalid_transition", () -> apply(exchange("dirt", "sand")));
+        mock.blocks.put(A, "short_grass");
+        mock.guarded = A;
+        denied("protected_block", () -> apply(exchange("short_grass", "air")));
+        mock.guarded = null;
+        apply(exchange("short_grass", "air"), SECOND);
+        assertEquals("air", mock.read(A).state());
+        apply(exchange("air", "short_grass"), "[1,64,0,\"glass\",\"air\"]");
+        assertEquals("short_grass", mock.read(A).state());
+    }
+
+    @Test
+    void failureMidBatchRestoresNonAirWithoutIssuingReceipts() {
+        String soil = "grass_block[snowy=true]";
+        mock.blocks.put(A, soil);
+        approve(2);
+        mock.reject = Set.of(2);
+        denied("write_failed", () -> apply(exchange(soil, "stone"), SECOND));
+        assertEquals(soil, mock.read(A).state());
+        assertEquals(List.of(), info(open(WORLD, owner, SAVE), WORLD).get("resumed_plans"));
+    }
 }

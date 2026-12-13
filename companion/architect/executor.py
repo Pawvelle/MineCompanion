@@ -14,9 +14,11 @@ from ..registry import SkillContext, SkillRegistry
 from ..skills import architect
 from ..verifier import ExecutionVerifier
 from .archive import Archive
+from .blueprint import MAX_CELLS
 from .game import FabricGame
 from .inspection import light_positions, lighting
 from .site import Plan, translate
+from .terrain_states import NATURAL, SOIL
 
 
 @dataclass
@@ -24,6 +26,34 @@ class Controls:
     pause: bool = False
     cancel: bool = False
     progress: tuple[str, int, int] = ("等待授权", 0, 0)
+
+
+def _batches(edits: list, plan: Plan):
+    """Keep tall plant halves together, including through pause, retry and undo."""
+    if not plan.originals:
+        yield from batched(edits, 256)
+        return
+    paired = {row[:3]: row for row in edits if "half=" in plan.original(row[:3])}
+    pending = []
+    for row in edits:
+        p = row[:3]
+        original = plan.original(p)
+        if "half=" in original:
+            if p not in paired:
+                continue
+            paired.pop(p)
+            x, y, z = p
+            other = paired.pop((x, y + (1 if "half=lower" in original else -1), z), None)
+            # Replace top first, restore bottom first. A partial receipt may only own one.
+            group = [other, row] if other else [row]
+        else:
+            group = [row]
+        if len(pending) + len(group) > 256:
+            yield pending
+            pending = []
+        pending.extend(group)
+    if pending:
+        yield pending
 
 
 async def execute(
@@ -44,7 +74,16 @@ async def execute(
     world = await game.info()
     if world.identity != plan.world.identity or not world.writable:
         raise GameError("世界、维度或服务端权限不符")
-    if unsupported := plan.blueprint.materials.keys() - world.materials - {"air"}:
+    targets = plan.targets()
+    if len(targets) > MAX_CELLS or not 0 < plan.count <= MAX_CELLS:
+        raise GameError("施工目标超出预算")
+    if plan.originals and (
+        world.terrain != 2
+        or any(v not in NATURAL for v in plan.originals.values())
+        or any(targets[p] == "air" and v in SOIL for p, v in plan.originals.items())
+    ):
+        raise GameError("原始地形状态不可安全恢复")
+    if unsupported := set(targets.values()) - world.materials - {"air"}:
         raise GameError("当前仅支持预览这些材料 " + ", ".join(sorted(unsupported)[:5]))
     archive.stage(plan)
     phases = archive.phases(key)
@@ -54,7 +93,6 @@ async def execute(
         raise GameError("已启动回滚，请重新勘测并审批新计划")
     if rollback and "intent" not in phases:
         raise GameError("没有本次施工写入记录")
-    targets = plan.targets()
     attempted = set()
     confirmed = set()
     undo_attempted = set()
@@ -95,28 +133,36 @@ async def execute(
                     or (b.state.split("[")[0] != plan.ground[p] and not turf)
                 ):
                     raise GameError("地基状态或保护范围已变化")
+            if not rollback and plan.witnesses:
+                samples = await game.read(plan.witnesses)
+                if any(
+                    b.state != plan.witnesses[p] or b.protected or b.entity
+                    for p, b in samples.items()
+                ):
+                    raise GameError("入口净高或悬空区域发生变化，请重新勘测")
             live = await game.read(targets)
             edits = []
             for p, b in live.items():
                 target = targets[p]
                 if b.protected or b.entity:
                     raise GameError(f"受保护位置或方块实体 {p}")
-                if b.state != "air" and not (p in attempted and b.state == target):
+                original = plan.original(p)
+                if b.state != original and not (p in attempted and b.state == target):
                     raise GameError(f"现场冲突 {p}，已停止")
                 if rollback:
-                    if p in confirmed and b.state == "air" and p not in undo_attempted:
+                    if p in confirmed and b.state == original and p not in undo_attempted:
                         raise GameError(f"已放置方块被外部移除 {p}")
                     if (
                         p in confirmed
                         or p in undo_attempted
-                        or (p in attempted and b.state == target and target != "air")
+                        or (p in attempted and b.state == target and target != original)
                     ):
-                        edits.append((*p, target, "air"))
-                elif target != "air":
+                        edits.append((*p, target, original))
+                elif target != original:
                     if p in confirmed and b.state != target:
                         raise GameError(f"已完成区域发生变化 {p}")
                     # Revalidate even already-sent cells against server-side ownership on retry.
-                    edits.append((*p, "air", target))
+                    edits.append((*p, original, target))
             check()
             if rollback and not edits:
                 raise GameError("未确认任何可撤回的施工方块")
@@ -138,7 +184,10 @@ async def execute(
                 bounds=plan.bounds,
                 count=len(edits),
                 method=plan.blueprint.method,
-                before="air" if not rollback else "approved targets",
+                before="approved targets" if rollback else "surveyed" if plan.originals else "air",
+                terrain_changes=len(plan.originals),
+                foundation_cells=len(plan.foundation),
+                approach_cells=len(plan.approach),
             )
             registry = SkillRegistry()
             architect.register(registry)
@@ -148,7 +197,7 @@ async def execute(
             pre = await game.state()
             total = len(edits)
             done = 0
-            for batch in batched(edits, 256):
+            for batch in _batches(edits, plan):
                 check()
                 if controls.pause:
                     archive.record(key, "paused", changed=done)
@@ -178,7 +227,7 @@ async def execute(
             mismatches = [
                 p
                 for p, b in actual.items()
-                if b.state != ("air" if rollback else targets[p]) or b.entity
+                if b.state != (plan.original(p) if rollback else targets[p]) or b.entity
             ]
             if mismatches:
                 archive.record(key, "mismatches", positions=mismatches)
@@ -209,6 +258,10 @@ async def execute(
                 archive.record(key, "ground_changes", changes=changes)
             report = {
                 "ground_changes": len(changes),
+                "original_states_checked": len(plan.originals),
+                "restored_non_air": (
+                    sum(p in plan.originals for p in (e[:3] for e in edits)) if rollback else 0
+                ),
                 "light": light.get("summary"),
                 "phase": "reverted" if rollback else "verified",
                 "checked": len(actual),
