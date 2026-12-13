@@ -54,6 +54,16 @@ MineCompanion plays alongside you as a separate character in **Minecraft Java Ed
 | Stay safe | Watch health and hunger, eat when supplies allow, and react to nearby danger. |
 | Return later | Recall preferences and habits from conversation. Keep shared events and landmarks tied to the right save. |
 
+## MineCompanion Architect
+
+**In development on `feature/architect`.** The v0.2.0-preview.1 downloads below predate Architect. In this source build, open **建筑工作台** (Architect) and choose a landmark such as **比萨斜塔** (Leaning Tower of Pisa). Review the [reference measurements and estimates](docs/architect/LANDMARKS.md), rotate the blueprint and inspect individual floors. The built-in designs work offline without an API key. You can also import a local mesh, GeoJSON footprint or Java NBT/Sponge v3 blueprint.
+
+Online references are optional. They fetch credited Commons thumbnails and may send an unrecognized landmark name to Wikidata. [Model-assisted design](docs/architect/DEEPSEEK.md) has a separate budget and confirmation for sharing your brief and optional image.
+
+**Use a backed-up test world for construction.** Stop the survival companion first. Architect requires the matching development mod and a local Java 26.1 world. The owner must be in Creative mode and have server administrator permissions. Opening to LAN is unnecessary. Previewing a design never authorizes a write. Check the world, dimension and bounds before approving. Rollback can remove the plan's own blocks, but changes such as grass turning to dirt may remain.
+
+[Architecture](docs/architect/ARCHITECTURE.md) · [In-game validation and limitations](docs/architect/VALIDATION.md) · [Feature matrix](docs/architect/FEATURE_PARITY.md)
+
 ## Download
 
 **[Download v0.2.0-preview.1](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1)** · [Course walkthrough](docs/COURSE_ACCEPTANCE.md#english-quick-check) · [Release notes](docs/release-0.2.0-preview.1.md#english) · [SHA-256 checksums](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/SHA256SUMS)
@@ -162,6 +172,8 @@ The [launcher](desktop/) reads local world information from the [Fabric client](
 [Architecture](docs/ARCHITECTURE.md) · [API contracts](contracts/) · [Research and benchmarks](docs/README.md#research) · [Development and testing](docs/DEVELOPMENT.md) · [Packaging and distribution](docs/DISTRIBUTION.md) · [Contributing](CONTRIBUTING.md)
 
 ## Acknowledgements
+
+**Architect.** [Minecraft Architecture Workbench](https://github.com/richard20061103-gif/minecraft-architecture-workbench) inspired the design, preview, approval and verification workflow. We also studied [Minecraft Builder Skill](https://github.com/mattzh72/minecraft-builder-skill), [Lodestone](https://github.com/mattzh72/lodestone), [Arnis](https://github.com/louis-e/arnis), [GDPC](https://github.com/avdstaaij/gdpc) and [Trimesh](https://github.com/mikedh/trimesh). Thanks to the photographers credited in the [landmark catalogue](docs/architect/LANDMARKS.md). [Pinned sources](docs/architect/UPSTREAM_SOURCE_MAP.md) · [Notices and asset credits](docs/THIRD_PARTY_NOTICES.md#minecompanion-architect)
 
 **Runtime.** [Mineflayer](https://github.com/PrismarineJS/mineflayer) and [Pathfinder](https://github.com/PrismarineJS/mineflayer-pathfinder) connect and move the companion. [minecraft-data](https://github.com/PrismarineJS/minecraft-data) supplies items and recipes. [Fabric API](https://github.com/FabricMC/fabric-api) and [Qt for Python](https://doc.qt.io/qtforpython-6/) power the interfaces. [llama.cpp](https://github.com/ggml-org/llama.cpp) runs [Qwen](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF) locally.
 

@@ -1,5 +1,29 @@
 # 第三方组件、开源参考与课程记录
 
+## MineCompanion Architect（开发中）
+
+本节记录 `feature/architect` 的新增工作。历史版本的 Agent Core 移植说明及版权声明继续适用。建筑工作台尚未正式发布。[上游来源表](architect/UPSTREAM_SOURCE_MAP.md)列出 16 个项目、18 份固定快照的完整提交 SHA、许可依据、关键文件和取舍。另见[安全审计](architect/UPSTREAM_SECURITY_AUDIT.md)、[依赖审计](architect/DEPENDENCY_AUDIT.md)、[逐项迁移矩阵](architect/FEATURE_PARITY.md)及[许可证与 NOTICE](THIRD_PARTY_NOTICES.md#minecompanion-architect)。
+
+| 参考对象 | 在本项目中的用途与边界 |
+| --- | --- |
+| [Minecraft Architecture Workbench](https://github.com/richard20061103-gif/minecraft-architecture-workbench/tree/3fda2cbe33108c7f6cd4567a2d7377ff5eb28e77) · Apache-2.0 | 核心原型。`SKILL.md`、`references/` 的设计和审查方法转化为 [Python 领域建议](../companion/architect/knowledge.py)与[结构和光照检查](../companion/architect/inspection.py)。参考 `src/core.mjs` 的差异、预检与逆向回滚流程，独立编写 [Python 执行器](../companion/architect/executor.py)及 [Fabric 服务](architect/FABRIC.md)。仅在隔离审计时运行过 [Celestial Forge 几何示例](architect/FEATURE_PARITY.md#celestial-forge)和自写内存替身。 |
+| [Minecraft Builder Skill](https://github.com/mattzh72/minecraft-builder-skill/tree/ce57d4804290d8dd2d9d4abbce564db09cd2bd92) · Apache-2.0 和 [Lodestone](https://github.com/mattzh72/lodestone/tree/66116aea2080c64ea09dd3a9f964baa8d8dfe321) · MIT | 参考构件组合、结构坐标、方块属性及观察视角。[声明式配方](../companion/architect/design.py)、[结构编解码](../companion/architect/formats.py)和 [Qt 预览](../desktop/architect_view.py)独立实现。未引入其脚本、执行器、浏览器资源包或 npm 模块。 |
+| Arnis、GDPC、Trimesh | 研究投影、建筑轮廓、局部地形与三角网格。[地理轮廓](../companion/architect/geodata.py)和[体素化](architect/VOXEL.md)只处理受限格式。未采用上游地图、实测点云、地标成品、贴图或世界写入接口。 |
+| Sponge 规范、WorldEdit、Litematica、Amulet | 参考数据布局、受限编辑、分类验收及工具边界。独立实现 Sponge v3 子集，未再分发规范正文、编辑器或插件。 |
+| Voyager、Mindcraft、Mindcraft CE、MineAnyBuild、Minecraft Agentic Builder、mcbuild | 研究分步规划、真实回执、局部修正与评测设计。本次没有新增这些项目的源码移植、提示词库、数据集或模型。 |
+
+### 直接引用核对
+
+建筑增量中有意直接复制的上游实现代码为 **0 行（0%）**。该口径仅统计新增的 Python、Java 实现及测试，排除原有项目代码、外部依赖、许可原文、数据来源、测试测量值和文档。设计借鉴和方法改写按上表单独注明。未修改上游源码文件。
+
+为复核该记录，选取 `7793e3fbf1848845a3e51e3f95db368e252a6517` 至 `d84c2d8c6e59ecfd3c25e4752a8b7c52300d4974` 的阶段增量。33 个 Python 和 Java 文件共新增 7,236 个非空行。对每个文件的新增行去掉首尾空白，连续五个非空行为一组，与上述快照中 3,287 个 Python、Java、Rust、JavaScript 和 TypeScript 源文件做同样的逐组精确比对。命中位置按本地文件和行号去重，共 23 行（0.32%）。逐项检查均为六面邻接的通用坐标写法或 Java 标准库导入。后续工作区复查也仅命中这两类内容。精确匹配不能识别跨语言改写，阶段统计不代表整个仓库的原创性比例。
+
+### 资料和资产
+
+* [地标档案](architect/LANDMARKS.md)分列尺寸来源、冲突、推测项、Commons 文件页及摄影者许可。[内置目录](../companion/architect/landmarks.py)存放自写摘要、数字和署名，[资料读取器](../companion/architect/research.py)保存限定缩略图的 SHA-256。联网查询只提取 [Wikidata 结构化数据](https://www.wikidata.org/wiki/Wikidata:Licensing)中的候选及米制字段。
+* 本地 GeoJSON 需声明 `source` 和 `license`，使用 OpenStreetMap 数据应保留 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 及适用授权。模型、蓝图导入记录文件名和 SHA-256，未核实再分发许可。分享导出文件时需另附原始来源和适用许可，导出格式不自动携带完整档案。
+* [实测记录](architect/VALIDATION.md)中的蓝图图集由本机渲染器生成，测量表只含筛选后的验证数据。第三方照片、地图、模型、蓝图及私人世界材料不随本次源码提交。
+
 ## v0.1.0 直接使用与研究参考
 
 [项目 MIT 许可证](../LICENSE)覆盖本项目原创代码。下面按实际安装的包元数据和仓库锁文件列出主要组件，具体适用条款见各组件本身。源代码仓库没有捆绑 Qt、模型权重、推理服务、npm 依赖或游戏客户端。

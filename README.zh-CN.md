@@ -54,6 +54,16 @@ MineCompanion 以独立角色加入 **Minecraft Java 版**。说一句「帮我�
 | 留意生存状态 | 关注生命值和饥饿值，有合适的食物时进食，遇到危险时尝试避险。 |
 | 下次再见 | 从聊天中记住喜好和习惯，按存档区分共同经历和地标。 |
 
+## MineCompanion Architect 建筑工作台
+
+**此功能仍在 `feature/architect` 分支开发，尚未正式发布。** 下方 v0.2.0-preview.1 安装包不含建筑工作台。运行本分支源码，打开 **建筑工作台**，选择「比萨斜塔」等地标，即可对照[原始尺寸与估算项](docs/architect/LANDMARKS.md)，旋转三维蓝图或逐层查看剖面。内置地标可以离线生成，无需 API 密钥。也可导入本地网格、GeoJSON 建筑轮廓、Java NBT 或 Sponge v3 蓝图。
+
+启用联网资料后，工作台可下载带署名的 Commons 缩略图，也可能把未识别的建筑名称发送给 Wikidata。[模型辅助自由设计](docs/architect/DEEPSEEK.md)使用独立预算，发送需求和可选参考图前需要确认。
+
+**施工请使用已独立备份的测试世界。** 先停止生存伙伴，使用本分支配套 Mod 和 Java 26.1 单人世界。房主需处于创造模式并拥有服务端管理员权限，无需开放 LAN。预览不会授权施工。批准前请核对世界、维度和范围。回滚可撤回计划内的落块，草方块变成泥土等自然变化可能保留。
+
+[系统架构](docs/architect/ARCHITECTURE.md) · [实机验证与限制](docs/architect/VALIDATION.md) · [功能迁移矩阵](docs/architect/FEATURE_PARITY.md)
+
 ## 下载
 
 **[下载 v0.2.0-preview.1](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1)** · [教师验收指南](docs/COURSE_ACCEPTANCE.md) · [发行说明](docs/release-0.2.0-preview.1.md#简体中文) · [SHA-256 校验值](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/SHA256SUMS)
@@ -162,6 +172,8 @@ MineCompanion 以独立角色加入 **Minecraft Java 版**。说一句「帮我�
 [架构详解](docs/ARCHITECTURE.md) · [接口契约](contracts/) · [研究与评测](docs/README.md#research) · [源码开发与测试](docs/DEVELOPMENT.md) · [构建与发行](docs/DISTRIBUTION.md) · [贡献指南](CONTRIBUTING.md)
 
 ## 致谢
+
+**建筑工作台。** 设计、预览、审批和验收流程的主要灵感来自 [Minecraft Architecture Workbench](https://github.com/richard20061103-gif/minecraft-architecture-workbench)。我们还研究了 [Minecraft Builder Skill](https://github.com/mattzh72/minecraft-builder-skill)、[Lodestone](https://github.com/mattzh72/lodestone)、[Arnis](https://github.com/louis-e/arnis)、[GDPC](https://github.com/avdstaaij/gdpc) 和 [Trimesh](https://github.com/mikedh/trimesh)。感谢[地标档案](docs/architect/LANDMARKS.md)中列出的摄影作者。[固定版本与来源](docs/architect/UPSTREAM_SOURCE_MAP.md) · [许可与资产署名](docs/THIRD_PARTY_NOTICES.md#minecompanion-architect)
 
 **运行依赖。** [Mineflayer](https://github.com/PrismarineJS/mineflayer) 与 [Pathfinder](https://github.com/PrismarineJS/mineflayer-pathfinder) 提供游戏连接和寻路，[minecraft-data](https://github.com/PrismarineJS/minecraft-data) 提供物品与配方数据。[Fabric API](https://github.com/FabricMC/fabric-api) 和 [Qt for Python](https://doc.qt.io/qtforpython-6/) 支撑两端界面。[llama.cpp](https://github.com/ggml-org/llama.cpp) 用于本机运行 [Qwen](https://huggingface.co/ggml-org/Qwen3.5-4B-GGUF)。
 
