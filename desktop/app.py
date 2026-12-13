@@ -646,6 +646,59 @@ class Window(QMainWindow):
 
         form.addRow(label("饥饿值满值为 20，低于设定值时伙伴会尝试进食。", "caption"))
 
+        self.migration_job = None
+        self.memory_import = None
+        if frozen() and not self.simulated:
+            form.addRow(divider())
+            self.memory_import = QPushButton(language("从源码版导入…", "Import from source…"))
+            self.memory_import.clicked.connect(self._choose_memory)
+            form.addRow(language("伙伴记忆", "Memory"), self.memory_import)
+            self.memory_note = label(
+                language("停止伙伴后，选择旧项目目录。", "Stop your companion first."), "caption"
+            )
+            self.memory_note.setWordWrap(True)
+            form.addRow("", self.memory_note)
+
+    def _choose_memory(self) -> None:
+        if not self.memory_import or not self.memory_import.isEnabled() or self.closing:
+            return
+        directory = QFileDialog.getExistingDirectory(
+            self,
+            language("选择旧版 MineCompanion 项目目录", "Select the old MineCompanion project"),
+            options=QFileDialog.Option.ShowDirsOnly | QFileDialog.Option.DontResolveSymlinks,
+        )
+        if not directory:
+            return
+        choice = QMessageBox.question(
+            self,
+            language("导入伙伴记忆", "Import companion memory"),
+            language(
+                "将此项目中的个人和存档记忆复制到本机。保留原文件，跳过已有文件。继续吗？",
+                "Copy profile and world memories to this device? Originals and existing files "
+                "will be preserved.",
+            ),
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if (
+            choice != QMessageBox.StandardButton.Yes
+            or self.closing
+            or not self.memory_import.isEnabled()
+        ):
+            return
+        self.memory_import.setEnabled(False)
+        self.connect_button.setEnabled(False)
+        self.memory_note.setText(language("正在导入…", "Importing…"))
+        self.migration_job = self.worker.submit(self._import_memory, Path(directory))
+
+    async def _import_memory(self, project: Path) -> tuple[int, int]:
+        from companion.migration import import_memory
+
+        async with self._session_lock:
+            if self.worker.controller.get_status().lifecycle != "idle" or self._watcher:
+                raise ValueError("Stop the companion first")
+            return await asyncio.to_thread(import_memory, project)
+
     def _build_mod_tab(self) -> None:
         mod = QWidget()
         panel = QVBoxLayout(mod)
@@ -1153,6 +1206,20 @@ class Window(QMainWindow):
             self.command = self.worker.submit(operation, *args)
 
     def refresh(self) -> None:
+        if self.migration_job and self.migration_job.done():
+            if self.migration_job.exception():
+                message = language(
+                    "导入失败。请检查旧项目中的记忆文件、目录权限和磁盘空间。",
+                    "Import failed. Check the project, memory files, permissions and disk space.",
+                )
+            else:
+                count, skipped = self.migration_job.result()
+                message = language(
+                    f"已导入 {count} 个文件，跳过已有的 {skipped} 个文件。",
+                    f"Imported {count} files. Skipped {skipped} existing files.",
+                )
+            self.memory_note.setText(message)
+            self.migration_job = None
         self.local_models.refresh(bool(self.live_config or self.model_check_future or self.command))
         self.import_button.setEnabled(self.local_models.job is None)
         if self.parent_pid and os.getppid() != self.parent_pid and not self.closing:
@@ -1179,6 +1246,7 @@ class Window(QMainWindow):
         if self.closing is not None:
             if (
                 not self.local_models.job
+                and not self.migration_job
                 and not self.update_job
                 and not self.inventory_job
                 and self.closing.done()
@@ -1280,7 +1348,11 @@ class Window(QMainWindow):
     def render(self, status, logs) -> None:
         running = status.lifecycle in {"running", "starting"}
         stopping = status.lifecycle == "stopping"
-        idle = not (running or stopping or self.command or self.model_check_future)
+        idle = not (
+            running or stopping or self.command or self.model_check_future or self.migration_job
+        )
+        if self.memory_import:
+            self.memory_import.setEnabled(idle and status.lifecycle == "idle")
         if running and self.bound_world and self.world != self.bound_world and not self.command:
             if discover_world() != self.bound_world:
                 self.issue = "游戏世界、玩家或局域网端口有变化，请重新启动伙伴。"
