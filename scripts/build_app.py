@@ -15,9 +15,6 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def icon(resources: Path) -> None:
-    # Also support invoking the script by path from outside the project.
-    if str(ROOT) not in sys.path:
-        sys.path.insert(0, str(ROOT))
     from desktop.brand import render_icon
 
     with TemporaryDirectory(suffix=".iconset") as directory:
@@ -124,6 +121,11 @@ def main() -> None:
     version = subprocess.check_output([args.node, "-v"], timeout=5)
     if not version.startswith(b"v22."):
         parser.error("请指定 --node 指向 Node.js 22")
+    # Also support invoking the script by path from outside the project.
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from desktop.brand import APP_VERSION
+
     app = ROOT / "MineCompanion.app"
     with TemporaryDirectory(dir=ROOT) as staging:
         new = Path(staging) / app.name
@@ -139,8 +141,8 @@ def main() -> None:
             CFBundleIdentifier="com.minecompanion.quicklaunch",
             CFBundleName="MineCompanion",
             CFBundlePackageType="APPL",
-            CFBundleShortVersionString="3.0.1",
-            CFBundleVersion="305",
+            CFBundleShortVersionString=APP_VERSION,
+            CFBundleVersion="306",
             LSUIElement=True,
             MINECOMPANION_ROOT=str(ROOT),
             MINECOMPANION_PYTHON=str(args.python.absolute()),

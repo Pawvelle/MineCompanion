@@ -1,4 +1,21 @@
-# 开源参考与课程记录
+# 第三方组件、开源参考与课程记录
+
+## v0.1.0 直接使用与研究参考
+
+[项目 MIT 许可证](../LICENSE)覆盖本项目原创代码。下面按实际安装的包元数据和仓库锁文件列出主要组件，具体适用条款见各组件本身。源代码仓库没有捆绑 Qt、模型权重、推理服务、npm 依赖或游戏客户端。
+
+| 组件 | 版本与许可 | 使用位置 |
+|---|---|---|
+| Mineflayer、mineflayer-pathfinder | 4.39.0、2.4.5 · MIT | [Bridge 直接依赖](../bridge/package.json) |
+| minecraft-data、minecraft-protocol | 3.119.0 · MIT、1.68.0 · BSD-3-Clause | [依赖锁定](../bridge/package-lock.json)，游戏数据和协议 |
+| PySide6-Essentials、keyring | 6.11.1 · LGPL-3.0-only 或 GPL-2.0-only 或 GPL-3.0-only，25.7.0 · MIT | [桌面依赖](../desktop/requirements.txt) |
+| Pydantic、PyYAML、HTTPX、python-dotenv、aiohttp | MIT、MIT、BSD-3-Clause、BSD-3-Clause、Apache-2.0 AND MIT | [Python 依赖与版本](../requirements.txt) |
+| [Qwen GGUF](../models/manifest.json)、[llama.cpp](../runtime/manifest.json) | 模型清单指定 Apache-2.0，llama.cpp b13065 · MIT | 本地推理，可单独准备 |
+| Gradle Wrapper | 9.8.2 · Apache-2.0 | [Fabric 构建工具](../client-mod/gradle/wrapper/gradle-wrapper.properties)，保留原包装脚本与包内许可 |
+
+Fabric Loader 0.20.1 和 Fabric API 0.145.1+26.1 的包内声明均为 Apache-2.0。两者及 Loom 的固定版本见[构建参数](../client-mod/gradle.properties)。游戏、模组平台、JDK 和在线服务各自遵循提供方条款。再分发打包后的依赖时需单独核对实际包含的文件及其声明。
+
+十二个参考项目的固定提交、许可证、核心路径与采用范围见[运行架构研究](agent-v3/runtime-research.md)和[认知研究](agent-v3/situated-research.md)。[客户端说明](../client-mod/README.md)记录 Numen 的参考范围。下方保留开发阶段原始记录。
 
 读取了下列提交中列出的实际源码。借鉴范围为接口和行为设计。项目生产代码为独立实现，直接复制第三方源码 0 行。Mineflayer 和 Pathfinder 通过 npm 依赖使用，授权信息可在包内查看。
 

@@ -32,3 +32,8 @@ launcher.lock
 *.local.yml
 /bridge/node_modules
 /MineCompanion.app/
+skin-session.json
+companion-skin.json
+memory.json
+memory.json.d/
+world-*.json

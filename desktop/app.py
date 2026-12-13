@@ -52,7 +52,7 @@ from companion.providers import PROVIDER_PRESETS, ConnectionCheckResult, check_m
 
 from . import appearance
 from .appearance import icon
-from .brand import render_icon
+from .brand import APP_VERSION, render_icon
 from .discovery import World, check_bridge, detect_local, discover_world, valid_file
 from .intro import StartupOverlay, WelcomeMark, reduced_motion
 from .launch_view import brief, model_name, overview
@@ -226,7 +226,8 @@ class Window(QMainWindow):
             menu.addWidget(button)
         self.navigation.idClicked.connect(self._navigate)
         menu.addStretch()
-        version = label("模拟模式  ·  3.0.1" if self.simulated else "MineCompanion  3.0.1", "mode")
+        name = "模拟模式  ·" if self.simulated else "MineCompanion"
+        version = label(f"{name}  {APP_VERSION}", "mode")
         version.setIndent(11)
         menu.addWidget(version)
 

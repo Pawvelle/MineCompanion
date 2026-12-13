@@ -1,6 +1,6 @@
 # MineCompanion Fabric Client (`client-mod`)
 
-Minecraft 26.1 Fabric 游戏内客户端模块。通过本机回环 HTTP/WebSocket 接口（`contracts/client-api-v1.md`）连接 MineCompanion v2.1 / v3 Python 后端，提供不依赖原版 `T` 键聊天栏和外部桌面端的游戏内完整交互体验。
+Minecraft 26.1 Fabric 游戏内客户端模块。通过本机回环 HTTP/WebSocket 接口（`contracts/client-api-v1.md`）连接 MineCompanion v0.1.0 的 Python 后端，提供不依赖原版 `T` 键聊天栏和外部桌面端的游戏内完整交互体验。
 
 ## 环境要求
 
@@ -49,6 +49,13 @@ JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-25.jdk/Contents/Home ./gradl
 构建产物位置：
 - Mod JAR：`client-mod/build/libs/minecompanion-client-0.1.14.jar`
 - 源码 JAR：`client-mod/build/libs/minecompanion-client-0.1.14-sources.jar`
+
+## 安装到本机
+
+1. 确认实例已启用适配 Minecraft 26.1 的 Fabric Loader 和 Fabric API。退出游戏。
+2. 在实例目录的 `minecraft/mods/` 中放入构建产物 `minecompanion-client-0.1.14.jar`。普通启动器使用对应游戏目录下的 `mods/`。不要放入源码 JAR、重复版本或 Gradle Wrapper。
+3. 再次启动游戏，进入单人世界，按 Esc 开放局域网。在启动器中确认玩家和模型，再点「启动伙伴」。
+4. 版本号独立于主程序 v0.1.0。指定 Prism 实例的自动更新会保留安装时的文件名，实际版本以包内元数据为准。
 
 ## 快捷键（可在 Minecraft 按键设置中修改）
 
