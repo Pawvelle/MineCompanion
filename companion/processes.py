@@ -113,30 +113,37 @@ async def bridge(
 def child_env(key_env: str) -> dict[str, str]:
     strip_keys = {key_env, *PROVIDER_KEY_ENV_VARS}
     if frozen():
-        # An unrelated llama installation can set the listener, model, logging or
-        # accelerator globally. Only the installed acceptance probe opts into diagnostics.
-        strip_keys.update(
-            name
-            for name in os.environ
-            if name.upper().startswith(("LLAMA_", "GGML_"))
-            and not (
-                sys.argv[1:2] == ["--smoke-test"]
-                and name == "LLAMA_ARG_LOG_VERBOSITY"
-                and os.environ[name] == "4"
-            )
-        )
-        strip_keys.update(
-            {
-                "NODE_OPTIONS",
-                "NODE_PATH",
-                "NODE_EXTRA_CA_CERTS",
-                "PYTHONPATH",
-                "PYTHONHOME",
-                "DYLD_LIBRARY_PATH",
-                "DYLD_INSERT_LIBRARIES",
-                "LLAMA_API_KEY",
-            }
-        )
+        # Do not pass shell credentials, library overrides or developer settings
+        # through to Node, llama-server or an explicitly selected external engine.
+        allowed = {
+            "HOME",
+            "TMPDIR",
+            "LANG",
+            "LC_ALL",
+            "LC_CTYPE",
+            "TZ",
+            "USER",
+            "SYSTEMROOT",
+            "SYSTEMDRIVE",
+            "WINDIR",
+            "TEMP",
+            "TMP",
+            "COMSPEC",
+            "APPDATA",
+            "LOCALAPPDATA",
+            "USERPROFILE",
+            "HOMEDRIVE",
+            "HOMEPATH",
+            "NUMBER_OF_PROCESSORS",
+            "PROCESSOR_ARCHITECTURE",
+            "PROGRAMDATA",
+        }
+        if (
+            getattr(sys, "argv", [])[1:2] == ["--smoke-test"]
+            and os.environ.get("LLAMA_ARG_LOG_VERBOSITY") == "4"
+        ):
+            allowed.add("LLAMA_ARG_LOG_VERBOSITY")
+        strip_keys.update(name for name in os.environ if name.upper() not in allowed)
     if sys.platform == "win32":
         blocked = {key.upper() for key in strip_keys}
         env = {key: value for key, value in os.environ.items() if key.upper() not in blocked}

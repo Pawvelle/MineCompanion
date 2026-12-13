@@ -127,6 +127,34 @@ def test_second_jar_failure_rolls_back_first(game, previous, monkeypatch):
     assert prism.inspect_mod(game) == plan
 
 
+@pytest.mark.parametrize("previous", [True, False])
+def test_rollback_preserves_concurrent_in_place_edit(game, previous, monkeypatch):
+    plan = prism.inspect_mod(game)
+    if previous:
+        plan.target.parent.mkdir()
+        jar(plan.target, prism.MOD, "0.1.0")
+        original = plan.target.read_bytes()
+        plan = prism.inspect_mod(game)
+    real_link = os.link
+
+    def fail_after_edit(source, target):
+        if target == plan.api.target:
+            assert prism.digest(plan.target) == plan.after
+            plan.target.write_bytes(b"concurrent launcher edit")
+            raise PermissionError("mock file in use")
+        real_link(source, target)
+
+    monkeypatch.setattr(prism.os, "link", fail_after_edit)
+    with pytest.raises(ValueError, match="自动恢复失败"):
+        prism.install(plan)
+    assert plan.target.read_bytes() == b"concurrent launcher edit"
+    assert not plan.api.target.exists()
+    assert not list(plan.target.parent.glob("*.tmp"))
+    if previous:
+        backups = prism.user_paths().data / "backups"
+        assert [p.read_bytes() for p in backups.glob("mods-*/*.jar")] == [original]
+
+
 @pytest.mark.parametrize("mc,loader", [("1.21", "0.20.1"), ("26.1", "0.18.3"), ("26.1", "")])
 def test_changed_loader_or_game_rejected_before_install(game, mc, loader):
     plan = prism.inspect_mod(game)

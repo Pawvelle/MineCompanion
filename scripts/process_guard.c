@@ -34,7 +34,12 @@ int main(int argc, char **argv, char **envp) {
     for (;;) {
         int status;
         pid_t done = waitpid(child, &status, WNOHANG);
-        if (done == child) return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+        if (done == child) {
+            // A helper may exit before its descendants (including after SIGTERM).
+            // The process group belongs exclusively to this invocation.
+            kill(-child, SIGKILL);
+            return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+        }
         if (done == -1 && errno != EINTR) return 72;
         if (stopping || getppid() != parent) {
             if (grace == 0) kill(-child, SIGTERM);

@@ -32,3 +32,30 @@ print(int(guard.stdout.readline()), flush=True)
             return
         time.sleep(0.1)
     pytest.fail("orphaned child survived parent death")
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS native lifecycle helper")
+def test_descendant_does_not_outlive_helper(tmp_path):
+    executable = tmp_path / "guard"
+    source = Path(__file__).resolve().parents[1] / "scripts/process_guard.c"
+    subprocess.run(["clang", "-Wall", "-Werror", source, "-o", executable], check=True)
+    program = """
+import sys, subprocess
+child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(12)'],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+print(child.pid, flush=True)
+"""
+    pid = int(
+        subprocess.check_output(
+            [executable, str(os.getpid()), sys.executable, "-c", program], timeout=5
+        )
+    )
+    assert pid > 1
+    deadline = time.monotonic() + 4
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.05)
+    pytest.fail("orphaned grandchild survived helper exit")

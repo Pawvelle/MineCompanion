@@ -34,6 +34,8 @@ def test_moved_bundle_no_path_fallback(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "dummy")
     monkeypatch.setenv("LLAMA_ARG_HOST", "0.0.0.0")
     monkeypatch.setenv("GGML_BACKEND_PATH", "another-installation")
+    monkeypatch.setenv("NODE_TLS_REJECT_UNAUTHORIZED", "0")
+    monkeypatch.setenv("GITHUB_TOKEN", "dummy")
     monkeypatch.chdir(tmp_path)
     assert paths.model_path("models/demo.gguf") == tmp_path / "user/models/demo.gguf"
     assert paths.node_path() is None
@@ -48,6 +50,7 @@ def test_moved_bundle_no_path_fallback(tmp_path, monkeypatch):
         & child_env("").keys()
     )
     assert paths.user_paths().models != paths.resource_root() / "models"
+    assert not {"NODE_TLS_REJECT_UNAUTHORIZED", "GITHUB_TOKEN"} & child_env("").keys()
 
 
 def test_frozen_credentials_never_inherited_from_shell(monkeypatch):

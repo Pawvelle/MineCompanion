@@ -383,7 +383,11 @@ def install(plan: Update) -> Path | None:
         failed = []
         for change, identity in reversed(applied):
             try:
-                if not os.path.samestat(identity, change.target.lstat()):
+                # A launcher can edit a JAR in place without changing its file ID.
+                if (
+                    not os.path.samestat(identity, change.target.lstat())
+                    or digest(change.target) != change.after
+                ):
                     raise ValueError("文件已变化")
                 if change.before:
                     restore = _copy(backups[change], mods, change.before)
