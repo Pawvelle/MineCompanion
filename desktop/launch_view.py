@@ -77,7 +77,7 @@ def overview(
         return Overview("启动环境不完整", bridge_error, game, "查看运行日志", 1)
     if not files_ok and not preset and profile.provider == "local":
         return Overview(
-            "还差一步", "选择本地模型和推理程序，保存后就能直接使用。", game, "配置模型", 2
+            "还差一步", "下载推荐模型、导入已有文件，或选择在线服务。", game, "配置模型", 2
         )
     if not preset and profile.manual and not profile.owner_username:
         return Overview(

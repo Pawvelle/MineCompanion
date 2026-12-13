@@ -47,7 +47,7 @@ from companion.config import ROOT, Settings, load_settings
 from companion.controller import ApplicationController
 from companion.events import EventJournal
 from companion.mock_controller import MockController
-from companion.paths import frozen
+from companion.paths import frozen, model_path
 from companion.persona import STYLE_INSTRUCTIONS
 from companion.providers import PROVIDER_PRESETS, ConnectionCheckResult, check_model_connection
 
@@ -57,6 +57,7 @@ from .brand import APP_VERSION, render_icon
 from .discovery import World, check_bridge, detect_local, discover_world, valid_file
 from .intro import StartupOverlay, WelcomeMark, reduced_motion
 from .launch_view import brief, model_name, overview
+from .model_panel import ModelPanel, language
 from .prism import TARGET, inventory, review
 from .profiles import LauncherProfile, build_settings, home_config_dir, load_profile, save_profile
 from .secrets import load_api_key, store_api_key
@@ -361,6 +362,7 @@ class Window(QMainWindow):
         )
         colors = appearance.LIGHT if light else appearance.DARK
         self.setStyleSheet(appearance.stylesheet(light))
+        self.local_models.theme(colors["accent"])
         for button, symbol in self.icon_buttons.items():
             primary = button in (self.connect_button, self.resolve)
             color = colors["ink" if primary else "secondary"]
@@ -493,27 +495,35 @@ class Window(QMainWindow):
         self.api_key_edit.textChanged.connect(self._mark_dirty)
         form.addRow("API Key", self.api_key_edit)
 
+        self.local_models = ModelPanel(self.worker, self.profile.model_directory)
+        self.local_models.selected.connect(self._select_model)
+        self.local_models.directory_changed.connect(self._model_directory)
+        form.addRow(self.local_models)
+
         self.gguf_row = gguf_row = QHBoxLayout()
         self.gguf_edit = QLineEdit()
+        self.gguf_edit.setReadOnly(True)
         self.gguf_edit.setToolTip("本地 GGUF 模型文件")
         self.gguf_edit.textChanged.connect(self._mark_dirty)
-        gguf_btn = QPushButton("浏览…")
+        self.import_button = gguf_btn = QPushButton(language("导入…", "Import…"))
         gguf_btn.clicked.connect(self._browse_gguf)
         gguf_row.setSpacing(8)
         gguf_row.addWidget(self.gguf_edit, stretch=1)
         gguf_row.addWidget(gguf_btn)
-        form.addRow("GGUF 文件", gguf_row)
+        form.addRow(language("本地文件", "GGUF file"), gguf_row)
 
         self.llama_row = llama_row = QHBoxLayout()
         self.llama_server_edit = QLineEdit()
-        self.llama_server_edit.setPlaceholderText("留空则自动探测 runtime/llama-server")
+        self.llama_server_edit.setPlaceholderText(
+            language("留空使用内置引擎", "Built-in engine by default")
+        )
         self.llama_server_edit.textChanged.connect(self._mark_dirty)
-        llama_btn = QPushButton("浏览…")
+        llama_btn = QPushButton(language("浏览…", "Browse…"))
         llama_btn.clicked.connect(self._browse_llama_server)
         llama_row.setSpacing(8)
         llama_row.addWidget(self.llama_server_edit, stretch=1)
         llama_row.addWidget(llama_btn)
-        form.addRow("llama-server", llama_row)
+        form.addRow(language("外部引擎（可选）", "Engine (optional)"), llama_row)
 
         probe_row = QHBoxLayout()
         self.test_model_button = QPushButton("测试模型连接")
@@ -770,10 +780,14 @@ class Window(QMainWindow):
         is_local = kind == "local"
         for field in (self.api_key_edit, self.model_edit, self.base_url_edit):
             self.model_form.setRowVisible(field, not is_local)
+        self.model_form.setRowVisible(self.local_models, is_local)
         for row in (self.gguf_row, self.llama_row):
             self.model_form.setRowVisible(row, is_local)
         self.model_note.setText(
-            "首次启动会自动查找本机文件。选好一次，之后可直接启动。"
+            language(
+                "可下载推荐模型、导入已有 GGUF，或在供应商列表选择在线服务。也可以稍后设置。",
+                "Download, import a GGUF or choose an online provider. You can skip this step.",
+            )
             if is_local
             else "切换供应商后，请核对模型名称和服务地址。密钥仅保存在本机钥匙串。"
         )
@@ -792,6 +806,7 @@ class Window(QMainWindow):
             model=self.model_edit.text().strip(),
             base_url=self.base_url_edit.text().strip(),
             cognitive_mode=self.cognitive_combo.currentData() or "lightweight",
+            model_directory=self.profile.model_directory,
             gguf_path=self.gguf_edit.text().strip() or "models/Qwen3.5-4B-Q4_K_M.gguf",
             llama_server_path=self.llama_server_edit.text().strip(),
             manual=self.manual.isChecked(),
@@ -813,14 +828,6 @@ class Window(QMainWindow):
     def _save_current_profile(self) -> LauncherProfile | None:
         profile = self._collect_profile()
         try:
-            if profile.provider == "local":
-                if not profile.llama_server_path:
-                    detect_local(profile)
-                if not valid_file(profile.gguf_path) or not valid_file(
-                    profile.llama_server_path, True
-                ):
-                    raise ValueError("请选择有效的 GGUF 和 llama-server")
-                self.llama_server_edit.setText(profile.llama_server_path)
             build_settings(profile)
             save_profile(profile)
         except (OSError, ValueError) as exc:
@@ -849,16 +856,49 @@ class Window(QMainWindow):
             self.dirty_banner.setVisible(True)
             self.restart_button.setEnabled(True)
 
+    def _model_directory(self, directory: str) -> None:
+        self.profile.model_directory = directory
+        self._persist_model()
+
+    def _persist_model(self) -> None:
+        # Leave pending edits and the user's chosen online provider untouched.
+        try:
+            save_profile(self.profile)
+        except (OSError, ValueError):
+            self.statusBar().showMessage(
+                language("模型设置未保存", "Model settings not saved"), 9000
+            )
+
+    def _select_model(self, filename: str) -> None:
+        self.gguf_edit.setText(filename)
+        self.profile.gguf_path = filename
+        self.model_paths = None
+        self._persist_model()
+
+    def _model_ready(self, profile: LauncherProfile) -> bool:
+        if profile.provider != "local":
+            return True
+        try:
+            selected = model_path(profile.gguf_path)
+        except ValueError:
+            return False
+        if selected == self.local_models.store.target:
+            return self.local_models.ready() and valid_file(profile.llama_server_path, True)
+        return valid_file(profile.gguf_path) and valid_file(profile.llama_server_path, True)
+
     def _browse_gguf(self) -> None:
         selected, _ = QFileDialog.getOpenFileName(
-            self, "选择本地 GGUF 模型", str(ROOT / "models"), "GGUF (*.gguf);;All (*)"
+            self,
+            language("选择本地模型", "Choose local model"),
+            str(self.local_models.store.directory),
+            "GGUF (*.gguf)",
         )
         if selected:
-            self.gguf_edit.setText(selected)
+            self.local_models.start("import_model", Path(selected))
 
     def _browse_llama_server(self) -> None:
         selected, _ = QFileDialog.getOpenFileName(
-            self, "选择 llama-server 可执行文件", str(ROOT), "All (*)"
+            self, language("选择 llama-server", "Choose llama-server"), str(Path.home()), "All (*)"
         )
         if selected:
             self.llama_server_edit.setText(selected)
@@ -866,6 +906,13 @@ class Window(QMainWindow):
     def _on_test_model_clicked(self) -> None:
         profile = self._save_current_profile()
         if profile is None:
+            return
+        if not self._model_ready(profile):
+            self.test_result_label.setText(
+                language(
+                    "请先下载、导入或完成校验。", "Finish download, import or verification first."
+                )
+            )
             return
         key = self.api_key_edit.text().strip()
         try:
@@ -903,6 +950,9 @@ class Window(QMainWindow):
         self.issue = ""
         profile = self._save_current_profile()
         if profile is None:
+            return
+        if not self._model_ready(profile):
+            self._navigate(2)
             return
         world = None
         if not profile.manual:
@@ -1039,6 +1089,8 @@ class Window(QMainWindow):
             self.command = self.worker.submit(operation, *args)
 
     def refresh(self) -> None:
+        self.local_models.refresh(bool(self.live_config or self.model_check_future or self.command))
+        self.import_button.setEnabled(self.local_models.job is None)
         if self.parent_pid and os.getppid() != self.parent_pid and not self.closing:
             self.close()
         if self.inventory_job and self.inventory_job.done():
@@ -1058,7 +1110,8 @@ class Window(QMainWindow):
             self.update_job = None
         if self.closing is not None:
             if (
-                not self.update_job
+                not self.local_models.job
+                and not self.update_job
                 and not self.inventory_job
                 and self.closing.done()
                 and (self.refreshing is None or self.refreshing.done())
@@ -1200,9 +1253,10 @@ class Window(QMainWindow):
         if profile.provider == "local" and not cfg:
             name = model_name(profile.gguf_path)
             paths = (profile.gguf_path, profile.llama_server_path)
-            if paths != self.model_paths:
+            if paths != self.model_paths or time.monotonic() >= getattr(self, "_recheck", 0):
+                self._recheck = time.monotonic() + 1
                 self.model_paths = paths
-                self.local_files_ok = valid_file(paths[0]) and valid_file(paths[1], True)
+                self.local_files_ok = self._model_ready(profile)
 
         view = overview(
             status,
@@ -1213,6 +1267,16 @@ class Window(QMainWindow):
             issue=self.issue,
             bridge_error=self.bridge_error,
         )
+        if view.page == 2 and not self.simulated:
+            view = replace(
+                view,
+                title=language("选择模型", "Choose a model"),
+                hint=language(
+                    "下载推荐模型、导入已有文件，或选择在线服务。也可稍后设置。",
+                    "Download a model, import a GGUF or use an online provider. Set up anytime.",
+                ),
+                fix=language("配置模型", "Model settings"),
+            )
         self.status.setText(view.title)
         self.details.setText(view.hint)
         self.resolution = view.page
@@ -1269,6 +1333,7 @@ class Window(QMainWindow):
         event.ignore()
         if self.closing is None:
             self.setEnabled(False)
+            self.local_models.shutdown()
             self.closing = self.worker.submit(self._shutdown)
 
 

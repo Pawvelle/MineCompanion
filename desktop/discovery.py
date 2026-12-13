@@ -11,7 +11,7 @@ from itertools import islice
 from pathlib import Path
 
 from companion.config import ROOT
-from companion.paths import engine_path, frozen, model_path, node_path
+from companion.paths import engine_path, frozen, model_path, node_path, resource_root
 
 from .profiles import LauncherProfile, home_config_dir
 
@@ -87,6 +87,8 @@ def valid_file(value: str, executable: bool = False) -> bool:
             return False
     else:
         path = ROOT / Path(value).expanduser()
+        if not executable and not path.is_file() and ROOT == resource_root():
+            path = model_path(value)
     return path.is_file() and os.access(path, os.X_OK if executable else os.R_OK)
 
 

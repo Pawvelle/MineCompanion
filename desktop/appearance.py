@@ -157,6 +157,8 @@ QLabel#field { font-size: 13px; color: $secondary; }
 QLabel#value { font-size: 13px; font-weight: 500; }
 QLabel#dot { font-size: 10px; color: $accent; }
 QWidget#divider { background: $line; }
+QProgressBar { border: 0; background: $line; border-radius: 3px; }
+QProgressBar::chunk { background: $accent; border-radius: 3px; }
 QPushButton {
     padding: 6px 13px; background: $control; border: 1px solid $border;
     border-radius: 9px; min-height: 19px;

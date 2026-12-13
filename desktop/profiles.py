@@ -36,6 +36,7 @@ class LauncherProfile:
     cognitive_mode: CognitiveMode = "lightweight"
     gguf_path: str = "models/Qwen3.5-4B-Q4_K_M.gguf"
     llama_server_path: str = ""
+    model_directory: str = ""
     manual: bool = False
     mc_host: str = "127.0.0.1"
     mc_port: int = 25565
@@ -80,6 +81,9 @@ def load_profile(path: Path | None = None) -> LauncherProfile:
             filtered["provider"] = normalize_provider(str(filtered["provider"]))
         except ValueError:
             filtered["provider"] = "local"
+    if frozen() and raw.get("schema_version") != 2:
+        # An auto-detected v1 path points into the developer checkout.
+        filtered.pop("llama_server_path", None)
     return LauncherProfile(**{**defaults, **filtered})
 
 

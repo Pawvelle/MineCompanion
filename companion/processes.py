@@ -161,6 +161,12 @@ async def local_provider(settings: ModelSettings) -> AsyncIterator[ModelClient]:
     path = model_path(settings.model_path).resolve()
     if not path.is_file():
         raise ValueError("找不到本地模型。请在模型设置中下载、导入或选择在线服务。")
+    from .model_store import validate_gguf
+
+    try:
+        await asyncio.to_thread(validate_gguf, path)
+    except ValueError as exc:
+        raise ValueError("本地模型不是兼容的 GGUF 文件，请重新选择。") from exc
     server = runtime_path(settings)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))

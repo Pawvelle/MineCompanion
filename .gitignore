@@ -44,3 +44,7 @@ world-*.json
 *.gguf.part.*
 *.pfx
 *.p12
+
+.minecompanion-*.part
+.minecompanion-model.lock
+.minecompanion-*.json

@@ -92,7 +92,10 @@ def model_path(value: str) -> Path:
         if path.parts[:1] == ("models",) and len(path.parts) == 2 and path.name != "..":
             return user_paths().models / path.name
         raise ValueError("请选择模型文件的完整路径")
-    return resource_root() / path
+    source = resource_root() / path
+    if path.parts[:1] == ("models",) and len(path.parts) == 2 and not source.exists():
+        return user_paths().models / path.name
+    return source
 
 
 def state_dir() -> Path:
