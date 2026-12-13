@@ -124,7 +124,23 @@ class ApplicationController:
     def _redact(self, text: str) -> str:
         return text.replace(self._secret, "[已隐藏]") if self._secret else text
 
+    @asynccontextmanager
+    async def architect_session(self, game: GameClient) -> AsyncIterator[TaskScheduler]:
+        """Lend the controller's single scheduler slot to a local build transaction."""
+        if self.status.simulated or self.scheduler or (self.runner and not self.runner.done()):
+            raise GameError("施工需要真实单人世界，请先停止生存伙伴。")
+        self.scheduler = TaskScheduler(game)
+        try:
+            yield self.scheduler
+        finally:
+            try:
+                await self.scheduler.close()
+            finally:
+                self.scheduler = None
+
     async def start(self, config: Settings, *, connect_timeout: float = 180) -> None:
+        if self.scheduler and not self.agent:
+            raise ValueError("建筑任务正在占用游戏连接。")
         if self.runner and not self.runner.done():
             raise ValueError("Agent 已在启动或运行。")
         if config.game.port is None or not config.game.owner_username:
