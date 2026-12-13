@@ -26,7 +26,7 @@ PATHS = {
     "back": "M19 12H5m7-7-7 7 7 7",
     "settings": "M4 7h6m4 0h6M4 17h11m4 0h1M10 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0"
     "M15 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0",
-    "persona": "M5 4h14q2 0 2 2v10q0 2-2 2h-8l-5 3v-3H5q-2 0-2-2V6q0-2 2-2 M9 9v3m6-3v3",
+    "persona": "M5 3h14q2 0 2 2v11q0 2-2 2h-8l-5 4v-4H5q-2 0-2-2V5q0-2 2-2 M9 9v3m6-3v3",
     "advanced": "M11 3h2l1 2 3 1 2-1 2 3-1 2v4l1 2-2 3-2-1-3 1-1 2h-2l-1-2-3-1-2 1-2-3"
     " 1-2v-4L3 8l2-3 2 1 3-1z M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
     "archive": "M3 4h18v4H3z M5 8v12h14V8 M10 12h4",
@@ -82,23 +82,17 @@ def _read() -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def motion_enabled() -> bool:
-    return _read().get("motion") is not False
-
-
 def preferences() -> tuple[str, bool]:
     data = _read()
     theme = data.get("theme")
     return theme if theme in ("light", "system") else "dark", data.get("game_skin") is True
 
 
-def save_preferences(theme: str, game_skin: bool, motion: bool = True) -> None:
+def save_preferences(theme: str, game_skin: bool) -> None:
     root = home_config_dir()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     target = QSaveFile(str(root / "appearance.json"))
     data = {"theme": theme, "game_skin": game_skin}
-    if not motion:
-        data["motion"] = False
     content = json.dumps(data).encode()
     if not target.open(QIODevice.OpenModeFlag.WriteOnly):
         raise OSError(target.errorString())
@@ -158,10 +152,10 @@ QMainWindow, QDialog, QWidget#content, QScrollArea, QWidget#form { background: $
 QWidget#modes { background: $rail; border-radius: 12px; border: 1px solid $line; }
 QPushButton#switch {
     border: none; background: transparent; color: $secondary;
-    padding: 6px 15px; border-radius: 8px; min-height: 18px;
+    padding: 7px 15px; border-radius: 8px; min-height: 18px; font-weight: 500;
 }
 QPushButton#switch:hover { background: $hover; color: $text; }
-QPushButton#switch:checked { background: $selected; color: $text; font-weight: 600; }
+QPushButton#switch:checked { background: $selected; color: $text; }
 QPushButton#switch:focus { color: $accent; }
 QWidget#composer {
     background: $control; border: 1px solid $border; border-radius: 22px;
@@ -172,6 +166,7 @@ QComboBox#intent {
     color: $secondary; border-radius: 9px;
 }
 QComboBox#intent:hover { background: $hover; color: $text; }
+QComboBox#intent:on { background: $selected; color: $text; }
 QComboBox#intent:focus { border: 1px solid $focus; }
 QPushButton#design {
     min-height: 34px; padding: 0 16px; border-radius: 17px;
@@ -193,6 +188,11 @@ QTreeWidget::item:selected { background: $selected; color: $text; }
 QMenu { background: $control; color: $text; padding: 5px; }
 QMenu::item { padding: 6px 15px; border-radius: 6px; }
 QMenu::item:selected { background: $selected; }
+QPushButton#more { padding: 6px 22px 6px 10px; }
+QPushButton#more::menu-indicator {
+    subcontrol-origin: padding; subcontrol-position: right center; right: 7px;
+    width: 13px; height: 13px; image: url("$assets/down.svg");
+}
 QWidget#stage { background: $selected; border-radius: 14px; }
 QWidget#sidebar { background: $rail; }
 QLabel, QCheckBox, QPushButton, QStatusBar {
@@ -246,10 +246,15 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit {
     padding: 7px 10px; border-radius: 8px; min-height: 18px;
     selection-background-color: $strong; selection-color: $ink;
 }
-QComboBox::drop-down { border: none; width: 27px; }
+QComboBox { combobox-popup: 0; }
+QComboBox::drop-down { border: none; width: 30px; }
 QSpinBox::up-button, QSpinBox::down-button,
 QDoubleSpinBox::up-button, QDoubleSpinBox::down-button { border: none; width: 24px; }
-QComboBox::down-arrow, QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {
+QComboBox::down-arrow {
+    width: 15px; height: 15px; image: url("$assets/down.svg");
+}
+QComboBox::down-arrow:on { image: url("$assets/up.svg"); }
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {
     width: 11px; height: 11px; image: url("$assets/down.svg");
 }
 QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {
@@ -258,6 +263,14 @@ QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {
 QComboBox QAbstractItemView {
     color: $text; background: $control; selection-background-color: $hover; selection-color: $text;
 }
+QComboBox QAbstractItemView#choices {
+    border: 1px solid $border; border-radius: 9px; padding: 4px; outline: none;
+    font-size: 13px;
+}
+QComboBox QAbstractItemView#choices::item {
+    min-height: 30px; padding: 0 30px 0 9px; border-radius: 5px;
+}
+QComboBox QAbstractItemView#choices::item:selected { background: $hover; color: $text; }
 QPushButton#quiet:disabled {color: $dim;}
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: $focus; }
 QCheckBox { spacing: 8px; min-height: 24px; }

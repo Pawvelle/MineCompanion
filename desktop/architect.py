@@ -10,7 +10,6 @@ from PySide6.QtCore import QBuffer, QIODevice, QSignalBlocker, Qt, QTimer
 from PySide6.QtGui import QImage, QImageReader, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -58,10 +57,11 @@ from .architect_settings import ModelDialog, atomic_save, key_for, preferences
 from .architect_site import SiteDialog, heightmap
 from .architect_text import canonical_landmark, landmark, message
 from .architect_view import Scene, Viewport
-from .brand import render_icon
+from .choice import ChoiceBox
 from .discovery import world_message
 from .i18n import is_english
 from .i18n import language as tr
+from .intro import WelcomeMark
 from .worker import ControllerWorker
 
 
@@ -167,8 +167,7 @@ class Workbench(QWidget):
         entry.setSpacing(0)
         entry.addStretch(4)
         center = Qt.AlignmentFlag.AlignHCenter
-        self.emblem = QLabel()
-        self.emblem.setFixedSize(86, 86)
+        self.emblem = WelcomeMark(size=86)
         entry.addWidget(self.emblem, alignment=center)
         entry.addSpacing(14)
         self.headline = _label(tr("想建什么？", "What would you like to build?"), "status")
@@ -186,7 +185,7 @@ class Workbench(QWidget):
         inputs = QHBoxLayout(self.request_box)
         inputs.setContentsMargins(5, 5, 5, 5)
         inputs.setSpacing(6)
-        self.mode = QComboBox()
+        self.mode = ChoiceBox()
         self.mode.setObjectName("intent")
         self.mode.setAccessibleName(tr("任务类型", "Project type"))
         self.mode.addItem(tr("复刻地标", "Landmark"), "landmark")
@@ -196,27 +195,27 @@ class Workbench(QWidget):
         line.setObjectName("split")
         line.setFixedSize(1, 20)
         inputs.addWidget(line)
-        self.prompt = QComboBox()
+        self.prompt = ChoiceBox()
         self.prompt.setObjectName("request")
         self.prompt.setAccessibleName(tr("建筑需求", "Design brief"))
         self.prompt.setEditable(True)
-        self.prompt.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        self.prompt.setInsertPolicy(ChoiceBox.InsertPolicy.NoInsert)
         self.prompt.setMinimumWidth(110)
         self.prompt.setSizeAdjustPolicy(
-            QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+            ChoiceBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
         )
         self.prompt.lineEdit().setMaxLength(8192)
         inputs.addWidget(self.prompt, 1)
-        self.mode.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.mode.setFixedWidth(114)
         self.create = _button(tr("生成蓝图", "Create blueprint"), self.generate, "design")
         inputs.addWidget(self.create)
         box.addWidget(self.request_box)
 
-        self.backend = QComboBox()
+        self.backend = ChoiceBox()
         self.backend.setObjectName("intent")
         self.backend.setToolTip(tr("选择建筑模型", "Choose a design model"))
         self.backend.setAccessibleName(tr("建筑模型", "Design model"))
-        self.backend.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.backend.setFixedWidth(self.mode.width())
         for title, name in (
             (tr("离线设计", "Offline"), "offline"),
             (tr("经济 · API", "API"), "economy"),
@@ -234,6 +233,7 @@ class Workbench(QWidget):
         self.thumbnail.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.thumbnail.hide()
         controls = QHBoxLayout()
+        controls.setContentsMargins(5, 0, 5, 0)
         controls.setSpacing(1)
         controls.addStretch()
         for item in (self.photo, self.thumbnail, self.preferences_btn):
@@ -363,6 +363,7 @@ class Workbench(QWidget):
         self.modify = _button(tr("调整", "Edit"), self.revise)
         self.feedback_btn = _button(tr("反馈", "Feedback"), self.continue_design)
         self.more = QPushButton(tr("更多", "More"))
+        self.more.setObjectName("more")
         self.more.setAccessibleName(tr("构件、导出与诊断", "Parts, export and diagnostics"))
         menu = QMenu(self.more)
         for title, fn in (
@@ -473,9 +474,7 @@ class Workbench(QWidget):
         colors = appearance.LIGHT if light else appearance.DARK
         for button, symbol in self.icons.items():
             button.setIcon(appearance.icon(symbol, 16, colors["secondary"]))
-        logo = QPixmap.fromImage(render_icon(172, tile=False, light=light))
-        logo.setDevicePixelRatio(2)
-        self.emblem.setPixmap(logo)
+        self.emblem.set_theme(light, motion=True)
         self.camera_bar.theme(light)
 
     def world_state(self, busy, world):
@@ -576,7 +575,6 @@ class Workbench(QWidget):
         super().resizeEvent(event)
         if hasattr(self, "inspector"):
             self.inspector.setFixedWidth(232 if self.width() < 780 else 250)
-            self.emblem.setVisible(self.height() >= 460)
             self.hints()
 
     def scale(self):
@@ -1578,7 +1576,7 @@ class Workbench(QWidget):
         dialog = QDialog(self)
         dialog.setWindowTitle(tr("另存新方案", "Save as a new design"))
         form = QFormLayout(dialog)
-        turns = QComboBox()
+        turns = ChoiceBox()
         turns.addItems(
             [
                 tr("保持朝向", "Keep orientation"),
@@ -1590,7 +1588,7 @@ class Workbench(QWidget):
         form.addRow(tr("变换", "Transform"), turns)
         mirror = QCheckBox(tr("沿 X 镜像", "Mirror along X"))
         form.addRow(mirror)
-        old, new = QComboBox(), QComboBox()
+        old, new = ChoiceBox(), ChoiceBox()
         old.addItems(list(self.project.blueprint.materials))
         new.addItems([tr("保持材料", "Keep material"), *sorted(PALETTE)])
         form.addRow(tr("原材料", "Original material"), old)

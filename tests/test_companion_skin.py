@@ -17,7 +17,6 @@ from PySide6.QtWidgets import QApplication
 
 from companion.mock_controller import MockController
 from desktop.app import Window
-from desktop.appearance import motion_enabled
 from desktop.skin_panel import preview
 from desktop.skins import ASSETS, Skin, decode, parts, skin_session
 from scripts.build_skin import ENTITY, sheet
@@ -248,7 +247,7 @@ def test_binding_is_private_to_the_session(tmp_path, monkeypatch):
     assert not binding.exists()
 
 
-def test_startup_failure_and_motion_preference(client):
+def test_startup_failure_and_automatic_home_blink(client):
     client.refreshing = Future()
     client.refreshing.set_exception(RuntimeError("test failure"))
     client.refresh()
@@ -261,9 +260,10 @@ def test_startup_failure_and_motion_preference(client):
     assert client.mark.idle.isActive() and not client.opening.isVisible()
     client._navigate(7)
     assert not client.mark.idle.isActive()
-    client.motion.click()
+    assert not hasattr(client, "motion")
+    client.theme_combo.setCurrentIndex(client.theme_combo.findData("light"))
     client._navigate(0)
-    assert not motion_enabled() and not client.mark.idle.isActive()
+    assert client.light and client.mark.idle.isActive()
 
 
 def test_startup_deadline_returns_control(client):

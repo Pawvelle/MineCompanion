@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
     QApplication,
     QButtonGroup,
     QCheckBox,
-    QComboBox,
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
@@ -60,6 +59,7 @@ from companion.providers import (
 from . import appearance, i18n
 from .appearance import icon
 from .brand import APP_VERSION, render_icon
+from .choice import ChoiceBox
 from .discovery import World, check_bridge, detect_local, discover_world, valid_file, world_message
 from .i18n import language
 from .intro import StartupOverlay, WelcomeMark, reduced_motion
@@ -187,7 +187,7 @@ class Window(QMainWindow):
         self.opening.begin(
             self.light,
             (appearance.LIGHT if self.light else appearance.DARK)["bg"],
-            self.mark.enabled and not self.bridge_error,
+            not reduced_motion() and not self.bridge_error,
         )
 
     def showEvent(self, event) -> None:
@@ -205,6 +205,8 @@ class Window(QMainWindow):
             if self.isMinimized():
                 self.opening.dismiss()
             self.mark.reschedule()
+            if self.workbench:
+                self.workbench.emblem.reschedule()
 
     def _slow_start(self) -> None:
         self.opening.dismiss()
@@ -313,7 +315,7 @@ class Window(QMainWindow):
         if page:
             self.column.setContentsMargins(36, 32, 36, 28)
         else:
-            self.column.setContentsMargins(26, 18, 26, 22)
+            self.column.setContentsMargins(22, 16, 22, 22)
         selected = (0, 2 + section, 1)[page]
         self.navigation.button(selected).setChecked(True)
         if page:
@@ -344,10 +346,16 @@ class Window(QMainWindow):
         self.column.insertWidget(0, self.mode_header)
         header = QHBoxLayout(self.mode_header)
         header.setContentsMargins(0, 0, 0, 0)
-        header.addWidget(label("MineCompanion", "brand"))
+        header.setSpacing(6)
+        identity = QHBoxLayout()
+        header.addLayout(identity, 1)
+        identity.addWidget(label("MineCompanion", "brand"))
         if self.simulated:
-            header.addWidget(label(language("  模拟模式", "  Mock mode"), "caption"))
-        header.addStretch()
+            identity.addWidget(label(language("  模拟模式", "  Mock mode"), "caption"))
+        self.building_note = label(language("建筑任务进行中", "Architect active"), "accent")
+        self.building_note.hide()
+        identity.addWidget(self.building_note)
+        identity.addStretch()
         modes = QWidget()
         modes.setObjectName("modes")
         switch = QHBoxLayout(modes)
@@ -367,17 +375,16 @@ class Window(QMainWindow):
             button.setObjectName("switch")
             button.setCheckable(True)
             button.setAccessibleName(accessible)
-            button.setIconSize(QSize(16, 16))
+            button.setIconSize(QSize(18, 18))
             self.icon_buttons[button] = symbol
             self.modes.addButton(button, page)
             switch.addWidget(button)
         self.modes.idClicked.connect(self._navigate)
         self.modes.button(0).setChecked(True)
         header.addWidget(modes)
-        self.building_note = label(language("建筑任务进行中", "Architect active"), "accent")
-        self.building_note.hide()
-        header.addWidget(self.building_note)
-        header.addStretch()
+        actions = QHBoxLayout()
+        header.addLayout(actions, 1)
+        actions.addStretch()
         for symbol, title, page in (
             ("logs", language("日志", "Logs"), 1),
             ("settings", language("设置", "Settings"), 2),
@@ -388,7 +395,7 @@ class Window(QMainWindow):
             button.setIconSize(QSize(17, 17))
             button.clicked.connect(lambda checked=False, dest=page: self._navigate(dest))
             self.icon_buttons[button] = symbol
-            header.addWidget(button)
+            actions.addWidget(button)
         center = Qt.AlignmentFlag.AlignHCenter
         layout.addStretch(4)
         self.mark = WelcomeMark(self.home)
@@ -467,6 +474,12 @@ class Window(QMainWindow):
         if self.theme_combo.currentData() == "system":
             self._apply_theme()
 
+    def _size_modes(self) -> None:
+        buttons = self.modes.buttons()
+        width = max(button.sizeHint().width() for button in buttons)
+        for button in buttons:
+            button.setFixedWidth(width)
+
     def _apply_theme(self) -> None:
         mode = self.theme_combo.currentData()
         light = mode == "light" or (
@@ -488,7 +501,8 @@ class Window(QMainWindow):
         self.light = light
         if self.workbench:
             self.workbench.theme(light)
-        self.mark.set_theme(light, self.motion.isChecked())
+        self._size_modes()
+        self.mark.set_theme(light, motion=True)
         if hasattr(self, "opening"):
             self.opening.dismiss()
 
@@ -496,9 +510,7 @@ class Window(QMainWindow):
         self._apply_theme()
         try:
             appearance.save_preferences(
-                self.theme_combo.currentData(),
-                self.skin_combo.currentData(),
-                self.motion.isChecked(),
+                self.theme_combo.currentData(), self.skin_combo.currentData()
             )
         except OSError:
             self.visual_note.setText(
@@ -534,6 +546,7 @@ class Window(QMainWindow):
             )
             return
         i18n.retranslate(self)
+        self._size_modes()
         self.sidebar.setFixedWidth(202 if i18n.is_english() else 186)
         self.version_label.setText(self._version_label())
         for button in (self.connect_button, self.disconnect_button, self.resolve):
@@ -554,7 +567,7 @@ class Window(QMainWindow):
         form = self._new_form()
         mode, game_skin = appearance.preferences()
         form.addRow(label(language("启动器", "Launcher"), "group"))
-        self.language_combo = QComboBox()
+        self.language_combo = ChoiceBox()
         self.language_combo.setProperty("i18nData", True)
         self.language_combo.setAccessibleName(language("界面语言", "Language"))
         self.language_combo.addItem("简体中文", "zh")
@@ -564,7 +577,7 @@ class Window(QMainWindow):
         )
         form.addRow(language("界面语言", "Language"), self.language_combo)
         self.language_combo.currentIndexChanged.connect(self._change_language)
-        self.theme_combo = QComboBox()
+        self.theme_combo = ChoiceBox()
         for title, code in (
             (language("深色", "Dark"), "dark"),
             (language("浅色", "Light"), "light"),
@@ -573,20 +586,9 @@ class Window(QMainWindow):
             self.theme_combo.addItem(title, code)
         self.theme_combo.setCurrentIndex(self.theme_combo.findData(mode))
         form.addRow(language("界面主题", "Theme"), self.theme_combo)
-        self.motion = QCheckBox(
-            language("开场淡入与首页眨眼", "Fade in at launch and blink on the home screen")
-        )
-        self.motion.setChecked(appearance.motion_enabled())
-        if reduced_motion():
-            self.motion.setText(
-                language("已跟随系统减少动态效果", "Reduced motion is on in system settings")
-            )
-            self.motion.setEnabled(False)
-        form.addRow(language("角色动画", "Animation"), self.motion)
-        self.motion.toggled.connect(self._appearance_changed)
         form.addRow(divider())
         form.addRow(label(language("游戏内聊天", "In-game chat"), "group"))
-        self.skin_combo = QComboBox()
+        self.skin_combo = ChoiceBox()
         self.skin_combo.addItem(language("MineCompanion 线条方块", "MineCompanion cube"), False)
         self.skin_combo.addItem(
             language("伙伴的 Minecraft 皮肤", "Companion’s Minecraft skin"), True
@@ -660,7 +662,7 @@ class Window(QMainWindow):
         self.model_note = label("", "info")
         self.model_note.setWordWrap(True)
         form.addRow(self.model_note)
-        self.provider_combo = QComboBox()
+        self.provider_combo = ChoiceBox()
         names = {
             "local": language("本地 llama.cpp", "Local llama.cpp"),
             "openai_compatible": language("OpenAI 兼容接口", "OpenAI-compatible"),
@@ -757,7 +759,7 @@ class Window(QMainWindow):
         self.mc_port_spin.valueChanged.connect(self._mark_dirty)
         form.addRow(language("LAN 端口", "LAN port"), self.mc_port_spin)
 
-        self.auth_combo = QComboBox()
+        self.auth_combo = ChoiceBox()
         self.auth_combo.addItem(language("离线局域网", "Offline LAN"), "offline")
         self.auth_combo.addItem(language("微软账号", "Microsoft account"), "microsoft")
         self.auth_combo.currentIndexChanged.connect(self._mark_dirty)
@@ -789,7 +791,7 @@ class Window(QMainWindow):
         self.bot_edit.textChanged.connect(self._mark_dirty)
         form.addRow(language("伙伴名称", "Companion name"), self.bot_edit)
 
-        self.persona_combo = QComboBox()
+        self.persona_combo = ChoiceBox()
         names = {
             "companion": language("自然友好", "Warm and friendly"),
             "concise": language("简短直接", "Brief and direct"),
@@ -828,7 +830,7 @@ class Window(QMainWindow):
                 "secondary",
             )
         )
-        self.cognitive_combo = QComboBox()
+        self.cognitive_combo = ChoiceBox()
         self.cognitive_combo.addItem(
             language("轻量混合 · 适合本地小模型", "Hybrid · For small local models"), "lightweight"
         )
@@ -1043,7 +1045,7 @@ class Window(QMainWindow):
         self.client_info_label.setWordWrap(True)
         self.output = QPlainTextEdit(readOnly=True)
         controls = QHBoxLayout()
-        self.log_filter = QComboBox()
+        self.log_filter = ChoiceBox()
         for name, kind in (
             (language("重要事件", "Key events"), ""),
             (language("全部记录", "All entries"), "all"),

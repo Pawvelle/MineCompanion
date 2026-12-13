@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (
-    QComboBox,
     QDialog,
     QFormLayout,
     QHBoxLayout,
@@ -23,6 +22,7 @@ from companion.architect.precision import EmptyDetail
 
 from .architect_text import message
 from .architect_view import Camera, Scene, Viewport
+from .choice import ChoiceBox
 from .i18n import language
 
 if TYPE_CHECKING:
@@ -82,7 +82,7 @@ def _label(text: str) -> QLabel:
     return label
 
 
-def _materials(box: QComboBox, names: list[str]) -> None:
+def _materials(box: ChoiceBox, names: list[str]) -> None:
     for name in names:
         tile = QPixmap(16, 16)
         tile.fill(QColor("#" + PALETTE.get(name, "8b8991")))
@@ -108,14 +108,14 @@ class PartDialog(QDialog):
         layout = QVBoxLayout(self)
         header = QHBoxLayout()
         layout.addLayout(header)
-        self.choice = QComboBox()
+        self.choice = ChoiceBox()
         self.choice.setAccessibleName(language("选择构件", "Select a part"))
         for key, part in parts.items():
             title = part.get("label") or part.get("shape", "")
             if self.masonry:
                 title = message(title)
             self.choice.addItem(f"{title}  ·  {key}", key)
-        self.angle = QComboBox()
+        self.angle = ChoiceBox()
         self.angle.setAccessibleName(language("特写视角", "Detail view"))
         for zh, en, yaw, pitch in _VIEWS:
             self.angle.addItem(language(zh, en), (yaw, pitch))
@@ -140,7 +140,7 @@ class PartDialog(QDialog):
                 )
             )
             form = QFormLayout()
-            self.old, self.new = QComboBox(), QComboBox()
+            self.old, self.new = ChoiceBox(), ChoiceBox()
             self.new.addItem(language("保持材料", "Keep material"))
             _materials(self.new, sorted(PALETTE))
             form.addRow(language("原材料", "Original material"), self.old)

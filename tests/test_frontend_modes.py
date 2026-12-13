@@ -297,3 +297,102 @@ def test_bilingual_landmark_and_camera_do_not_rerun_design(launcher):
     work.new_btn.click()
     assert work.import_btn.isVisible() and not work.header.isVisible()
     assert work.backend.isVisible() and work.history_btn.isVisible()
+
+
+@pytest.mark.parametrize(
+    "language,theme,width,height", [("en", "dark", 750, 510), ("zh", "light", 830, 628)]
+)
+def test_stable_header_and_interactive_marks(launcher, language, theme, width, height):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication
+
+    window, _ = launcher
+    work = window.workbench
+    window._navigate(7)
+    window.language_combo.setCurrentIndex(window.language_combo.findData(language))
+    window.theme_combo.setCurrentIndex(window.theme_combo.findData(theme))
+    window.resize(width, height)
+    assert not work.emblem.idle.isActive() and not window.mark.idle.isActive()
+    work.preferences_btn.click()
+    companion, architect = window.modes.button(0), window.modes.button(9)
+    previous = None
+    for page, mark, hidden in ((9, work.emblem, window.mark), (0, window.mark, work.emblem)):
+        window.modes.button(page).click()
+        QApplication.processEvents()
+        assert companion.size() == architect.size()
+        assert companion.iconSize() == architect.iconSize()
+        bounds = [button.mapTo(window, QPoint()) for button in (companion, architect)]
+        assert previous is None or previous == bounds
+        assert abs(bounds[0].x() + bounds[1].x() + architect.width() - window.width()) <= 2
+        previous = bounds
+        assert mark.isVisible() and mark.idle.isActive() and not hidden.idle.isActive()
+        still = mark.pixmap().toImage()
+        QTest.mouseClick(mark, Qt.MouseButton.LeftButton)
+        mark.animation.setCurrentTime(73)
+        assert mark.pixmap().toImage() != still
+        mark.animation.setCurrentTime(mark.animation.duration())
+        assert mark.pixmap().toImage() == still and mark.idle.isActive()
+    architect.click()
+    window.showMinimized()
+    QApplication.processEvents()
+    assert not work.emblem.idle.isActive()
+    window.showNormal()
+    QApplication.processEvents()
+    assert work.emblem.idle.isActive() and not window.mark.idle.isActive()
+
+
+@pytest.mark.parametrize("choice", ["mode", "backend"])
+def test_selector_popup_spacing_and_mouse_vs_keyboard_focus(launcher, choice):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionComboBox
+
+    window, _ = launcher
+    work = window.workbench
+    window.language_combo.setCurrentIndex(1)
+    window.activateWindow()
+    QApplication.processEvents()
+    assert work.mode.width() == work.backend.width()
+    assert work.mode.mapTo(window, QPoint()).x() == work.backend.mapTo(window, QPoint()).x()
+    box = getattr(work, choice)
+    view = box.view()
+
+    def ring():
+        option = QStyleOptionComboBox()
+        box.initStyleOption(option)
+        return bool(option.state & QStyle.StateFlag.State_HasFocus)
+
+    work.prompt.setFocus()
+    box.setFocus(Qt.FocusReason.TabFocusReason)
+    QApplication.processEvents()
+    assert ring()
+    QTest.mouseClick(box, Qt.MouseButton.LeftButton)
+    QApplication.processEvents()
+    assert view.isVisible()
+    popup = view.window().geometry()
+    assert popup.width() >= box.width()
+    assert popup.left() == box.mapToGlobal(QPoint()).x()
+    assert popup.top() >= box.mapToGlobal(QPoint(0, box.height())).y()
+    for i in range(box.count()):
+        rect = view.visualRect(box.model().index(i, 0))
+        assert rect.height() >= 28
+        assert rect.width() >= view.fontMetrics().horizontalAdvance(box.itemText(i)) + 40
+    # Use an actual pointer move before the release, just as in a menu.
+    pos = view.visualRect(box.model().index(1, 0)).center()
+    QTest.mouseMove(view.viewport(), pos)
+    QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+
+    # The offscreen platform can leave its hidden popup as the active window.
+    def check_closed():
+        _spin(QApplication.instance(), lambda: not view.isVisible(), timeout=1)
+        window.activateWindow()
+        QApplication.processEvents()
+        assert box.hasFocus() and box.currentIndex() == 1 and not ring()
+
+    check_closed()
+    QTest.mouseClick(box, Qt.MouseButton.LeftButton)
+    QTest.keyClick(view, Qt.Key.Key_Escape)
+    check_closed()
+    QTest.keyClick(box, Qt.Key.Key_Up)
+    assert ring() and box.currentIndex() == 0

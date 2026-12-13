@@ -5,7 +5,6 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
-    QComboBox,
     QDialog,
     QDialogButtonBox,
     QGridLayout,
@@ -22,6 +21,7 @@ from companion.architect.site import Plan, Survey
 from companion.architect.terrain import FRONT
 
 from .architect_text import message
+from .choice import ChoiceBox
 from .i18n import is_english, language
 
 _COLORS = {
@@ -314,14 +314,14 @@ class SiteDialog(QDialog):
         right.addStretch()
         right.addWidget(_label(language("调整选址条件", "Site preferences"), "group"))
         filters = QHBoxLayout()
-        self.rotation = QComboBox()
+        self.rotation = ChoiceBox()
         self.rotation.setAccessibleName(language("建筑朝向", "Building orientation"))
         self.rotation.addItem(language("自动朝向", "Auto orientation"))
         for turns in range(4):
             self.rotation.addItem(
                 language("朝{} {}°", "{} {}°").format(_direction(turns), turns * 90)
             )
-        self.level = QComboBox()
+        self.level = ChoiceBox()
         self.level.setAccessibleName(language("最大地形高差", "Maximum elevation change"))
         self.limits = [28, 3, 8, 16]
         for limit in self.limits:

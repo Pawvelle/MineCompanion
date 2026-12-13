@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 from PySide6.QtCore import QSignalBlocker, QSize, Qt
 from PySide6.QtGui import QActionGroup
 from PySide6.QtWidgets import (
-    QComboBox,
     QHBoxLayout,
     QLabel,
     QMenu,
@@ -19,6 +18,7 @@ from PySide6.QtWidgets import (
 from .appearance import DARK, LIGHT, icon
 from .architect_text import message
 from .architect_view import Viewport
+from .choice import ChoiceBox
 from .i18n import language
 
 if TYPE_CHECKING:
@@ -36,7 +36,7 @@ class CameraBar(QWidget):
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(4)
         self.setFixedHeight(36)
-        self.preset = QComboBox()
+        self.preset = ChoiceBox()
         self.preset.setObjectName("compact")
         self.preset.setAccessibleName(language("预览视角", "Camera view"))
         for zh, en in (

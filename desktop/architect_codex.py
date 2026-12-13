@@ -10,7 +10,6 @@ from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
     QDialog,
     QFileDialog,
     QFormLayout,
@@ -29,6 +28,7 @@ from companion.paths import user_paths
 
 from .architect_settings import atomic_save, effort_name
 from .architect_text import message
+from .choice import ChoiceBox
 from .i18n import language
 
 DEFAULT = dict(fingerprint="", path="", model="", effort="medium", timeout=600, max_tools=32)
@@ -196,9 +196,9 @@ class CodexDialog(QDialog):
         self.actions[2].setObjectName("quiet")
         form = QFormLayout()
         layout.addLayout(form)
-        self.model = QComboBox()
+        self.model = ChoiceBox()
         self.model.currentTextChanged.connect(self.efforts)
-        self.effort = QComboBox()
+        self.effort = ChoiceBox()
         self.seconds = QSpinBox()
         self.seconds.setRange(60, 3600)
         self.seconds.setValue(settings["timeout"])

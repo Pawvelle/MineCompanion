@@ -1,4 +1,4 @@
-"""One launch transition and sparse, independent idle blinks."""
+"""One launch transition, idle blinks and a single blink on click."""
 
 import os
 import random
@@ -9,6 +9,7 @@ from PySide6.QtCore import QEvent, QPoint, QRectF, QSettings, Qt, QTimer, QVaria
 from PySide6.QtGui import (
     QColor,
     QHideEvent,
+    QMouseEvent,
     QPainter,
     QPainterPath,
     QPaintEvent,
@@ -230,12 +231,13 @@ class StartupOverlay(QWidget):
 
 
 class WelcomeMark(QLabel):
-    def __init__(self, home: QWidget):
-        super().__init__(home)
+    def __init__(self, parent: QWidget | None = None, size: int = HOME_SIZE) -> None:
+        super().__init__(parent)
         self.setAccessibleName("MineCompanion")
-        self.setFixedSize(HOME_SIZE, HOME_SIZE)
-        self.enabled = False
-        self.second = False
+        self.setFixedSize(size, size)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._still = QPixmap()
+        self._light = False
         self.idle = QTimer(self)
         self.idle.setSingleShot(True)
         self.idle.setTimerType(Qt.TimerType.PreciseTimer)
@@ -246,6 +248,7 @@ class WelcomeMark(QLabel):
         self.animation.setEndValue(BLINK_MS)
         self.animation.valueChanged.connect(self._frame)
         self.animation.finished.connect(self._finish)
+        self.set_theme(light=False)
 
     def _render(self, scale: float) -> QPixmap:
         image = render_icon(self.width() * 2, tile=False, light=self._light, eye_scale=scale)
@@ -253,10 +256,11 @@ class WelcomeMark(QLabel):
         mark.setDevicePixelRatio(2)
         return mark
 
-    def set_theme(self, light: bool, motion: bool = True) -> None:
-        self._light = light
-        self._still = self._render(1.0)
-        self.enabled = motion and not reduced_motion()
+    def set_theme(self, light: bool, motion: bool | None = None) -> None:
+        if self._still.isNull() or self._light != light:
+            self._light = light
+            self._still = self._render(1.0)
+        self.enabled = not reduced_motion() if motion is None else motion
         self.reschedule()
 
     def visible_home(self) -> bool:
@@ -271,6 +275,19 @@ class WelcomeMark(QLabel):
         if self.visible_home():
             self.animation.start()
 
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() != Qt.MouseButton.LeftButton or not self.visible_home():
+            super().mousePressEvent(event)
+            return
+        # A click supersedes an idle blink, including a pending second blink.
+        self._pause()
+        self._manual = True
+        self.animation.start()
+        event.accept()
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        self.mousePressEvent(event)
+
     def _frame(self, ms: int) -> None:
         if not self.visible_home():
             self._pause()
@@ -279,7 +296,7 @@ class WelcomeMark(QLabel):
 
     def _finish(self) -> None:
         self.setPixmap(self._still)
-        if not self.second and self.visible_home() and random.random() < 0.1:
+        if not self._manual and not self.second and self.visible_home() and random.random() < 0.1:
             self.second = True
             self.idle.start(random.randint(125, 195))
         else:
@@ -288,6 +305,7 @@ class WelcomeMark(QLabel):
     def _pause(self) -> None:
         self.idle.stop()
         self.animation.stop()
+        self._manual = False
         self.second = False
         self.setPixmap(self._still)
 

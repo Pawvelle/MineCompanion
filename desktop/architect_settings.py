@@ -7,7 +7,6 @@ from pathlib import Path
 from PySide6.QtCore import QIODevice, QSaveFile, Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
-    QComboBox,
     QDialog,
     QDoubleSpinBox,
     QFormLayout,
@@ -22,6 +21,7 @@ from companion.paths import user_paths
 from companion.providers import PROVIDER_PRESETS, validate_base_url
 
 from .architect_text import message
+from .choice import ChoiceBox
 from .i18n import is_english, language
 from .secrets import load_api_key, store_api_key
 from .worker import ControllerWorker
@@ -150,8 +150,8 @@ class ModelDialog(QDialog):
         form.setVerticalSpacing(11)
         layout.addLayout(form)
 
-        def choice(label: str, key: str, items: dict[str, str]) -> QComboBox:
-            box = QComboBox()
+        def choice(label: str, key: str, items: dict[str, str]) -> ChoiceBox:
+            box = ChoiceBox()
             for code, caption in items.items():
                 box.addItem(caption, code)
             box.setCurrentIndex(max(0, box.findData(settings[key])))
@@ -168,7 +168,7 @@ class ModelDialog(QDialog):
             },
         )
         self.base = QLineEdit(settings["base_url"])
-        self.model = QComboBox()
+        self.model = ChoiceBox()
         self.model.setEditable(True)
         self._models()
         self.model.setCurrentText(settings["model"])

@@ -6,7 +6,6 @@ from pathlib import Path
 from PySide6.QtCore import QPointF, QRectF, QSignalBlocker, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QTransform
 from PySide6.QtWidgets import (
-    QComboBox,
     QFileDialog,
     QHBoxLayout,
     QLabel,
@@ -15,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .choice import ChoiceBox
 from .i18n import language
 from .skins import Skin, parts
 
@@ -110,7 +110,7 @@ class SkinPanel(QWidget):
         self.title = QLabel()
         self.title.setObjectName("brand")
         options.addWidget(self.title)
-        self.model = QComboBox()
+        self.model = ChoiceBox()
         self.model.setAccessibleName(language("手臂模型", "Arm model"))
         self.model.addItem(language("Slim   ·   纤细手臂", "Slim   ·   Narrow arms"), "slim")
         self.model.addItem(
