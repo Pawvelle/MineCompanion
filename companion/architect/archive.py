@@ -32,7 +32,8 @@ class Archive:
     def save(self, bp: Blueprint, meta: dict, parent: str | None = None) -> str:
         with closing(self.open()) as db, db:
             db.execute(
-                "INSERT OR IGNORE INTO designs VALUES (?,?,?,?,?)",
+                "INSERT INTO designs VALUES (?,?,?,?,?) ON CONFLICT(version) "
+                "DO UPDATE SET meta=excluded.meta,parent=excluded.parent",
                 (
                     bp.version,
                     bp.name,
@@ -40,6 +41,11 @@ class Archive:
                     json.dumps(meta, allow_nan=False),
                     parent,
                 ),
+            )
+            provenance = json.dumps(dict(meta=meta, parent=parent), allow_nan=False).encode()
+            db.execute(
+                "INSERT INTO events (id,phase,evidence) VALUES (?,?,?)",
+                (bp.version, "source", zlib.compress(provenance)),
             )
         return bp.version
 
@@ -62,18 +68,29 @@ class Archive:
 
     def stage(self, plan: Plan) -> None:
         with closing(self.open()) as db, db:
+            row = db.execute(
+                "SELECT meta,parent,content FROM designs WHERE version=?", (plan.blueprint.version,)
+            ).fetchone()
+            if not row or digest(json.loads(zlib.decompress(row[2]))) != plan.blueprint.version:
+                raise ValueError("施工档案不存在或已损坏，请重新生成并核对蓝图")
+            data = plan.pack()
+            data.update(meta=json.loads(row[0]), parent=row[1])
             db.execute(
                 "INSERT OR IGNORE INTO plans VALUES (?,?,?)",
-                (plan.key, plan.blueprint.version, zlib.compress(json.dumps(plan.pack()).encode())),
+                (plan.key, plan.blueprint.version, zlib.compress(json.dumps(data).encode())),
             )
 
-    def entries(self) -> list[tuple]:
+    def entries(self, page: int = 0) -> list[tuple]:
         with closing(self.open()) as db:
-            return db.execute("""
-            SELECT d.title,d.version,d.parent,p.id,
-                    (SELECT phase FROM events WHERE id=p.id ORDER BY rowid DESC LIMIT 1)
-            FROM designs d LEFT JOIN plans p ON p.version=d.version
-            ORDER BY d.rowid DESC,p.rowid DESC LIMIT 200""").fetchall()
+            return db.execute(
+                """SELECT d.title,d.version,d.parent,p.id,e.phase
+                FROM designs d LEFT JOIN plans p ON p.version=d.version
+                LEFT JOIN events e ON e.rowid=(
+                    SELECT max(rowid) FROM events WHERE id=coalesce(p.id,d.version))
+                ORDER BY (p.id IS NOT NULL AND coalesce(e.phase,'')!='reverted') DESC,
+                    e.rowid DESC, p.rowid DESC, d.rowid DESC LIMIT 200 OFFSET ?""",
+                (page * 200,),
+            ).fetchall()
 
     def latest(self, version: str, plan_id: str | None = None) -> dict | None:
         with closing(self.open()) as db:
@@ -90,6 +107,38 @@ class Archive:
                 "INSERT INTO events (id,phase,evidence) VALUES (?,?,?)",
                 (key, phase, zlib.compress(json.dumps(evidence, allow_nan=False).encode())),
             )
+
+    def phases(self, key: str) -> set[str]:
+        with closing(self.open()) as db:
+            return {
+                r[0] for r in db.execute("SELECT DISTINCT phase FROM events WHERE id=?", (key,))
+            }
+
+    def batches(self, key: str):
+        """Stream only recovery data, excluding lighting and other potentially large evidence."""
+        with closing(self.open()) as db:
+            for phase, packed in db.execute(
+                "SELECT phase,evidence FROM events WHERE id=? "
+                "AND phase IN ('intent','undo_intent','commit') ORDER BY rowid",
+                (key,),
+            ):
+                yield phase, json.loads(zlib.decompress(packed))
+
+    def summary(self, key: str) -> dict:
+        """Read the latest result of each type without loading every batch of cells."""
+        with closing(self.open()) as db:
+            rows = db.execute(
+                """SELECT phase,evidence FROM events WHERE rowid IN (
+                   SELECT max(rowid) FROM events WHERE id=? AND phase IN
+                   ('verified','reverted','paused','cancelled','failed','aesthetic','lighting','comparison')
+                   GROUP BY phase) ORDER BY rowid""",
+                (key,),
+            )
+            result = {}
+            for phase, packed in rows:
+                data = json.loads(zlib.decompress(packed))
+                result[phase] = data["report"] if phase == "lighting" else data
+            return result
 
     def events(self, key: str) -> list[tuple]:
         with closing(self.open()) as db:

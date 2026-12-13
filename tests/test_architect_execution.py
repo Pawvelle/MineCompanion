@@ -189,3 +189,60 @@ async def test_unknown_or_water_excludes_site(setup):
     site.columns.clear()
     with pytest.raises(GameError):
         locate(p.blueprint, site)
+
+
+async def test_preapproval_selection_and_archive_actions(setup, monkeypatch):
+    from contextlib import asynccontextmanager
+
+    from companion.architect import agent
+
+    server, game, plan, db, controller = setup
+
+    @asynccontextmanager
+    async def connect():
+        yield game
+
+    monkeypatch.setattr(agent, "connect", connect)
+    architect = agent.Architect(controller, db)
+    site = await survey(game, 22)
+    server.entity = True
+    blocked = await architect.place(agent.Project(plan.blueprint, {}), site)
+    assert blocked.plan is None and not blocked.allowed
+    server.entity = False
+    server.blocks[plan.origin] = "glass"
+    project = await architect.place(blocked, site)
+    assert project.allowed and not project.reversible
+    assert plan.origin not in project.plan.targets()
+    assert "/authorize" not in server.calls and "/apply" not in server.calls
+    await architect.run(project, project.plan.approval(), Controls(), False)
+    assert not project.allowed and project.reversible
+    archived = await architect.reopen(plan.blueprint.version)
+    report = archived.meta["last_result"]
+    assert report["verified"]["checked"] == 289 and "zones" in report["lighting"]
+    assert archived.reversible and not archived.allowed
+    await architect.run(archived, archived.plan.approval(True), Controls(), True)
+    assert not archived.allowed and not archived.reversible
+    closed = await architect.reopen(plan.blueprint.version)
+    assert not closed.allowed and not closed.reversible
+    assert closed.meta["last_result"]["reverted"]["checked"] == 289
+
+
+async def test_older_build_remains_visible_after_hundreds_of_designs(setup):
+    _, _, plan, db, _ = setup
+    db.save(plan.blueprint, {"source": "before"})
+    db.stage(plan)
+    db.record(plan.key, "paused", changed=0)
+    for i in range(202):
+        db.save(Blueprint(str(i), "mock", {(0, 0, 0): "stone"}), {})
+    db.save(plan.blueprint, {"source": "after"})
+    assert db.entries()[0][3:] == (plan.key, "paused")
+    assert len(db.entries(1)) == 3
+    assert db.latest(plan.blueprint.version)["meta"]["source"] == "before"
+
+
+async def test_missing_recovery_database_blocks_preflight(setup, tmp_path):
+    server, game, plan, _, controller = setup
+    empty = Archive(tmp_path / "missing")
+    with pytest.raises(ValueError, match="施工档案"):
+        await execute(controller, game, plan, plan.approval(), empty, Controls())
+    assert "/authorize" not in server.calls and not server.blocks
