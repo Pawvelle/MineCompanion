@@ -1,9 +1,4 @@
-<h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="brand/mark-on-dark.svg">
-    <img src="brand/mark-on-light.svg" width="104" height="104" alt="">
-  </picture><br>MineCompanion
-</h1>
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="brand/mark-on-dark.svg"><img src="brand/mark-on-light.svg" width="104" height="104" alt=""></picture><br>MineCompanion</h1>
 
 <p align="center">An AI companion and a 3D building studio for Minecraft Java Edition.</p>
 

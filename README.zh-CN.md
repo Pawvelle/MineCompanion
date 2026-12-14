@@ -1,9 +1,4 @@
-<h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="brand/mark-on-dark.svg">
-    <img src="brand/mark-on-light.svg" width="104" height="104" alt="">
-  </picture><br>MineCompanion
-</h1>
+<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="brand/mark-on-dark.svg"><img src="brand/mark-on-light.svg" width="104" height="104" alt=""></picture><br>MineCompanion</h1>
 
 <p align="center">Minecraft Java 版的 AI 搭子和三维建筑工作台。</p>
 
