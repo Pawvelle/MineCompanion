@@ -1,0 +1,19 @@
+{
+  "revision": "B5-L1 + S1",
+  "verified_designs": [
+    {
+      "name": "body",
+      "version": "f646d9eb0e3b66c9a1e22e9e018625e344b26359a215c21d997e666f3c2269a4",
+      "size_xyz": [
+        72,
+        144,
+        190
+      ],
+      "cells": 130722,
+      "explicit_air": 0,
+      "schematic_sha256": "fb4c4ea683334dd35d5316222ab4334a425b1124156ba35ae925de3e8e425576"
+    }
+  ],
+  "changes": 145066,
+  "mismatches": 0
+}

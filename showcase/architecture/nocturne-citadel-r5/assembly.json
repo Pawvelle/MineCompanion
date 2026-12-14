@@ -1,0 +1,308 @@
+{
+  "title": "Nocturne Citadel · R5",
+  "blocks": 489643,
+  "size": [
+    298,
+    251,
+    262
+  ],
+  "bounds": [
+    -147,
+    63,
+    -119,
+    150,
+    313,
+    142
+  ],
+  "connections": {
+    "E2/G": 178,
+    "B/G": 339,
+    "B/E2": 237,
+    "B/E1": 17,
+    "A/B": 620,
+    "A/E1": 337,
+    "W1/W2": 146,
+    "A/W1": 458,
+    "G/W2": 152,
+    "B/W2": 62,
+    "E1/E2": 924
+  },
+  "hash": "08baaf56021e866d4af095399881fb19deedfbce0b0f0a83419002806072f8a0",
+  "parts": [
+    {
+      "id": "G",
+      "version": "75accd22d2c3ab3629dee4a0f4b710aaac5f8ee29d3e347be85336dbdb0726ce",
+      "bounds": [
+        -48,
+        63,
+        43,
+        48,
+        140,
+        142
+      ],
+      "depends": [],
+      "body": 34231,
+      "size": [
+        97,
+        78,
+        100
+      ],
+      "files": [
+        "G.json",
+        "G.nbt",
+        "G.schem"
+      ]
+    },
+    {
+      "id": "B",
+      "version": "19c1da09cc70998b01c21aaeb0d612b0305ff1709412358f600bdaf57a31b4e5",
+      "bounds": [
+        -48,
+        68,
+        -21,
+        48,
+        221,
+        42
+      ],
+      "depends": [
+        "G"
+      ],
+      "body": 57513,
+      "size": [
+        97,
+        154,
+        64
+      ],
+      "files": [
+        "B.json",
+        "B.nbt",
+        "B.schem"
+      ]
+    },
+    {
+      "id": "A",
+      "version": "90b7a9c16ce1563d0378d70d1373325c5a1ef253c893fcb06602150d8fd38349",
+      "bounds": [
+        -48,
+        69,
+        -119,
+        48,
+        313,
+        -22
+      ],
+      "depends": [
+        "B"
+      ],
+      "body": 128596,
+      "size": [
+        97,
+        245,
+        98
+      ],
+      "files": [
+        "A.json",
+        "A.nbt",
+        "A.schem"
+      ]
+    },
+    {
+      "id": "W1",
+      "version": "5efe029dc49f581039fc32c06ecf47c3b27debc63013a3a49b4eff65bad3d82e",
+      "bounds": [
+        -147,
+        63,
+        -118,
+        -49,
+        170,
+        -1
+      ],
+      "depends": [
+        "A"
+      ],
+      "body": 80488,
+      "size": [
+        99,
+        108,
+        118
+      ],
+      "files": [
+        "W1.json",
+        "W1.nbt",
+        "W1.schem"
+      ]
+    },
+    {
+      "id": "W2",
+      "version": "bd196bf5edf33f5d99767b347fd113561d0711c981659a3b849674417e701527",
+      "bounds": [
+        -146,
+        64,
+        0,
+        -49,
+        168,
+        106
+      ],
+      "depends": [
+        "W1",
+        "G",
+        "B"
+      ],
+      "body": 44968,
+      "size": [
+        98,
+        105,
+        107
+      ],
+      "files": [
+        "W2.json",
+        "W2.nbt",
+        "W2.schem"
+      ]
+    },
+    {
+      "id": "E1",
+      "version": "044e107d9921bb5932b0b181785060f98fb4eac4cea252e70a59fe4cae7740f4",
+      "bounds": [
+        49,
+        68,
+        -118,
+        149,
+        205,
+        -1
+      ],
+      "depends": [
+        "A"
+      ],
+      "body": 83892,
+      "size": [
+        101,
+        138,
+        118
+      ],
+      "files": [
+        "E1.json",
+        "E1.nbt",
+        "E1.schem"
+      ]
+    },
+    {
+      "id": "E2",
+      "version": "b43f9f3cff52d5233d5a679d5487c259c63b5508ff8105f0090d5aacaabb11b2",
+      "bounds": [
+        49,
+        67,
+        0,
+        150,
+        155,
+        92
+      ],
+      "depends": [
+        "E1",
+        "B",
+        "G"
+      ],
+      "body": 59955,
+      "size": [
+        102,
+        89,
+        93
+      ],
+      "files": [
+        "E2.json",
+        "E2.nbt",
+        "E2.schem"
+      ]
+    }
+  ],
+  "materials": {
+    "deepslate_brick_slab[type=double,waterlogged=false]": 116151,
+    "gray_concrete": 132942,
+    "stone_bricks": 89288,
+    "glowstone": 2021,
+    "light_gray_concrete": 56632,
+    "orange_stained_glass": 3396,
+    "deepslate_brick_slab[type=bottom,waterlogged=false]": 2134,
+    "stone_brick_slab[type=bottom,waterlogged=false]": 2023,
+    "gold_block": 2174,
+    "blue_stained_glass": 4382,
+    "dark_oak_slab[type=bottom,waterlogged=false]": 295,
+    "lapis_block": 1278,
+    "cyan_stained_glass": 2574,
+    "sea_lantern": 101,
+    "light_blue_stained_glass": 3737,
+    "dark_oak_planks": 7174,
+    "quartz_block": 8461,
+    "black_concrete": 47105,
+    "yellow_stained_glass": 561,
+    "stone_brick_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]": 341,
+    "deepslate_brick_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]": 691,
+    "stone_brick_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]": 101,
+    "red_stained_glass": 1707,
+    "purple_stained_glass": 1632,
+    "red_concrete": 1087,
+    "spruce_slab[type=bottom,waterlogged=false]": 216,
+    "dark_oak_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]": 248,
+    "deepslate_brick_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]": 30,
+    "spruce_planks": 557,
+    "cyan_concrete": 51,
+    "spruce_stairs[facing=west,half=bottom,shape=straight,waterlogged=false]": 11,
+    "spruce_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]": 11,
+    "stone_brick_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]": 127,
+    "stone_brick_stairs[facing=west,half=bottom,shape=straight,waterlogged=false]": 107,
+    "dark_oak_stairs[facing=west,half=bottom,shape=straight,waterlogged=false]": 43,
+    "dark_oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]": 48,
+    "spruce_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]": 40,
+    "deepslate_brick_stairs[facing=west,half=bottom,shape=straight,waterlogged=false]": 166
+  },
+  "components": {
+    "25 • The corona chapels": 11491,
+    "01 • Sanctuary and crossing": 14735,
+    "02 • Vault, clerestory and arcades": 52530,
+    "03 • Crown of the meridian": 29925,
+    "05 • Choir and high altar": 2698,
+    "20 • Ring of lanterns, leeward gallery": 195,
+    "27 • The twelve hours of the crossing": 360,
+    "39 • Amber clerestory lights": 423,
+    "07 • Astronomers' belfry": 15892,
+    "09 • The long stair and choir bridges": 7355,
+    "15 • Ramparts and chapter garden": 8362,
+    "28 • North parvis and double processional stair": 3995,
+    "34 • Gardens of the two moons": 1541,
+    "36 • South promenade": 1060,
+    "38 • The quiet walk": 475,
+    "17 • Plinth, stepped strings and crypt windows": 119652,
+    "24 • Lantern braces and vault bonds": 730,
+    "04 • Antiphon façade": 19803,
+    "16 • North apron, carved sill and bank": 3,
+    "10 • Divided processional stair": 2395,
+    "11 • The eight-point court": 4160,
+    "23 • Upper court landings and short flights": 220,
+    "21 • Twin gardens of the eclipse": 1784,
+    "08 • Reliquary and archive": 28730,
+    "31 • The winter scriptorium": 28714,
+    "19 • The star atlas and the organ loft": 463,
+    "40 • Astrolabe and illuminated folios": 347,
+    "18 • Opened arch, keystones": 39,
+    "06 • Palace of the Hours": 34456,
+    "14 • Court of music": 16210,
+    "22 • Structural joints and bell supports": 179,
+    "29 • The observatory of tides": 23987,
+    "32 • Snow court and astronomical stair": 15745,
+    "13 • West and east cloisters": 17703,
+    "12 • Gate of nightfall": 12599,
+    "33 • Crossings and door reveals": 1,
+    "35 • The descending precinct": 915,
+    "30 • The royal long gallery": 9158,
+    "37 • River stair": 325,
+    "26 • Eight-point sign of the gate": 288
+  },
+  "appReloaded": true,
+  "replayed": true,
+  "roundTrip": [
+    "native",
+    "nbt",
+    "schem"
+  ],
+  "status": "built_and_verified",
+  "coordinates": "x right, z toward entrance. Add the first three bounds values to each sector block. No rotation."
+}

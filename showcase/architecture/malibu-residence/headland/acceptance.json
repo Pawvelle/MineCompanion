@@ -1,0 +1,59 @@
+{
+  "title": "Malibu Residence · Caldera R3",
+  "generation": "codex_development_session_python",
+  "app_backend": "offline_import",
+  "game": "Minecraft Java 26.1",
+  "client_mod": "MineCompanion Client 0.1.14",
+  "fabric_loader": "0.20.1",
+  "fabric_api": "0.145.1+26.1",
+  "data_version": 4786,
+  "edition": "dedicated creative showcase",
+  "build": "MineCompanion Architect",
+  "status": "built_and_verified",
+  "aesthetic_review": "approved",
+  "construction_authorized": true,
+  "body_version": "f81562ec8b1aa20b5dc703b336d7fcd015d236001bb8dd4b5ae1956d27e62496",
+  "width_height_depth": [
+    99,
+    24,
+    101
+  ],
+  "preview_version": "bcd7cca3827625e9465775bbc16b5bf78e417a72fa7ec2e80a69bafef435a7c2",
+  "body_blocks": 21634,
+  "foundation": 5265,
+  "access": 2,
+  "changes": 26901,
+  "original_states": {
+    "tall_dry_grass": 16,
+    "dead_bush": 13,
+    "short_dry_grass": 11
+  },
+  "water_intersection": 0,
+  "excavation": 0,
+  "protected_intersection": 0,
+  "batches": 106,
+  "verified": 26901,
+  "mismatches": 0,
+  "extra_ground_changes": 0,
+  "backup_restored": true,
+  "restored_comparison": 26901,
+  "restored_mismatches": 0,
+  "routes": {
+    "recovery_client": true,
+    "checkpoints": 12,
+    "auto_jump": false,
+    "jump_inputs": 0,
+    "flight_samples": 0,
+    "samples": 1438
+  },
+  "world_retained": true,
+  "rollback": false,
+  "primary_world_photos": 97,
+  "restoration_photos": 1,
+  "resolution": [
+    2880,
+    1660
+  ],
+  "pool": "Decorative, glass and sea lanterns. No fluid.",
+  "screenshots": "Original Minecraft screenshots. No shader or added assets."
+}

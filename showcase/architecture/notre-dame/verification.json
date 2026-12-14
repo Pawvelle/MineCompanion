@@ -1,0 +1,90 @@
+{
+  "version": "916c2594d89fa82ebfc2fa98d1cb95d29cb90139e106fe4bc703c9c752fe9f72",
+  "xyz": [
+    72,
+    144,
+    190
+  ],
+  "blocks": 130722,
+  "materials": {
+    "gray_concrete": 40498,
+    "smooth_sandstone": 28324,
+    "quartz_block": 21246,
+    "cut_sandstone": 20642,
+    "light_gray_concrete": 8764,
+    "stone": 5316,
+    "black_concrete": 2306,
+    "stone_bricks": 1212,
+    "lapis_block": 894,
+    "blue_concrete": 622,
+    "brown_concrete": 456,
+    "sandstone": 134,
+    "smooth_quartz": 124,
+    "red_concrete": 56,
+    "light_blue_concrete": 56,
+    "cyan_concrete": 48,
+    "gold_block": 24
+  },
+  "components": 14,
+  "access": {
+    "candidates": 10334,
+    "reachable": 10232,
+    "west": [
+      true,
+      true,
+      true
+    ],
+    "crossing": true,
+    "choir": true,
+    "rear": true
+  },
+  "checks": {
+    "可辨细节的分辨率": true,
+    "长宽高关系": true,
+    "西立面宽高": true,
+    "双塔与中隙": true,
+    "塔上成对长孔": true,
+    "西面三门和券层": true,
+    "王像带重复细节": true,
+    "西玫瑰与窗棂": true,
+    "北玫瑰与窗棂": true,
+    "南玫瑰与窗棂": true,
+    "中殿拱顶与屋面": true,
+    "双侧四排离散柱列": true,
+    "两侧飞扶壁": true,
+    "后殿平面收分": true,
+    "交叉部尖塔": true
+  },
+  "history": {
+    "iteration-1": {
+      "version": "33723657a2d602a280ee91be94792f810ff54fb4bb1fad09f6e4e1c4f8c75ef5",
+      "blocks": 124788,
+      "sha256": "3b6a957271ed206d76403dda1b24a044a02f49d75d106e921e35c3a8fa69c830"
+    },
+    "iteration-2": {
+      "version": "e1905d4eaf87840ab4cdcc1ccc61133bdcf8246c70869e1af441a08ef5b6e526",
+      "blocks": 123090,
+      "sha256": "702f105e7832578829166cad75d64fcccb45ba55e9c6aacb7c14fc80a4fa9098"
+    },
+    "iteration-3": {
+      "version": "11e438189b6ec5e06aad6e087c6ac4a285c1f1932f67165f609079d05beef4cd",
+      "blocks": 124504,
+      "sha256": "82b2fd0fd762cf3a8cea034fc47066291d1140f2723bae7a4ea61fbcea4f3605"
+    },
+    "iteration-4": {
+      "version": "85a0c18f94a8ca859ed19f0df0a9a916492d59feef97b97a9f78f85b12ebe866",
+      "blocks": 124326,
+      "sha256": "42025cf3ff13278311614df63aa603976cf8e9a8cab8272e82fd3867bf3c7567"
+    },
+    "final": {
+      "version": "916c2594d89fa82ebfc2fa98d1cb95d29cb90139e106fe4bc703c9c752fe9f72",
+      "blocks": 130722,
+      "sha256": "e97748039ef2790ef9cba0ad38a76722537bc97f38fb3cb31bd73ef974ebd2f4"
+    }
+  },
+  "formats_sha256": {
+    "nbt": "6e40ffc614e172e071daefa44402892d1c1da98cfc8a1544b474abec7fc92f88",
+    "schem": "5614640330a49057b39d2ddaa8a600f7c48e60233b603dd397abd58d8e234225"
+  },
+  "decoded_images": 78
+}

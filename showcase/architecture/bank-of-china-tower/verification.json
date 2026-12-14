@@ -1,0 +1,77 @@
+{
+  "revisions": [
+    {
+      "revision": 1,
+      "native": "c7c8187f34ef5b59c51f36ec055ee86ae098c772aeb9174a9e800cf6f6645ce9",
+      "count": 42287,
+      "size": [
+        53,
+        233,
+        57
+      ],
+      "partitions": 9,
+      "nbt_equal": true,
+      "sponge_equal": true,
+      "replay_equal": true,
+      "component_union_equal": true
+    },
+    {
+      "revision": 2,
+      "native": "09a269a8aad1c9a5799ef094abda02d7b7389df7fc4be3107dd40374d4897454",
+      "count": 47730,
+      "size": [
+        53,
+        233,
+        57
+      ],
+      "partitions": 9,
+      "nbt_equal": true,
+      "sponge_equal": true,
+      "replay_equal": true,
+      "component_union_equal": true
+    }
+  ],
+  "images_decoded": 33,
+  "app_backup_reopened": true,
+  "materials": {
+    "light_gray_concrete": 10765,
+    "cyan_stained_glass": 8375,
+    "gray_concrete": 5102,
+    "gray_stained_glass": 3939,
+    "cyan_concrete": 3366,
+    "blue_stained_glass": 2625,
+    "white_concrete": 2325,
+    "stone_bricks": 2244,
+    "iron_block": 1973,
+    "light_blue_stained_glass": 1800,
+    "sea_lantern": 1019,
+    "smooth_sandstone": 889,
+    "smooth_quartz": 738,
+    "glass": 714,
+    "stone": 538,
+    "quartz_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]": 225,
+    "dark_oak_planks": 209,
+    "black_concrete": 193,
+    "quartz_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]": 176,
+    "dark_oak_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]": 128,
+    "smooth_quartz_slab[type=bottom,waterlogged=false]": 96,
+    "spruce_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]": 64,
+    "spruce_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]": 64,
+    "spruce_slab[type=bottom,waterlogged=false]": 63,
+    "dark_oak_slab[type=bottom,waterlogged=false]": 20,
+    "quartz_slab[type=bottom,waterlogged=false]": 19,
+    "stone_slab[type=bottom,waterlogged=false]": 12,
+    "quartz_stairs[facing=west,half=bottom,shape=straight,waterlogged=false]": 9,
+    "quartz_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]": 9,
+    "glowstone": 8,
+    "white_stained_glass": 8,
+    "dark_oak_stairs[facing=west,half=bottom,shape=straight,waterlogged=false]": 6,
+    "dark_oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]": 6,
+    "gold_block": 3
+  },
+  "construction": "verified",
+  "site_changes_planned": 57573,
+  "site_changes_applied": 57573,
+  "readback": "verified",
+  "notes": "R2 replay and final site verification. See acceptance.json for the completed build."
+}
