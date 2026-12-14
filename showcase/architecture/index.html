@@ -1,51 +1,407 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1"><title>建筑作品集 · MineCompanion Architect</title>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-zh="建筑影集 · MineCompanion">The build gallery · MineCompanion</title>
 <style>
-*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:76px;background:#0a121b;color:#f3e9d8}
-body{margin:0;font:16px/1.72 "PingFang SC",system-ui,sans-serif;font-variant-numeric:tabular-nums}
-a{color:#ebc792;text-decoration:none}a:hover{color:#fff}body>nav,footer,.row,dialog nav{display:flex;align-items:center;justify-content:space-between;gap:1em}
-body>nav{position:sticky;top:0;z-index:2;padding:14px 4%;font-size:14px;background:#0a121bf7;border-bottom:1px solid #2d3c4c}
-b{font:20px Georgia,serif;letter-spacing:.035em}nav div{display:flex;gap:1.6em}
-main,footer{width:92%;max-width:1690px;margin:auto}
-header{position:relative;padding:5.4vw 0 2.5vw;align-items:flex-end!important}small,i,.cap{color:#eabe7c;font:14px Georgia,serif;letter-spacing:.13em}
-h1,h2{font-family:Georgia,"Songti SC",serif;font-weight:400;margin:0;line-height:1.1}
-h1{font-size:clamp(43px,5vw,90px);padding-top:12px}
-h2{font-size:clamp(30px,3.1vw,55px);margin:16px 0 12px}
-header aside{text-align:right}aside strong{display:block;font:30px "Songti SC",serif;letter-spacing:.12em;margin-bottom:9px}
-aside span,footer,p,figcaption{color:#adbbca}p{margin:8px 0 24px;max-width:50em}
-section{border-top:1px solid #384654;padding:42px 0 48px}section:first-of-type{margin-top:38px}
-img{display:block;width:100%;height:auto}figure{margin:0;min-width:0}
-figure a{display:block;background:#111e2c;cursor:zoom-in}figure img{transition:filter .18s}figure a:hover img{filter:brightness(1.12)}
-figcaption{font-size:14px;margin:9px 0 0}i{font-size:13px;margin-right:.9em}
-.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:29px 16px}
-.pair{display:grid;grid-template-columns:minmax(0,1.46fr) minmax(0,1fr);gap:24px;align-items:start}
-.pair p{margin-top:10px}.pair a:not(.shot),footer a{border-bottom:1px solid #796449;margin-right:12px}
-.pair h2{margin-top:6px}.pair aside{padding-left:1.5vw}.pair aside figure{margin-top:20px}
-footer{border-top:1px solid #384654;padding:24px 0 48px;flex-wrap:wrap;font-size:14px}
-dialog{position:fixed;max-height:100dvh;height:100dvh;max-width:100vw;width:100vw;padding:10px 2vw;border:none;background:#060a0ffb;color:#efe7d6;overflow:hidden}
-dialog::backdrop{background:#05090f}dialog img{height:calc(100dvh - 94px);object-fit:contain}
-dialog nav{height:74px;justify-content:center}button{font:18px inherit;font-family:inherit;color:inherit;background:#172636;border:1px solid #36495b;padding:10px 16px;cursor:pointer}button:hover{border-color:#d3ad7a}dialog span{min-width:20vw;text-align:center}html:has(dialog[open]){overflow:hidden}
-@media(max-width:900px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pair{grid-template-columns:1fr}.pair aside{padding:0}header.row{display:block;padding:32px 0 16px}header aside{text-align:left;margin-top:22px}nav div{gap:14px;overflow:auto;white-space:nowrap}nav b{font-size:16px}nav b span{display:none}aside strong{font-size:22px}body>nav{font-size:13px}header aside span{font-size:13px}}
-@media(max-width:570px){.grid{grid-template-columns:1fr}dialog nav{gap:5px}button{padding:9px 12px}dialog span{font-size:13px}h1{font-size:38px}p{font-size:15px}small{font-size:12px}section{padding:28px 0}.pair{gap:10px}.pair aside{margin:14px 0}footer{display:block}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-</style></head><body><nav><a href="#top"><b>MineCompanion<span>　Architect</span></b></a><div><a href="#s1">01</a><a href="#s2">02</a><a href="#s3">03</a><a href="#s4">04</a></div></nav>
-<main id="top"><header class="row"><div><small>MINECOMPANION　 /　 JAVA　26.1</small><h1>Architecture Showcase</h1></div>
-<aside><strong>建筑作品集</strong><span>四座实建　 ·　 原版实机摄影</span></aside></header><figure><a href="images/cover.jpg" class="shot"><img src="images/cover.jpg" alt="从哥特式地标到七区圣城 · 点击放大，方向键切换" loading="eager"></a><figcaption><i>01 — 04</i>从哥特式地标到七区圣城 · 点击放大，方向键切换</figcaption></figure><section id="s1"><small>01　 /　 Notre-Dame de Paris　　 B5-L1 + S1</small><h2>巴黎圣母院</h2>
-<p>地标复刻　 ·　 72 × 144 × 190　 ·　 130,722 格蓝图　 ·　 145,066 格施工回读一致</p>
-<p>十个开间沿中殿轴线展开。双塔之间是西立面的玫瑰窗，十格宽的台阶从草坡接到门廊。保留 B5-L1 与 S1 已建版本，后续前场研究未施工。　<a href="notre-dame/acceptance.json">验收记录 ↗</a>　<a href="notre-dame/blueprints/materials.json">材料 ↗</a></p><figure><a href="images/01-1.jpg" class="shot"><img src="images/01-1.jpg" alt="夕照与西立面" loading="lazy"></a><figcaption><i>01.1</i>夕照与西立面</figcaption></figure><div class="grid" style="margin-top:24px"><figure><a href="images/01-2.jpg" class="shot"><img src="images/01-2.jpg" alt="白昼全景" loading="lazy"></a><figcaption><i>01.2</i>白昼全景</figcaption></figure><figure><a href="images/01-3.jpg" class="shot"><img src="images/01-3.jpg" alt="中殿" loading="lazy"></a><figcaption><i>01.3</i>中殿</figcaption></figure><figure><a href="images/01-4.jpg" class="shot"><img src="images/01-4.jpg" alt="飞扶壁" loading="lazy"></a><figcaption><i>01.4</i>飞扶壁</figcaption></figure></div><p style="margin-top:26px"><a href="notre-dame/blueprints/body.schem" download>↓ body.schem</a></p></section><section id="s2"><small>02　 /　 Bank of China Tower　　 R2 · Prism Quay III</small><h2>香港中银大厦</h2>
-<p>地标复刻　 ·　 53 × 233 × 57　 ·　 47,730 格蓝图　 ·　 57,573 格施工回读一致</p>
-<p>三角塔身随标高逐层收分。白色斜撑延伸至塔冠，入口用石英阶梯、银边和菱形铺地接入河岸。室内为推测性布局。　<a href="bank-of-china-tower/acceptance.json">验收记录 ↗</a>　<a href="bank-of-china-tower/blueprints/materials.json">材料 ↗</a></p><figure><a href="images/02-1.jpg" class="shot"><img src="images/02-1.jpg" alt="幕墙与双桅" loading="lazy"></a><figcaption><i>02.1</i>幕墙与双桅</figcaption></figure><div class="grid" style="margin-top:24px"><figure><a href="images/02-2.jpg" class="shot"><img src="images/02-2.jpg" alt="滨水基座与前场" loading="lazy"></a><figcaption><i>02.2</i>滨水基座与前场</figcaption></figure><figure><a href="images/02-3.jpg" class="shot"><img src="images/02-3.jpg" alt="入口大厅" loading="lazy"></a><figcaption><i>02.3</i>入口大厅</figcaption></figure><figure><a href="images/02-4.jpg" class="shot"><img src="images/02-4.jpg" alt="夜色与结构灯" loading="lazy"></a><figcaption><i>02.4</i>夜色与结构灯</figcaption></figure></div><p style="margin-top:26px"><a href="bank-of-china-tower/blueprints/body.schem" download>↓ body.schem</a></p></section><section id="s3"><small>03　 /　 Malibu Residence　　 Caldera R3</small><h2>马里布海景别墅</h2>
-<p>原创住宅　 ·　 99 × 24 × 101　 ·　 21,634 格蓝图　 ·　 26,901 格施工回读一致</p>
-<p>三片曲面屋盖沿天然海岬展开。起居厅、环廊与悬挑露台共用海平线。弧形泳池用带灯玻璃表现。　<a href="malibu-residence/headland/acceptance.json">验收记录 ↗</a>　<a href="malibu-residence/headland/blueprints/materials.json">材料 ↗</a></p><figure><a href="images/03-1.jpg" class="shot"><img src="images/03-1.jpg" alt="海岬日落" loading="lazy"></a><figcaption><i>03.1</i>海岬日落</figcaption></figure><div class="grid" style="margin-top:24px"><figure><a href="images/03-2.jpg" class="shot"><img src="images/03-2.jpg" alt="海面远望" loading="lazy"></a><figcaption><i>03.2</i>海面远望</figcaption></figure><figure><a href="images/03-3.jpg" class="shot"><img src="images/03-3.jpg" alt="海景客厅" loading="lazy"></a><figcaption><i>03.3</i>海景客厅</figcaption></figure><figure><a href="images/03-4.jpg" class="shot"><img src="images/03-4.jpg" alt="泳池夜景" loading="lazy"></a><figcaption><i>03.4</i>泳池夜景</figcaption></figure></div><p style="margin-top:26px"><a href="malibu-residence/headland/blueprints/body.schem" download>↓ body.schem</a></p></section><section id="s4"><small>04　 /　 Nocturne Citadel　　 R5</small><h2>夜曲圣城</h2>
-<p>原创哥特式建筑群　 ·　 298 × 251 × 262　 ·　 489,643 格蓝图　 ·　 489,663 格施工回读一致</p>
-<p>北门、庭院与祭坛连成一条主轴，七份蓝图共用同一套坐标。深色肋拱与彩窗延续到两翼，台基包含在设计之内。　<a href="nocturne-citadel-r5/acceptance.json">验收记录 ↗</a>　<a href="nocturne-citadel-r5/blueprints/materials.json">材料 ↗</a></p><figure><a href="images/04-1.jpg" class="shot"><img src="images/04-1.jpg" alt="雪线上方的主塔" loading="lazy"></a><figcaption><i>04.1</i>雪线上方的主塔</figcaption></figure><div class="grid" style="margin-top:24px"><figure><a href="images/04-2.jpg" class="shot"><img src="images/04-2.jpg" alt="北门中轴" loading="lazy"></a><figcaption><i>04.2</i>北门中轴</figcaption></figure><figure><a href="images/04-3.jpg" class="shot"><img src="images/04-3.jpg" alt="中殿肋拱" loading="lazy"></a><figcaption><i>04.3</i>中殿肋拱</figcaption></figure><figure><a href="images/04-4.jpg" class="shot"><img src="images/04-4.jpg" alt="七区鸟瞰" loading="lazy"></a><figcaption><i>04.4</i>七区鸟瞰</figcaption></figure></div><p style="margin-top:26px"><a href="nocturne-citadel-r5/blueprints/G.schem" download>↓ G.schem</a>　<a href="nocturne-citadel-r5/blueprints/B.schem" download>↓ B.schem</a>　<a href="nocturne-citadel-r5/blueprints/A.schem" download>↓ A.schem</a>　<a href="nocturne-citadel-r5/blueprints/W1.schem" download>↓ W1.schem</a>　<a href="nocturne-citadel-r5/blueprints/W2.schem" download>↓ W2.schem</a>　<a href="nocturne-citadel-r5/blueprints/E1.schem" download>↓ E1.schem</a>　<a href="nocturne-citadel-r5/blueprints/E2.schem" download>↓ E2.schem</a></p></section><section><h2>关于这组作品</h2><p>四案均由 Codex 开发会话辅助编写建筑程序，巴黎圣母院沿用历史 B5。MineCompanion 导入已完成的蓝图，经过地形勘测和用户确认后分批施工，逐格回读。主图仅对真实截图做排版裁切。</p><p>MineCompanion Contributors · 非官方 Minecraft 项目，与 Mojang 和 Microsoft 无关联，未获其背书。<a href="https://www.minecraft.net/en-us/usage-guidelines">Minecraft 使用指南</a></p></section></main><footer><div><a href="manifest.json">四案清单</a> <a href="README.md">恢复说明</a> <a href="SHA256SUMS">SHA-256</a></div><a href="#top">返回页首 ↑</a></footer>
-<dialog aria-label="查看大图"><img alt=""><nav><button aria-label="上一张">←</button><span></span><button aria-label="下一张">→</button><button>关闭</button></nav></dialog>
+  :root {
+    color-scheme: dark;
+    --bg: #110f15;
+    --ink: #fcf5f6;
+    --soft: #c8bdc7;
+    --accent: #ffc0d7;
+    --rule: #3d3441;
+    --gap: clamp(12px, 1.4vw, 24px);
+    scroll-behavior: smooth;
+    scroll-padding-top: 64px;
+  }
+  * { box-sizing: border-box }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.65 system-ui, "PingFang SC", sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  a { color: var(--accent); text-decoration: none }
+  a:hover { color: white }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+  button { font: inherit; color: inherit; background: none; cursor: pointer }
+  .wrap { width: min(92%, 1320px); margin: 0 auto }
+  .row, nav, footer, .brand, .language { display: flex; align-items: center; gap: 1em }
+  .row, footer { justify-content: space-between }
+  .bar {
+    position: sticky;
+    z-index: 2;
+    top: 0;
+    background: #110f15f5;
+    border-bottom: 1px solid var(--rule);
+    font-size: 14px;
+  }
+  .bar .row { min-height: 63px }
+  .brand { gap: 9px; font-size: 16px; color: var(--ink); font-weight: 650; letter-spacing: -.02em }
+  svg { flex: none; fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round }
+  .bar nav { margin-left: auto; gap: 0 }
+  .bar nav a, .language { display: flex; align-items: center; justify-content: center; min-height: 44px }
+  .bar nav a { width: 46px; color: var(--soft) }
+  .bar nav a:hover, .bar nav a[aria-current] { color: var(--accent); text-decoration: underline; text-underline-offset: 7px }
+  .language { gap: 7px; min-width: 48px; padding: 0 6px }
+  header { padding: clamp(32px, 4.8vw, 70px) 0 26px }
+  h1, h2 { margin: 0; font: 400 clamp(min(34px, 9vw), 4.4vw, 68px)/1.1 Georgia, "Songti SC", serif; letter-spacing: -.035em }
+  h1 { font-size: clamp(min(40px, 10.6vw), 6.2vw, 90px) }
+  :lang(zh) :is(h1, h2) { letter-spacing: .04em }
+  small, .number { color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: .11em }
+  small { display: block; margin-bottom: 13px; text-transform: uppercase }
+  p { margin: 0; max-width: 48em; color: var(--soft) }
+  header .row { align-items: flex-end; flex-wrap: wrap }
+  header p { max-width: 21em; font-size: 15px; line-height: 1.5; padding-bottom: 5px }
+  section { border-top: 1px solid var(--rule); padding: clamp(38px, 5vw, 76px) 0 }
+  figure + section { margin-top: clamp(30px, 4vw, 60px) }
+  section > p { margin-top: 18px }
+  .facts { margin: 12px 0 0; font-size: 14px; color: var(--accent); text-wrap: balance }
+  .resources { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 18px 0 25px; font-size: 14px }
+  .resources a, footer a, section p a { border-bottom: 1px solid #805f70 }
+  figure { margin: 0; min-width: 0 }
+  .shot { display: block; background: #241d28; cursor: zoom-in }
+  img { display: block; width: 100%; height: auto }
+  .shot img { transition: filter .18s }
+  .shot:hover img { filter: brightness(1.09) }
+  figcaption { display: flex; gap: 12px; margin: 9px 0 0; font-size: 14px; line-height: 1.5; color: var(--soft) }
+  .number { white-space: nowrap; line-height: 1.75 }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px var(--gap); margin-top: 28px }
+  #s4 .grid { grid-template-columns: 1fr 1fr }
+  .about h2 { font-size: clamp(29px, 3vw, 44px) }
+  footer { padding: 24px 0 42px; border-top: 1px solid var(--rule); flex-wrap: wrap; font-size: 14px }
+  footer nav { flex-wrap: wrap; gap: 8px 18px }
+  dialog {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    padding: 10px 2vw;
+    border: 0;
+    background: #0b090eff;
+    color: var(--ink);
+  }
+  dialog[open] { display: grid; grid-template-rows: minmax(0, 1fr) auto }
+  :root:has(dialog[open]) { overflow: hidden }
+  dialog::backdrop { background: var(--bg) }
+  dialog img { height: 100%; object-fit: contain; touch-action: pan-y pinch-zoom }
+  dialog nav { justify-content: center; padding: 12px 0 4px }
+  dialog button { min-height: 44px; min-width: 44px; padding: 6px 12px; border: 1px solid var(--rule); border-radius: 4px }
+  dialog button:hover { border-color: var(--accent) }
+  dialog span { text-align: center; min-width: 20vw; font-size: 14px; line-height: 1.4 }
+  @media (max-width: 760px) {
+    .grid, #s4 .grid { grid-template-columns: 1fr 1fr }
+    .grid figure:last-child:nth-child(odd) { grid-column: 1 / -1 }
+    header p { max-width: 100% }
+    .bar .row { gap: 6px }
+    .bar nav a { width: 36px }
+    .brand { font-size: 14px }
+    dialog nav { gap: 6px; display: grid; grid-template-columns: 1fr 1fr auto }
+    dialog span { grid-row: 1; grid-column: 1 / -1 }
+  }
+  @media (max-width: 540px) {
+    body { font-size: 15px }
+    .grid, #s4 .grid { grid-template-columns: 1fr; gap: 18px; margin-top: 18px }
+    .facts, .resources, figcaption { font-size: 13px }
+    .brand { gap: 5px }
+    .bar nav a { width: 32px }
+    .language svg { display: none }
+    .language { min-width: 32px; font-size: 13px }
+    .bar { font-size: 13px }
+  }
+  @media (max-width: 360px) {
+    .brand svg { display: none }
+    .bar nav a { width: 29px }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :root { scroll-behavior: auto }
+    .shot img { transition: none }
+  }
+</style>
+</head>
+<body>
+<div class="bar">
+  <div class="wrap row">
+    <a href="#top" class="brand">
+      <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 6.5 12 1.5 21 6.5V17L12 22 3 17Z M3 6.5 12 12 21 6.5 M12 12V22 M7.5 4 16.5 9.25"/>
+      </svg>
+      MineCompanion
+    </a>
+    <nav id="builds" aria-label="Builds" data-label-zh="建筑目录">
+      <a href="#s1" aria-label="Notre-Dame de Paris" data-label-zh="巴黎圣母院">01</a>
+      <a href="#s2" aria-label="Bank of China Tower" data-label-zh="香港中银大厦">02</a>
+      <a href="#s3" aria-label="Malibu Residence" data-label-zh="马里布海景别墅">03</a>
+      <a href="#s4" aria-label="Nocturne Citadel" data-label-zh="夜曲圣城">04</a>
+    </nav>
+    <a href="?lang=zh" class="language" aria-label="View in Chinese" data-label-zh="切换到英语">
+      <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12H22"/>
+      </svg>
+      <span data-zh="EN">ZH</span>
+    </a>
+  </div>
+</div>
+<main class="wrap" id="top">
+  <header>
+    <small data-zh="建筑影集　/　Minecraft Java 版 26.1">Build gallery　/　Minecraft Java 26.1</small>
+    <div class="row">
+      <h1 data-zh="去四座建筑里走走">A tour in four stops</h1>
+      <p data-zh="从巴黎圣母院的双塔出发，一路走到雪线上的夜曲圣城。点开任一张图，左右滑动或按方向键翻页。">From the twin towers of Paris to a citadel on the snow line. Open any image, then swipe or use the arrow keys.</p>
+    </div>
+  </header>
+  <figure>
+    <a class="shot" href="images/cover.jpg">
+      <img src="images/cover.jpg" width="1920" height="1712" alt="Notre-Dame, the Bank of China Tower and Malibu Residence above a full view of Nocturne Citadel" data-alt-zh="上排从左到右是巴黎圣母院、香港中银大厦和马里布海景别墅，下排是夜曲圣城全景">
+    </a>
+    <figcaption><span class="number">01 — 04</span><span data-zh="巴黎、香港、马里布与夜曲圣城，均为游戏实拍">Paris, Hong Kong, Malibu and Nocturne Citadel, captured in game</span></figcaption>
+  </figure>
+
+  <section id="s1">
+    <small data-zh="01　/　地标复刻　·　B5-L1 + S1">01　/　Landmark　·　B5-L1 + S1</small>
+    <h2 data-zh="巴黎圣母院">Notre-Dame de Paris</h2>
+    <p class="facts" data-zh="72 × 144 × 190 格　·　蓝图 130,722 格　·　实建核对 145,066 格">72 × 144 × 190　·　130,722 blueprint blocks　·　145,066 edits verified</p>
+    <p data-zh="沿着十格宽的台阶走进西门，抬头看。中殿的拱顶一跨接着一跨，数到第十跨，再绕到外面看看是谁撑住了这片屋顶。">Climb the ten-block-wide steps, slip through the west doors and look up. Count the ten bays of the nave, then step outside to see what holds the roof up.</p>
+    <div class="resources">
+      <a href="notre-dame/blueprints/body.schem" download data-zh="↓ 下载蓝图">↓ Blueprint</a>
+      <a href="notre-dame/blueprints/materials.json" data-zh="材料清单">Materials</a>
+      <a href="notre-dame/acceptance.json" data-zh="验收记录">Build record</a>
+    </div>
+    <figure>
+      <a href="images/01-3.jpg" class="shot"><img src="images/01-3.jpg" alt="Looking down the nave" width="1280" height="738" loading="lazy"></a>
+      <figcaption><span class="number">01.1</span><span data-zh="从中殿望向远处的拱顶">Looking down the nave</span></figcaption>
+    </figure>
+    <div class="grid">
+      <figure>
+        <a href="images/01-2.jpg" class="shot"><img src="images/01-2.jpg" alt="The crossing spire in daylight" width="1280" height="738" loading="lazy"></a>
+        <figcaption><span class="number">01.2</span><span data-zh="日光下的交叉厅尖塔">The crossing spire in daylight</span></figcaption>
+      </figure>
+      <figure>
+        <a href="images/01-4.jpg" class="shot"><img src="images/01-4.jpg" alt="A row of flying buttresses" width="1280" height="738" loading="lazy"></a>
+        <figcaption><span class="number">01.3</span><span data-zh="沿中殿排开的飞扶壁">A row of flying buttresses</span></figcaption>
+      </figure>
+      <figure>
+        <a href="images/01-1.jpg" class="shot"><img src="images/01-1.jpg" alt="The west front at dusk" width="1920" height="1108" loading="lazy"></a>
+        <figcaption><span class="number">01.4</span><span data-zh="暮色中的西立面">The west front at dusk</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="s2">
+    <small data-zh="02　/　地标复刻　·　R2">02　/　Landmark　·　R2</small>
+    <h2 data-zh="香港中银大厦">Bank of China Tower</h2>
+    <p class="facts" data-zh="53 × 233 × 57 格　·　蓝图 47,730 格　·　实建核对 57,573 格">53 × 233 × 57　·　47,730 blueprint blocks　·　57,573 edits verified</p>
+    <p data-zh="从河边仰望，顺着白色斜撑往上数。塔身的四个三角形逐个收住，只有最后一个一直升到双桅之下。大厅和办公区是我们想象中的样子。">Follow the white diagonals up from the riverbank. Four triangular shafts start at the plaza, but only one reaches the twin masts. We took a little more liberty inside, imagining the lobby and offices.</p>
+    <div class="resources">
+      <a href="bank-of-china-tower/blueprints/body.schem" download data-zh="↓ 下载蓝图">↓ Blueprint</a>
+      <a href="bank-of-china-tower/blueprints/materials.json" data-zh="材料清单">Materials</a>
+      <a href="bank-of-china-tower/acceptance.json" data-zh="验收记录">Build record</a>
+    </div>
+    <figure>
+      <a href="images/02-1.jpg" class="shot"><img src="images/02-1.jpg" alt="From the plaza to the twin masts" width="1920" height="1110" loading="lazy"></a>
+      <figcaption><span class="number">02.1</span><span data-zh="从广场到双桅">From the plaza to the twin masts</span></figcaption>
+    </figure>
+    <div class="grid">
+      <figure>
+        <a href="images/02-2.jpg" class="shot"><img src="images/02-2.jpg" alt="Quartz steps by the river" width="1280" height="740" loading="lazy"></a>
+        <figcaption><span class="number">02.2</span><span data-zh="河边的石英台阶">Quartz steps by the river</span></figcaption>
+      </figure>
+      <figure>
+        <a href="images/02-3.jpg" class="shot"><img src="images/02-3.jpg" alt="Inside the banking hall" width="1280" height="740" loading="lazy"></a>
+        <figcaption><span class="number">02.3</span><span data-zh="走进营业大厅">Inside the banking hall</span></figcaption>
+      </figure>
+      <figure>
+        <a href="images/02-4.jpg" class="shot"><img src="images/02-4.jpg" alt="The tower after dark" width="1280" height="740" loading="lazy"></a>
+        <figcaption><span class="number">02.4</span><span data-zh="夜幕下的塔楼">The tower after dark</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="s3">
+    <small data-zh="03　/　原创住宅　·　R3">03　/　Original residence　·　R3</small>
+    <h2 data-zh="马里布海景别墅">Malibu Residence</h2>
+    <p class="facts" data-zh="99 × 24 × 101 格　·　蓝图 21,634 格　·　实建核对 26,901 格">99 × 24 × 101　·　21,634 blueprint blocks　·　26,901 edits verified</p>
+    <p data-zh="客厅、环廊、悬挑露台，你会选哪儿看日落？天黑后记得回头看一眼泳池。那道发亮的弧线，是用玻璃拼出来的。">Where would you watch the sunset? The living room, the gallery or the terrace over the cliff? Stay a little longer and the pool lights up. That curve is all glass.</p>
+    <div class="resources">
+      <a href="malibu-residence/headland/blueprints/body.schem" download data-zh="↓ 下载蓝图">↓ Blueprint</a>
+      <a href="malibu-residence/headland/blueprints/materials.json" data-zh="材料清单">Materials</a>
+      <a href="malibu-residence/headland/acceptance.json" data-zh="验收记录">Build record</a>
+    </div>
+    <figure>
+      <a href="images/03-1.jpg" class="shot"><img src="images/03-1.jpg" alt="Sunset on the headland" width="1920" height="1106" loading="lazy"></a>
+      <figcaption><span class="number">03.1</span><span data-zh="海岬日落">Sunset on the headland</span></figcaption>
+    </figure>
+    <div class="grid">
+      <figure>
+        <a href="images/03-2.jpg" class="shot"><img src="images/03-2.jpg" alt="The house from the water" width="1280" height="737" loading="lazy"></a>
+        <figcaption><span class="number">03.2</span><span data-zh="从海上回望别墅">The house from the water</span></figcaption>
+      </figure>
+      <figure>
+        <a href="images/03-3.jpg" class="shot"><img src="images/03-3.jpg" alt="The last light in the living room" width="1280" height="737" loading="lazy"></a>
+        <figcaption><span class="number">03.3</span><span data-zh="落在客厅里的最后一缕阳光">The last light in the living room</span></figcaption>
+      </figure>
+      <figure>
+        <a href="images/03-4.jpg" class="shot"><img src="images/03-4.jpg" alt="The pool after dark" width="1280" height="737" loading="lazy"></a>
+        <figcaption><span class="number">03.4</span><span data-zh="入夜后的泳池">The pool after dark</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="s4">
+    <small data-zh="04　/　原创哥特式建筑群　·　R5">04　/　Original Gothic city　·　R5</small>
+    <h2 data-zh="夜曲圣城">Nocturne Citadel</h2>
+    <p class="facts" data-zh="298 × 251 × 262 格　·　蓝图 489,643 格　·　实建核对 489,663 格">298 × 251 × 262　·　489,643 blueprint blocks　·　489,663 edits verified</p>
+    <p data-zh="从北门拾级而上，绕过星盘，就能看见庭院那头的玫瑰窗。再从尖塔往下看，城的一头还在雪里，另一头已经绿了。">Up the steps, past the astrolabe and through the north gate. The rose window comes into view across the courtyard. From the spire you can see where the snow gives way to grass.</p>
+    <div class="resources">
+      <a href="nocturne-citadel-r5/assembly.json" data-zh="七区拼装坐标">Sector coordinates</a>
+      <a href="nocturne-citadel-r5/blueprints/materials.json" data-zh="材料清单">Materials</a>
+      <a href="nocturne-citadel-r5/acceptance.json" data-zh="验收记录">Build record</a>
+    </div>
+    <figure>
+      <a href="images/citadel-sunset.png" class="shot"><img src="images/citadel-sunset.png" alt="Sunset render of all seven blueprint sectors" data-alt-zh="七区蓝图渲染的圣城落日全景" width="1830" height="1482" loading="lazy"></a>
+      <figcaption><span class="number">04.1</span><span data-zh="落日全景，用七区蓝图的实际方块数据渲染。下方四张为游戏实拍。">Sunset rendered from the block data of all seven blueprint sectors. The four images below are in-game captures.</span></figcaption>
+    </figure>
+    <div class="grid">
+      <figure>
+        <a href="images/04-1.jpg" class="shot"><img src="images/04-1.jpg" alt="Towers along the snow line" width="1920" height="1110" loading="lazy"></a>
+        <figcaption><span class="number">04.2</span><span data-zh="雪线上的塔群">Towers along the snow line</span></figcaption>
+      </figure>
+      <figure>
+        <a href="images/04-2.jpg" class="shot"><img src="images/04-2.jpg" alt="The north gate" width="1280" height="740" loading="lazy"></a>
+        <figcaption><span class="number">04.3</span><span data-zh="北门中轴">The north gate</span></figcaption>
+      </figure>
+      <figure>
+        <a href="images/04-3.jpg" class="shot"><img src="images/04-3.jpg" alt="Ribbed vaults above the nave" width="1280" height="740" loading="lazy"></a>
+        <figcaption><span class="number">04.4</span><span data-zh="中殿上方的肋拱">Ribbed vaults above the nave</span></figcaption>
+      </figure>
+      <figure>
+        <a href="images/04-4.jpg" class="shot"><img src="images/04-4.jpg" alt="A bird’s-eye view of the seven sectors" width="1280" height="740" loading="lazy"></a>
+        <figcaption><span class="number">04.5</span><span data-zh="俯瞰七区">A bird’s-eye view of the seven sectors</span></figcaption>
+      </figure>
+    </div>
+    <p data-zh="七区共用一套坐标，蓝图里已含台基。请按下列顺序下载并拼装，保持朝向一致。">All seven sectors share one coordinate system and include their plinths. Assemble them in this order, keeping the same orientation.</p>
+    <div class="resources">
+      <a href="nocturne-citadel-r5/blueprints/G.schem" download>↓ G.schem</a>
+      <a href="nocturne-citadel-r5/blueprints/B.schem" download>↓ B.schem</a>
+      <a href="nocturne-citadel-r5/blueprints/A.schem" download>↓ A.schem</a>
+      <a href="nocturne-citadel-r5/blueprints/W1.schem" download>↓ W1.schem</a>
+      <a href="nocturne-citadel-r5/blueprints/W2.schem" download>↓ W2.schem</a>
+      <a href="nocturne-citadel-r5/blueprints/E1.schem" download>↓ E1.schem</a>
+      <a href="nocturne-citadel-r5/blueprints/E2.schem" download>↓ E2.schem</a>
+    </div>
+  </section>
+
+  <section class="about">
+    <h2 data-zh="从蓝图到实景">From blueprint to world</h2>
+    <p data-zh="我们在 Codex 的帮助下编写了四座建筑的设计程序。巴黎圣母院沿用早先的 B5 版本，调整了照明和入口。大家看到的都是预先设计好的蓝图。导入后，MineCompanion 勘测了地形，在玩家确认后分批施工，再逐格核对结果。">We wrote the design programs with help from Codex, starting with an earlier model of Notre-Dame and revising its lighting and entrance. We imported the finished blueprints into MineCompanion, which surveyed each site, waited for player approval, built in batches and checked every edit in the world.</p>
+    <p>
+      <span data-zh="MineCompanion 由社区维护，与 Mojang 和 Microsoft 无关联，未获其认可。">MineCompanion is an unofficial community project. It is independent of Mojang and Microsoft and has no endorsement from either company.</span>
+      <a href="https://www.minecraft.net/en-us/usage-guidelines" data-zh="Minecraft 使用指南">Minecraft Usage Guidelines</a>
+    </p>
+  </section>
+</main>
+<footer class="wrap">
+  <nav aria-label="Files" data-label-zh="项目文件">
+    <a href="manifest.json" data-zh="作品清单">Catalog</a>
+    <a href="README.md" data-href-zh="README.zh-CN.md" data-zh="蓝图重建说明">Rebuild the designs</a>
+    <a href="SOURCES.md" data-zh="来源与许可">Sources and credits</a>
+    <a href="SHA256SUMS">SHA-256</a>
+  </nav>
+  <a href="#top" data-zh="回到页首 ↑">Back to top ↑</a>
+</footer>
+<dialog aria-label="Image viewer" data-label-zh="查看大图">
+  <img alt="">
+  <nav>
+    <button type="button" aria-label="Previous image" data-label-zh="上一张">←</button>
+    <span aria-live="polite"></span>
+    <button type="button" aria-label="Next image" data-label-zh="下一张">→</button>
+    <button type="button" data-zh="关闭">Close</button>
+  </nav>
+</dialog>
 <script>
-const shots=[...document.querySelectorAll('.shot')],d=document.querySelector('dialog'),im=d.querySelector('img'),btn=d.querySelectorAll('button');
-let pos=0;
-function show(i){pos=(i+shots.length)%shots.length;const el=shots[pos];im.src=el.href;im.alt=el.firstElementChild.alt;d.querySelector('span').textContent=(pos+1)+' / '+shots.length+'　'+im.alt;if(!d.open)d.showModal()}
-shots.forEach((a,j)=>a.onclick=e=>{e.preventDefault();show(j)});
-btn[0].onclick=()=>show(pos-1);btn[1].onclick=()=>show(pos+1);btn[2].onclick=()=>d.close();
-d.onkeydown=e=>{if(e.key==='ArrowLeft')show(pos-1);if(e.key==='ArrowRight')show(pos+1)};
-let x=0;im.ontouchstart=e=>x=e.touches[0].clientX;im.ontouchend=e=>{let dx=e.changedTouches[0].clientX-x;if(Math.abs(dx)>60)show(pos+(dx<0?1:-1))};
-</script></body></html>
+  const language = document.querySelector('.language');
+  const shots = [...document.querySelectorAll('.shot')];
+  const sections = [...document.querySelectorAll('main section[id]')];
+  const links = [...document.querySelectorAll('#builds a')];
+
+  // A plain query works for both hosted and downloaded copies of this album.
+  const chinese = /^zh(?:-|$)/i.test(new URLSearchParams(location.search).get('lang'));
+  if (chinese) {
+    document.documentElement.lang = 'zh-CN';
+    document.querySelectorAll('[data-zh]').forEach(el => el.textContent = el.dataset.zh);
+    document.querySelectorAll('[data-label-zh]').forEach(el => el.setAttribute('aria-label', el.dataset.labelZh));
+    document.querySelectorAll('[data-href-zh]').forEach(el => el.setAttribute('href', el.dataset.hrefZh));
+    shots.forEach(link => {
+      const img = link.querySelector('img');
+      img.alt = img.dataset.altZh || link.nextElementSibling.lastElementChild.textContent;
+    });
+    language.setAttribute('href', '?lang=en');
+  }
+
+  [...links, language].forEach(link => link.title = link.getAttribute('aria-label'));
+  const otherLanguage = language.getAttribute('href');
+  let active = -1;
+  function trackSection() {
+    const current = sections.findIndex(section => {
+      const rect = section.getBoundingClientRect();
+      return rect.top <= 80 && rect.bottom > 80;
+    });
+    if (current === active) return;
+    active = current;
+    links.forEach((link, i) => {
+      if (i === current) link.setAttribute('aria-current', 'location');
+      else link.removeAttribute('aria-current');
+    });
+    language.setAttribute('href', otherLanguage + (current === -1 ? '' : '#' + sections[current].id));
+  }
+  trackSection();
+  addEventListener('scroll', trackSection, { passive: true });
+
+  const viewer = document.querySelector('dialog');
+  const image = viewer.querySelector('img');
+  const caption = viewer.querySelector('span');
+  const [prev, next, closeButton] = viewer.querySelectorAll('button');
+  let index = 0;
+  function show(n) {
+    index = (n + shots.length) % shots.length;
+    const current = shots[index].querySelector('img');
+    image.src = current.src;
+    image.alt = current.alt;
+    caption.textContent = (index + 1) + ' / ' + shots.length + '  ·  ' + current.alt;
+    if (!viewer.open) viewer.showModal();
+  }
+  shots.forEach((link, i) => {
+    link.addEventListener('click', event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      show(i);
+    });
+  });
+  prev.onclick = () => show(index - 1);
+  next.onclick = () => show(index + 1);
+  closeButton.onclick = () => viewer.close();
+  viewer.onkeydown = event => {
+    if (event.key === 'ArrowLeft') show(index - 1);
+    if (event.key === 'ArrowRight') show(index + 1);
+  };
+  let start;
+  image.ontouchstart = event => {
+    start = event.touches.length === 1 ? event.touches[0] : null;
+  };
+  image.ontouchend = event => {
+    if (!start || event.touches.length) return;
+    const end = event.changedTouches[0];
+    const dx = end.clientX - start.clientX;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(end.clientY - start.clientY)) {
+      show(index + (dx < 0 ? 1 : -1));
+    }
+    start = null;
+  };
+</script>
+</body>
+</html>

@@ -31,7 +31,12 @@ commands and versions. Historical reports describe the checkout and environment 
 
 The [dual-mode desktop captures](assets/app/) show the macOS development build in both
 languages and themes, using an empty local profile and the existing observatory NBT.
-The [cathedral image](architect/SHOWCASE.md) is a historical Minecraft capture.
+The [homepage photo album](../showcase/architecture/README.md) shows the four completed
+builds. Its sunset view of Nocturne Citadel is a blueprint render. The [older cathedral
+study](architect/SHOWCASE.md) shows a different build. The [homepage frames](assets/readme/)
+use in-game photographs and the English desktop interface in both editions. The three
+observatory views are local captures of the same NBT. The closing scene is an ImageGen
+illustration.
 The Companion images below show the Fabric 0.1.14 interface in Minecraft
 Java 26.1. Captures used an automated local session in a separate survival world, an Alex
 test player and a Mineflayer companion wearing the bundled Slim skin. The world was open
@@ -42,7 +47,7 @@ view also shows a habit stated in an earlier session. These are application feat
 not a benchmark of the model or a human multiplayer playtest. Game frames were encoded
 as WebP at their original 1792 × 1008 resolution. The launcher retains its native aspect ratio.
 
-首页的双模式桌面截图来自隔离配置的 macOS 开发版。三维预览使用已保存的观测馆蓝图，巴黎圣母院为历史施工实机画面。下列生存陪伴画面来自独立测试存档。玩家采用原版 Alex，伙伴采用本机 Mod 渲染的默认
+首页两种语言共用游戏实拍和英文桌面截图。观测馆三视图来自同一份蓝图。[建筑作品集](../showcase/architecture/README.zh-CN.md)封面为四座建筑的实拍，圣城日落图为七区蓝图渲染。页尾湖畔场景为插画。下列生存陪伴画面来自独立测试存档。玩家采用原版 Alex，伙伴采用本机 Mod 渲染的默认
 Slim 皮肤。通过自动化操作显示对话、状态和真实空背包。基地坐标来自测试世界，
 带床习惯来自前一次会话。此次仅开放本机回环连接，未进行真人多人联机验收。
 
@@ -69,6 +74,8 @@ Slim 皮肤。通过自动化操作显示对话、状态和真实空背包。基
 ## Homepage design
 
 The [AIRI](https://github.com/moeru-ai/airi) README informed the theme switch.
+[LocalSend](https://github.com/localsend/localsend) and [Ollama](https://github.com/ollama/ollama)
+inspired the short paths from a screenshot to a platform download and a first experiment.
 [Numen](https://github.com/Dwinovo/minecraft-numen) shows how to make language and privacy
 choices easy to find. [MineDojo](https://github.com/MineDojo/MineDojo) puts visual evidence
 early. [Voyager](https://github.com/MineDojo/Voyager) separates installation steps by component,
