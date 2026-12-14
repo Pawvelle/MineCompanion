@@ -1,0 +1,114 @@
+{
+  "revisions": [
+    {
+      "revision": "R1",
+      "native": "db925734125368a595584d2faeeafd20cdbb19b62c0d082b09e024d33806dedf",
+      "blocks": 20175,
+      "size": [
+        99,
+        24,
+        101
+      ],
+      "imported": [
+        "NBT",
+        "Sponge v3"
+      ],
+      "replay": true,
+      "components": true,
+      "bearings": true,
+      "app_restored": true
+    },
+    {
+      "revision": "R2",
+      "native": "1e38298ef144590014f334c9f8e995fcbe0a1d702bb34276dc0f09c5ba591c67",
+      "blocks": 20281,
+      "size": [
+        99,
+        24,
+        101
+      ],
+      "imported": [
+        "NBT",
+        "Sponge v3"
+      ],
+      "replay": true,
+      "components": true,
+      "bearings": true,
+      "app_restored": true
+    },
+    {
+      "revision": "R3",
+      "native": "f81562ec8b1aa20b5dc703b336d7fcd015d236001bb8dd4b5ae1956d27e62496",
+      "blocks": 21634,
+      "size": [
+        99,
+        24,
+        101
+      ],
+      "imported": [
+        "NBT",
+        "Sponge v3"
+      ],
+      "replay": true,
+      "components": true,
+      "bearings": true,
+      "app_restored": true
+    }
+  ],
+  "app_backup_reopened": true,
+  "materials": {
+    "smooth_quartz": 5869,
+    "smooth_sandstone": 3476,
+    "spruce_planks": 3068,
+    "smooth_quartz_slab[type=bottom,waterlogged=false]": 1945,
+    "white_concrete": 1486,
+    "glass": 1079,
+    "light_gray_concrete": 722,
+    "dark_oak_planks": 685,
+    "pale_oak_planks": 559,
+    "gray_concrete": 390,
+    "dark_oak_slab[type=top,waterlogged=false]": 368,
+    "smooth_quartz_slab[type=top,waterlogged=false]": 285,
+    "green_concrete": 205,
+    "light_blue_stained_glass": 201,
+    "white_stained_glass": 193,
+    "glowstone": 174,
+    "cyan_concrete": 151,
+    "light_gray_stained_glass": 150,
+    "quartz_slab[type=bottom,waterlogged=false]": 127,
+    "black_concrete": 88,
+    "smooth_sandstone_slab[type=bottom,waterlogged=false]": 75,
+    "sea_lantern": 51,
+    "quartz_stairs[facing=west,half=bottom,shape=straight,waterlogged=false]": 36,
+    "cyan_stained_glass": 33,
+    "dark_oak_slab[type=bottom,waterlogged=false]": 28,
+    "smooth_sandstone_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]": 27,
+    "spruce_slab[type=bottom,waterlogged=false]": 20,
+    "red_concrete": 19,
+    "quartz_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]": 18,
+    "iron_block": 15,
+    "gray_stained_glass": 14,
+    "quartz_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]": 13,
+    "smooth_quartz_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]": 13,
+    "spruce_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]": 11,
+    "spruce_stairs[facing=west,half=bottom,shape=straight,waterlogged=false]": 8,
+    "quartz_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]": 7,
+    "dark_oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]": 7,
+    "orange_stained_glass": 6,
+    "dark_oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]": 4,
+    "dark_oak_stairs[facing=west,half=bottom,shape=straight,waterlogged=false]": 4,
+    "spruce_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]": 4
+  },
+  "site_changes_planned": 26901,
+  "site_changes_applied": 26901,
+  "phase": "verified",
+  "pool": "decorative glass",
+  "construction_authorized": true,
+  "world_backup_reloaded": true,
+  "approval": "approved",
+  "coverage": "Program replay, NBT and Sponge, archive reopen, real Fabric placement and readbacks, restored copy and in-game walk",
+  "aesthetic_review": "approved",
+  "construction_verified": true,
+  "post_build_mismatches": 0,
+  "restored_mismatches": 0
+}

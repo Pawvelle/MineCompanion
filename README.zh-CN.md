@@ -118,6 +118,21 @@ Mac 版为临时签名，未经 Apple 公证。Windows 安装包未签名。请�
 
 > **施工前请备份世界。** 断线后回到原存档并打开原施工记录，单独审核「回滚」。系统只恢复有记录且能安全核对的直接改动。草地变化、随机刻、其他玩家或 Mod 造成的变化可能保留。
 
+## 建筑作品集
+
+[![巴黎圣母院、香港中银大厦、马里布海景别墅和夜曲圣城实机摄影](showcase/architecture/images/cover.jpg)](showcase/architecture/README.md)
+
+四座作品均在 Minecraft Java 26.1 的自然地形上实建并拍摄。建筑程序由 Codex 开发会话辅助编写，巴黎圣母院沿用此前的设计。MineCompanion 导入蓝图、勘测场地，经玩家授权后自动分批施工，并逐格回读验收。
+
+| 建筑 | 类别 | 尺寸（X × Y × Z） | 蓝图方块 |
+| --- | --- | ---: | ---: |
+| [巴黎圣母院](showcase/architecture/notre-dame/) | 地标复刻 | 72 × 144 × 190 | 130,722 |
+| [香港中银大厦](showcase/architecture/bank-of-china-tower/) | 地标复刻 | 53 × 233 × 57 | 47,730 |
+| [马里布海景别墅](showcase/architecture/malibu-residence/headland/) | 原创住宅 | 99 × 24 × 101 | 21,634 |
+| [夜曲圣城](showcase/architecture/nocturne-citadel-r5/) | 原创哥特式建筑群 | 298 × 251 × 262 | 489,643 |
+
+[实机影集、验收与下载](showcase/architecture/README.md) · [作品清单](showcase/architecture/manifest.json)
+
 ## 模型与费用
 
 | 模式 | 在哪里配置 | 使用范围 |

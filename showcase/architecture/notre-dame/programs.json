@@ -1,0 +1,37 @@
+[
+  {
+    "key": "iteration-1",
+    "commit": "6809d112d716e10c2cb315740ba0ea4fe4e59278",
+    "version": "33723657a2d602a280ee91be94792f810ff54fb4bb1fad09f6e4e1c4f8c75ef5",
+    "count": 124788,
+    "components": 14
+  },
+  {
+    "key": "iteration-2",
+    "commit": "b7901a076cbf7062b91952f7488b19f729bf1ea3",
+    "version": "e1905d4eaf87840ab4cdcc1ccc61133bdcf8246c70869e1af441a08ef5b6e526",
+    "count": 123090,
+    "components": 14
+  },
+  {
+    "key": "iteration-3",
+    "commit": "b61da970f2a9dec7fff152db0052d336d5add1a2",
+    "version": "11e438189b6ec5e06aad6e087c6ac4a285c1f1932f67165f609079d05beef4cd",
+    "count": 124504,
+    "components": 14
+  },
+  {
+    "key": "iteration-4",
+    "commit": "f191783454341236e8fb9cd686e46796d31a90a4",
+    "version": "85a0c18f94a8ca859ed19f0df0a9a916492d59feef97b97a9f78f85b12ebe866",
+    "count": 124326,
+    "components": 14
+  },
+  {
+    "key": "final",
+    "commit": "ca5d9c67ac5343f8c6c4678dc3905697202d7280",
+    "version": "916c2594d89fa82ebfc2fa98d1cb95d29cb90139e106fe4bc703c9c752fe9f72",
+    "count": 130722,
+    "components": 14
+  }
+]

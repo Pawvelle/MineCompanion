@@ -1,0 +1,158 @@
+{
+  "case": "01 · Notre-Dame de Paris",
+  "revision": "B5-L1 + S1",
+  "date": "2026-12-14",
+  "source_commit": "00b8aca69f19a1d2892ab14653b334289f0f81fd",
+  "minecraft_java": "26.1",
+  "fabric_loader": "0.20.1",
+  "fabric_api": "0.145.1+26.1",
+  "client_mod": "0.1.14",
+  "mod_sha256": "8a7a4e92a948fb6307429cae036f742f416cbaadfa810747f64d139c769d4d6b",
+  "provenance": "Historical Codex development-session B5, deterministic offline lighting and west entrance adjustments. No live App model generation.",
+  "building_version": "f646d9eb0e3b66c9a1e22e9e018625e344b26359a215c21d997e666f3c2269a4",
+  "site_version": "fa09ac605bc277778c62bb8c0ebc96bcac8ef7077d379cf8c74d8f0da3e3834e",
+  "dimensions_xyz": [
+    72,
+    144,
+    190
+  ],
+  "combined_dimensions_xyz": [
+    199,
+    156,
+    72
+  ],
+  "body_cells": 130722,
+  "foundation_cells": 13976,
+  "approach_cells": 365,
+  "cleared": 3,
+  "solid_targets": 145063,
+  "measured": {
+    "ground_changes": 230,
+    "original_states_checked": 758,
+    "restored_non_air": 0,
+    "light": "指定范围普查共 31372 点、104 层，方块光均值 3.62，天空光均值 7.37。",
+    "phase": "verified",
+    "checked": 145066,
+    "changed": 145066,
+    "seconds": 8.181,
+    "mismatches": 0,
+    "confirmed_batches": 567,
+    "preflight_matches": 145066,
+    "distinct_commits": 145066,
+    "subsequent_targets": 145066,
+    "subsequent_mismatches": 0
+  },
+  "ground_outside_edits": {
+    "description": "Observed grass_block to dirt at support checks, not direct target edits. Snapshots are not additive.",
+    "at_completion": 230,
+    "after_photos": 2528,
+    "loaded_copy": 2539
+  },
+  "block_light_first_floor": {
+    "floor": {
+      "n": 10232,
+      "mean": 8.821,
+      "min": 2,
+      "max": 13,
+      "zero": 0
+    },
+    "nave": {
+      "n": 1088,
+      "mean": 9.29,
+      "min": 5,
+      "max": 13,
+      "zero": 0
+    },
+    "choir": {
+      "n": 640,
+      "mean": 9.056,
+      "min": 4,
+      "max": 13,
+      "zero": 0
+    },
+    "crossing": {
+      "n": 428,
+      "mean": 9.192,
+      "min": 4,
+      "max": 13,
+      "zero": 0
+    },
+    "porch": {
+      "n": 380,
+      "mean": 7.853,
+      "min": 2,
+      "max": 13,
+      "zero": 0
+    },
+    "apse": {
+      "n": 1598,
+      "mean": 8.961,
+      "min": 5,
+      "max": 13,
+      "zero": 0
+    }
+  },
+  "headroom_cells": 20464,
+  "obstructions": 0,
+  "walk": {
+    "source": "Restored copy, actual Java client input, test avatar placed at the start of each lane. Forward key only during traversal.",
+    "lanes": 10,
+    "passed": 10,
+    "samples": 784,
+    "rise_blocks": 6,
+    "highest_single_step": 0.5,
+    "passed_portal": 2,
+    "auto_jump": false,
+    "jump_inputs": 0,
+    "flying": false
+  },
+  "recovery": {
+    "world_files": 493,
+    "independent_load": true,
+    "checks": 145066,
+    "differences": 0,
+    "cell_digest_equal": true,
+    "app_restored": true,
+    "matched_components": 14,
+    "approvals_inherited": false,
+    "exchange_formats": [
+      {
+        "name": "paris-144-L1-S1",
+        "ext": "nbt",
+        "cells": 145066,
+        "matched": true
+      },
+      {
+        "name": "paris-144-L1-S1",
+        "ext": "schem",
+        "cells": 145066,
+        "matched": true
+      },
+      {
+        "name": "west-stairs",
+        "ext": "nbt",
+        "cells": 365,
+        "matched": true
+      },
+      {
+        "name": "west-stairs",
+        "ext": "schem",
+        "cells": 365,
+        "matched": true
+      }
+    ]
+  },
+  "images": {
+    "real_client": {
+      "originals": 47,
+      "restored-photos": 22,
+      "walk": 3
+    },
+    "shaders": false,
+    "resource_packs": false,
+    "edited": false
+  },
+  "retained": true,
+  "rollback": false,
+  "release": "curated captures and sanitized metadata only"
+}

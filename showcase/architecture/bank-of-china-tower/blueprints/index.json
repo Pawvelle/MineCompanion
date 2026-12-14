@@ -1,0 +1,19 @@
+{
+  "revision": "R2 + Prism Quay III",
+  "verified_designs": [
+    {
+      "name": "body",
+      "version": "09a269a8aad1c9a5799ef094abda02d7b7389df7fc4be3107dd40374d4897454",
+      "size_xyz": [
+        53,
+        233,
+        57
+      ],
+      "cells": 47730,
+      "explicit_air": 0,
+      "schematic_sha256": "a6d101740a6472f2c8908c9781f92edf847dfe24d1475d438e59a7c84b32c9e4"
+    }
+  ],
+  "changes": 57573,
+  "mismatches": 0
+}

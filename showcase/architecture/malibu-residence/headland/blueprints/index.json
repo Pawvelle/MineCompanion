@@ -1,0 +1,19 @@
+{
+  "revision": "Caldera R3",
+  "verified_designs": [
+    {
+      "name": "body",
+      "version": "f81562ec8b1aa20b5dc703b336d7fcd015d236001bb8dd4b5ae1956d27e62496",
+      "size_xyz": [
+        99,
+        24,
+        101
+      ],
+      "cells": 21634,
+      "explicit_air": 0,
+      "schematic_sha256": "4bad16c42d4960eedb2aa9c8df548f6f24e021e7fb1f0fda43686ce5baf57fad"
+    }
+  ],
+  "changes": 26901,
+  "mismatches": 0
+}

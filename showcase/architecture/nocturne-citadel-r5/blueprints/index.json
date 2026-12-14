@@ -1,0 +1,91 @@
+{
+  "revision": "R5",
+  "verified_designs": [
+    {
+      "name": "G",
+      "version": "75accd22d2c3ab3629dee4a0f4b710aaac5f8ee29d3e347be85336dbdb0726ce",
+      "size_xyz": [
+        97,
+        78,
+        100
+      ],
+      "cells": 34231,
+      "explicit_air": 0,
+      "schematic_sha256": "3340197fb97bf4ab84d2bd4370601ed77e0e0e4f794e12ff1ef7d25d9c8ec5b4"
+    },
+    {
+      "name": "B",
+      "version": "19c1da09cc70998b01c21aaeb0d612b0305ff1709412358f600bdaf57a31b4e5",
+      "size_xyz": [
+        97,
+        154,
+        64
+      ],
+      "cells": 57513,
+      "explicit_air": 0,
+      "schematic_sha256": "23a6e2bc9b42a2b78a21f3cec35dadf8e6893e1d2ecfe4d801762dba8cb4545f"
+    },
+    {
+      "name": "A",
+      "version": "90b7a9c16ce1563d0378d70d1373325c5a1ef253c893fcb06602150d8fd38349",
+      "size_xyz": [
+        97,
+        245,
+        98
+      ],
+      "cells": 128596,
+      "explicit_air": 0,
+      "schematic_sha256": "24c24cb885a542cc343e00fcd3a993f0397d2bfcb4cdd6acf9acbe7c9338cd1d"
+    },
+    {
+      "name": "W1",
+      "version": "5efe029dc49f581039fc32c06ecf47c3b27debc63013a3a49b4eff65bad3d82e",
+      "size_xyz": [
+        99,
+        108,
+        118
+      ],
+      "cells": 80488,
+      "explicit_air": 0,
+      "schematic_sha256": "fcf4ecccc936f34755b9aee210575a63731494259c0c6c425211407af677a3be"
+    },
+    {
+      "name": "W2",
+      "version": "bd196bf5edf33f5d99767b347fd113561d0711c981659a3b849674417e701527",
+      "size_xyz": [
+        98,
+        105,
+        107
+      ],
+      "cells": 44968,
+      "explicit_air": 0,
+      "schematic_sha256": "a26d0a60f65bf506b8ff6cad2ce5cf501898d0ef6bda882d9cfb35b6620ab56d"
+    },
+    {
+      "name": "E1",
+      "version": "044e107d9921bb5932b0b181785060f98fb4eac4cea252e70a59fe4cae7740f4",
+      "size_xyz": [
+        101,
+        138,
+        118
+      ],
+      "cells": 83892,
+      "explicit_air": 0,
+      "schematic_sha256": "0744910bdf8593fec99a65818aa9e22cb6ded5c1553558c5ccd8baf85d16c371"
+    },
+    {
+      "name": "E2",
+      "version": "b43f9f3cff52d5233d5a679d5487c259c63b5508ff8105f0090d5aacaabb11b2",
+      "size_xyz": [
+        102,
+        89,
+        93
+      ],
+      "cells": 59955,
+      "explicit_air": 0,
+      "schematic_sha256": "92acc40b7e5066c69df1a714553cd767b60f8ac83617cf16117e6bd82345ec88"
+    }
+  ],
+  "changes": 489663,
+  "mismatches": 0
+}

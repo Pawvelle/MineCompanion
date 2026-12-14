@@ -1,0 +1,189 @@
+{
+  "title": "Nocturne Citadel · 夜曲圣城 R5",
+  "status": "built_and_verified",
+  "author": "Codex development session, deterministic Python using MineCompanion Studio",
+  "method": "Offline blueprints, MineCompanion Architect workbench and live Fabric client",
+  "game": "Minecraft Java 26.1",
+  "data_version": 4786,
+  "client_mod": "MineCompanion Client 0.1.14",
+  "fabric_loader": "0.20.1",
+  "fabric_api": "0.145.1+26.1",
+  "aesthetic_review": "approved",
+  "construction_authorized": true,
+  "world_retained": true,
+  "rollback": false,
+  "size_xyz": [
+    298,
+    251,
+    262
+  ],
+  "body_blocks": 489643,
+  "assembly_sha256": "08baaf56021e866d4af095399881fb19deedfbce0b0f0a83419002806072f8a0",
+  "sections": [
+    {
+      "id": "G",
+      "version": "75accd22d2c3ab3629dee4a0f4b710aaac5f8ee29d3e347be85336dbdb0726ce",
+      "depends": [],
+      "blocks": 34231,
+      "changes": 34233,
+      "batches": 134,
+      "mismatches": 0
+    },
+    {
+      "id": "B",
+      "version": "19c1da09cc70998b01c21aaeb0d612b0305ff1709412358f600bdaf57a31b4e5",
+      "depends": [
+        "G"
+      ],
+      "blocks": 57513,
+      "changes": 57513,
+      "batches": 225,
+      "mismatches": 0
+    },
+    {
+      "id": "A",
+      "version": "90b7a9c16ce1563d0378d70d1373325c5a1ef253c893fcb06602150d8fd38349",
+      "depends": [
+        "B"
+      ],
+      "blocks": 128596,
+      "changes": 128598,
+      "batches": 503,
+      "mismatches": 0
+    },
+    {
+      "id": "W1",
+      "version": "5efe029dc49f581039fc32c06ecf47c3b27debc63013a3a49b4eff65bad3d82e",
+      "depends": [
+        "A"
+      ],
+      "blocks": 80488,
+      "changes": 80491,
+      "batches": 315,
+      "mismatches": 0
+    },
+    {
+      "id": "W2",
+      "version": "bd196bf5edf33f5d99767b347fd113561d0711c981659a3b849674417e701527",
+      "depends": [
+        "W1",
+        "G",
+        "B"
+      ],
+      "blocks": 44968,
+      "changes": 44973,
+      "batches": 176,
+      "mismatches": 0
+    },
+    {
+      "id": "E1",
+      "version": "044e107d9921bb5932b0b181785060f98fb4eac4cea252e70a59fe4cae7740f4",
+      "depends": [
+        "A"
+      ],
+      "blocks": 83892,
+      "changes": 83894,
+      "batches": 328,
+      "mismatches": 0
+    },
+    {
+      "id": "E2",
+      "version": "b43f9f3cff52d5233d5a679d5487c259c63b5508ff8105f0090d5aacaabb11b2",
+      "depends": [
+        "E1",
+        "B",
+        "G"
+      ],
+      "blocks": 59955,
+      "changes": 59961,
+      "batches": 235,
+      "mismatches": 0
+    }
+  ],
+  "build_result": {
+    "changes": 489663,
+    "batches": 1916,
+    "verified": 489663,
+    "mismatches": 0,
+    "sections": 7,
+    "connections": 11,
+    "adjacent_pairs": 3470,
+    "foundation_included": 119691,
+    "paired_vegetation_to_air": 20,
+    "post_build_readback": true,
+    "restored_readback": true,
+    "world_backup_verified": true,
+    "official_client_screenshots": 88,
+    "restored_client_screenshots": 21,
+    "curated_photos": 51
+  },
+  "readbacks": {
+    "asBuilt": {
+      "verified": 489663,
+      "mismatches": 0,
+      "blocked": 0,
+      "soil": {
+        "grass_block -> dirt": 28452
+      },
+      "signedReopened": 0
+    },
+    "reopen": {
+      "verified": 489663,
+      "mismatches": 0,
+      "blocked": 0,
+      "soil": {
+        "grass_block -> dirt": 28656
+      },
+      "signedReopened": 7
+    },
+    "restored": {
+      "verified": 489663,
+      "mismatches": 0,
+      "blocked": 0,
+      "soil": {
+        "grass_block -> dirt": 28744
+      },
+      "signedReopened": 0
+    },
+    "restoreAfterWalk": {
+      "verified": 489663,
+      "mismatches": 0,
+      "blocked": 0,
+      "soil": {
+        "grass_block -> dirt": 28964
+      },
+      "signedReopened": 0
+    }
+  },
+  "batch_limit": 256,
+  "all_batch_hashes_match": true,
+  "routes": {
+    "clearance_checked": 23,
+    "unique_steps": 1423,
+    "headroom_checked": 2846,
+    "blocked": 0,
+    "physically_walked": 1,
+    "source": "restored copy, live player input",
+    "points": 293,
+    "tick_samples": 1416,
+    "max_rise": 0.5,
+    "jump_inputs": 0,
+    "auto_jump": false,
+    "flight_samples": 0
+  },
+  "light": {
+    "samples": 1423,
+    "mean_block": 5.63,
+    "block_zero": 259,
+    "sky_and_block_zero": 1,
+    "limitation": "One dark point near throne hall. Locked lighting unchanged."
+  },
+  "terrain": "Natural crater and lava retained. Approach from the west. Soil changes from game ticks are outside the construction targets.",
+  "formats_verified": [
+    "Blueprint",
+    "Minecraft NBT",
+    "Sponge Schematic"
+  ],
+  "program_replay": true,
+  "restore": "Prebuild and completed worlds loaded independently. New copies do not inherit write authority."
+}

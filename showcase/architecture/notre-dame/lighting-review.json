@@ -1,0 +1,211 @@
+{
+  "parent": "916c2594d89fa82ebfc2fa98d1cb95d29cb90139e106fe4bc703c9c752fe9f72",
+  "version": "f646d9eb0e3b66c9a1e22e9e018625e344b26359a215c21d997e666f3c2269a4",
+  "size_xyz": [
+    72,
+    144,
+    190
+  ],
+  "blocks": 130722,
+  "changed": 386,
+  "lights": {
+    "glowstone": 304,
+    "sea_lantern": 82
+  },
+  "groups": {
+    "piers": 90,
+    "gallery": 30,
+    "upper_arcade": 30,
+    "springers": 28,
+    "vault": 30,
+    "processional_path": 30,
+    "aisle": 30,
+    "chapel": 24,
+    "clerestory": 24,
+    "crossing": 12,
+    "choir": 12,
+    "ambulatory": 10,
+    "crossing_key": 2,
+    "portals": 6,
+    "belfry": 8,
+    "buttresses": 20
+  },
+  "materials": {
+    "gray_concrete": 40474,
+    "smooth_sandstone": 28306,
+    "quartz_block": 21218,
+    "cut_sandstone": 20418,
+    "light_gray_concrete": 8724,
+    "stone": 5274,
+    "black_concrete": 2306,
+    "stone_bricks": 1210,
+    "lapis_block": 894,
+    "blue_concrete": 622,
+    "brown_concrete": 456,
+    "glowstone": 304,
+    "sandstone": 128,
+    "smooth_quartz": 124,
+    "sea_lantern": 82,
+    "light_blue_concrete": 56,
+    "red_concrete": 56,
+    "cyan_concrete": 48,
+    "gold_block": 22
+  },
+  "access": {
+    "candidates": 10334,
+    "reachable": 10232,
+    "west": [
+      true,
+      true,
+      true
+    ],
+    "crossing": true,
+    "choir": true,
+    "rear": true
+  },
+  "reference_checks": {
+    "可辨细节的分辨率": true,
+    "长宽高关系": true,
+    "西立面宽高": true,
+    "双塔与中隙": true,
+    "塔上成对长孔": true,
+    "西面三门和券层": true,
+    "王像带重复细节": true,
+    "西玫瑰与窗棂": true,
+    "北玫瑰与窗棂": true,
+    "南玫瑰与窗棂": true,
+    "中殿拱顶与屋面": true,
+    "双侧四排离散柱列": true,
+    "两侧飞扶壁": true,
+    "后殿平面收分": true,
+    "交叉部尖塔": true
+  },
+  "estimate": {
+    "model": "Analytical estimate only. Both emitters start at 15. Air transmits along 6 axes at -1 per step. Opaque cubes, max of sources, no sky, y=2.",
+    "B5_sources": 0,
+    "reachable": {
+      "samples": 10232,
+      "mean": 8.82,
+      "minimum": 2,
+      "maximum": 13,
+      "unlit": 0,
+      "histogram": {
+        "2": 4,
+        "3": 20,
+        "4": 78,
+        "5": 348,
+        "6": 706,
+        "7": 1262,
+        "8": 1820,
+        "9": 2168,
+        "10": 1904,
+        "11": 1196,
+        "12": 644,
+        "13": 82
+      }
+    },
+    "nave": {
+      "samples": 1088,
+      "mean": 9.29,
+      "minimum": 5,
+      "maximum": 13,
+      "unlit": 0,
+      "histogram": {
+        "5": 28,
+        "6": 58,
+        "7": 88,
+        "8": 120,
+        "9": 270,
+        "10": 260,
+        "11": 170,
+        "12": 78,
+        "13": 16
+      }
+    },
+    "choir": {
+      "samples": 640,
+      "mean": 9.06,
+      "minimum": 4,
+      "maximum": 13,
+      "unlit": 0,
+      "histogram": {
+        "4": 2,
+        "5": 24,
+        "6": 40,
+        "7": 56,
+        "8": 78,
+        "9": 174,
+        "10": 134,
+        "11": 86,
+        "12": 38,
+        "13": 8
+      }
+    },
+    "crossing": {
+      "samples": 428,
+      "mean": 9.19,
+      "minimum": 4,
+      "maximum": 13,
+      "unlit": 0,
+      "histogram": {
+        "4": 6,
+        "5": 14,
+        "6": 18,
+        "7": 22,
+        "8": 66,
+        "9": 112,
+        "10": 92,
+        "11": 60,
+        "12": 32,
+        "13": 6
+      }
+    },
+    "porch": {
+      "samples": 380,
+      "mean": 7.85,
+      "minimum": 2,
+      "maximum": 13,
+      "unlit": 0,
+      "histogram": {
+        "2": 2,
+        "3": 8,
+        "4": 22,
+        "5": 38,
+        "6": 44,
+        "7": 56,
+        "8": 48,
+        "9": 54,
+        "10": 56,
+        "11": 36,
+        "12": 12,
+        "13": 4
+      }
+    },
+    "apse": {
+      "samples": 1598,
+      "mean": 8.96,
+      "minimum": 5,
+      "maximum": 13,
+      "unlit": 0,
+      "histogram": {
+        "5": 30,
+        "6": 138,
+        "7": 192,
+        "8": 278,
+        "9": 316,
+        "10": 298,
+        "11": 216,
+        "12": 116,
+        "13": 14
+      }
+    }
+  },
+  "basis": "offline estimate only, no in-game lighting verification",
+  "sha256": {
+    "blueprint.json": "f5b4ea8da894b38f8f01722f47cae995525b3ac27ece00a5a0a9ba9758c7e30a",
+    "changes.json": "bb4b77ffc3bef42191f65fcd81b3ed102db72648f5676ebd40505fc42038aba9",
+    "components.json": "925c84471eb6c2f71ed82bf70a10fdd8aaf892c2f234c8fdd68305a13e3d25f7",
+    "paris-144-L1.nbt": "f9057ff263153e32998e7ae23b0c4384edf9cccfc8376958118ae2da2bea1e1f",
+    "paris-144-L1.schem": "fb4c4ea683334dd35d5316222ab4334a425b1124156ba35ae925de3e8e425576"
+  }
+}

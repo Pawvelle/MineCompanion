@@ -1,0 +1,108 @@
+{
+  "title": "Bank of China Tower · R2 + Prism Quay III",
+  "game": "Minecraft Java 26.1",
+  "mod": "MineCompanion Client 0.1.14",
+  "fabric_loader": "0.20.1",
+  "fabric_api": "0.145.1+26.1",
+  "date": "2026-12-14",
+  "source": "Codex development session, Python and MineCompanion Studio",
+  "construction": "MineCompanion Architect, offline import, approved workbench build, real Fabric client",
+  "status": "built_and_verified",
+  "aesthetic_review": "approved",
+  "user_approved": true,
+  "version": "09a269a8aad1c9a5799ef094abda02d7b7389df7fc4be3107dd40374d4897454",
+  "site_version": "2854e8d66ef58c7ee92b17233486b88709caf9b67ceac1cd2d334cce405ba4e1",
+  "body_blocks": 47730,
+  "body_size_xyz": [
+    53,
+    233,
+    57
+  ],
+  "site_size_xyz": [
+    63,
+    238,
+    86
+  ],
+  "foundation": 6907,
+  "approach": 2913,
+  "vegetation_to_air": 23,
+  "site_solid_blocks": 57550,
+  "changes": 57573,
+  "batches": 225,
+  "batch_limit": 256,
+  "preflight_read": 63449,
+  "protected": 0,
+  "water_edits": 0,
+  "tree_edits": 0,
+  "cut": 0,
+  "all_positions_match": true,
+  "all_batch_hashes_match": true,
+  "readbacks": {
+    "initial": {
+      "checked": 57573,
+      "mismatches": 0,
+      "non_target_soil": {
+        "grass_block → dirt": 2195
+      }
+    },
+    "afterPhotos": {
+      "checked": 57573,
+      "mismatches": 0,
+      "non_target_soil": {
+        "grass_block → dirt": 2454
+      }
+    },
+    "reopen": {
+      "checked": 57573,
+      "mismatches": 0,
+      "non_target_soil": {
+        "grass_block → dirt": 2454
+      }
+    },
+    "recovered": {
+      "checked": 57573,
+      "mismatches": 0,
+      "non_target_soil": {
+        "grass_block → dirt": 2454
+      }
+    },
+    "recoveredAfterWalk": {
+      "checked": 57573,
+      "mismatches": 0,
+      "non_target_soil": {
+        "grass_block → dirt": 2454
+      }
+    }
+  },
+  "material_changes_to_original_body": 0,
+  "entry": {
+    "lanes": 7,
+    "points_per_lane": 47,
+    "clearance_samples": 658,
+    "preserved_non_target_plants": 2,
+    "unexpected_obstacles": 0,
+    "walk": "Actual client input in restored world, one start position per lane",
+    "walked_lanes": 7,
+    "jump_inputs": 0,
+    "auto_jump": false,
+    "flight": false,
+    "max_step": 0.5,
+    "sample_ticks": 1505,
+    "block_light_mean": 4.33,
+    "unlit_eye_points": 0
+  },
+  "client_photos": 114,
+  "resolution": [
+    2880,
+    1666
+  ],
+  "formats_verified": [
+    "Blueprint",
+    "Java NBT",
+    "Sponge v3"
+  ],
+  "world_retained": true,
+  "restore_checked": true,
+  "rollback": false,
+  "limitations": "Interiors are inferred. Reflecting pools use glass. Soil below covered surfaces ticks naturally to dirt."
+}

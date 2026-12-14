@@ -118,6 +118,21 @@ Choose **Landmark** for a [documented building](docs/architect/LANDMARKS.md) or 
 
 > **Keep a world backup.** After an interruption, reopen the original record in the same save. Review **Roll back** separately. Only recorded edits that can be checked safely are eligible. Grass, random ticks, other players and other mods can leave changes behind.
 
+## Architecture Showcase
+
+[![Four in-game builds, from Notre-Dame and the Bank of China Tower to Malibu Residence and Nocturne Citadel](showcase/architecture/images/cover.jpg)](showcase/architecture/README.md)
+
+These in-game photographs show four builds on natural terrain in Minecraft Java 26.1. Codex development sessions produced the design programs, including the earlier Notre-Dame model. MineCompanion imported the blueprints, surveyed each site and, after player approval, built in batches and read back every target block.
+
+| Project | Type | Size (X × Y × Z) | Blueprint blocks |
+| --- | --- | ---: | ---: |
+| [Notre-Dame de Paris](showcase/architecture/notre-dame/) | Landmark | 72 × 144 × 190 | 130,722 |
+| [Bank of China Tower](showcase/architecture/bank-of-china-tower/) | Landmark | 53 × 233 × 57 | 47,730 |
+| [Malibu Residence](showcase/architecture/malibu-residence/headland/) | Original residence | 99 × 24 × 101 | 21,634 |
+| [Nocturne Citadel](showcase/architecture/nocturne-citadel-r5/) | Original Gothic complex | 298 × 251 × 262 | 489,643 |
+
+[Gallery, build records and downloads](showcase/architecture/README.md) · [Collection manifest](showcase/architecture/manifest.json)
+
 ## Models and costs
 
 | Mode | Setup | What runs |
