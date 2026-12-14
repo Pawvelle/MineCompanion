@@ -1,4 +1,11 @@
-<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="brand/mark-on-dark.svg"><img src="brand/mark-on-light.svg" width="104" height="104" alt=""></picture><br>MineCompanion</h1>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/banner-dark.webp">
+    <img src="docs/assets/readme/banner-light.webp" width="100%" alt="粉发伙伴朝你挥手，喊了声「这边！」一起探索 Minecraft，再用三维预览设计下一栋房子。">
+  </picture>
+</p>
+
+<h1 align="center">MineCompanion</h1>
 
 <p align="center">Minecraft Java 版的 AI 搭子和三维建筑工作台。</p>
 

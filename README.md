@@ -1,4 +1,11 @@
-<h1 align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="brand/mark-on-dark.svg"><img src="brand/mark-on-light.svg" width="104" height="104" alt=""></picture><br>MineCompanion</h1>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/banner-dark.webp">
+    <img src="docs/assets/readme/banner-light.webp" width="100%" alt="Your pink-haired companion waves and calls out “Over here!” Explore Minecraft together and plan your next build in 3D.">
+  </picture>
+</p>
+
+<h1 align="center">MineCompanion</h1>
 
 <p align="center">An AI companion and a 3D building studio for Minecraft Java Edition.</p>
 
