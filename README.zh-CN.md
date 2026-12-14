@@ -6,20 +6,150 @@
 </p>
 
 <p align="center">
-  <strong>在 Minecraft 里一起探险，也一起造房子。</strong><br>
-  一款面向 Minecraft Java 版的双模式 AI 伙伴应用，支持本地模型、在线模型和离线建筑工具。
+  <strong>单人存档里，多了一个记得家在哪儿的搭子。</strong><br>
+  MineCompanion 把 AI 伙伴带进 Minecraft Java 版，也给你一张能摊开整座城的设计桌。
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <b>简体中文</b>
-  <br><br>
-  <a href="#快速开始">快速开始</a> · <a href="#下载">下载</a> · <a href="#生存陪伴">生存陪伴</a> · <a href="#创造建筑">创造建筑</a> · <a href="#模型与费用">模型与费用</a> · <a href="docs/README.md">文档</a>
+  <a href="README.md">English</a> · <b>简体中文</b><br>
+  <a href="#下载">下载安装包</a> · <a href="#从源码运行双模式应用">体验双模式</a> · <a href="#建筑作品集">逛逛作品集</a> · <a href="#常见问题">常见问题</a> · <a href="docs/README.md">文档</a>
 </p>
+
+<p align="center">
+  <a href="#配置-minecraft"><img src="docs/assets/minecraft.svg" alt="Minecraft Java 26.1 · Fabric"></a>
+  <a href="https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1"><img src="docs/assets/version.svg" alt="生存陪伴预览版 v0.2.0-preview.1"></a>
+  <a href="LICENSE"><img src="docs/assets/license.svg" alt="MIT 许可证"></a>
+</p>
+
+<p align="center">
+  <a href="#生存陪伴"><img src="docs/assets/meadow.webp" width="49%" alt="玩家和伙伴站在草地上"></a>
+  <a href="#创造建筑"><img src="showcase/architecture/images/03-1.jpg" width="49%" alt="夕阳下，马里布海景别墅的露台沿海岬层层展开"></a>
+  <br>
+  <sub>游戏实拍 · <a href="docs/README.md#screenshots">草地上的第一次碰面</a> · <a href="showcase/architecture/malibu-residence/headland/">马里布海岬的日落</a></sub>
+</p>
+
+说好只出去砍棵树。结果过了条河，钻了个山洞，又追着一只羊翻过两座山。天黑了，火把还剩三根，家在哪儿来着？
+
+下次出门前，在门口跟伙伴说一句 **「记住这里是基地」**。走远了再问 **「基地在哪？」**，它就能把坐标报给你。[生存陪伴](#生存陪伴)会以另一个角色加入世界，背着自己的背包，跟你赶路、采集、做工具。
+
+要是回程路上恰好看中一片海岸，想在那儿安第二个家呢？打开[创造建筑](#创造建筑)，把房子转个方向，看看露台能不能朝海、门前要垫几层台阶。选好地方，核对要动的方块，再决定是否开工。
+
+## 快速开始
+
+| 今天想玩什么？ | 从这里开始 |
+| --- | --- |
+| 找个伙伴一起生存 | [下载桌面预览版](#下载) → [选模型](#首次启动与模型选择) → [装好 Mod](#配置-minecraft) → [邀请伙伴](#生存陪伴) |
+| 两种模式都想玩 | [从源码运行](#从源码运行双模式应用) → [配置 Minecraft](#配置-minecraft) → [生存陪伴](#生存陪伴)或[创造建筑](#创造建筑) |
+| 先拆开一座观测馆看看 | [启动源码版桌面](#从源码运行双模式应用) → [离线打开蓝图](#先逛逛星潮观测馆)，无需启动游戏、下载模型或登录账号 |
+
+> [!IMPORTANT]
+> GitHub 上的 **v0.2.0-preview.1 安装包仅含生存陪伴**。最新版双模式应用在 `main`。两版都可能显示 `0.2.0`，请认准首页的「生存陪伴」和「创造建筑」两个入口。切换版本时要一起更换配套 Mod。
+
+## 下载
+
+[发布页](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1)的安装包已带推理引擎、伙伴 Mod 和 Fabric API，无需另装 Python 或 Node.js。Minecraft、Java 和 Fabric Loader 由游戏启动器管理。只有在本机推理才需要下载模型权重。
+
+| 平台 | 直接下载 | 大小 |
+| --- | --- | ---: |
+| Windows 11 · Intel / AMD | [Windows x64 安装程序](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-Windows-x64-Setup.exe) | 64.2 MB |
+| Windows 11 · Arm | [Windows ARM64 安装程序](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-Windows-arm64-Setup.exe) | 57.6 MB |
+| macOS 15 及以上 · Apple 芯片 | [macOS ARM64 磁盘映像](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-macOS-arm64.dmg) | 102.2 MB |
+| Linux / Intel Mac | 仅有[实验性源码路径](#从源码运行双模式应用)，尚未完成实机验证 | — |
+
+<details>
+<summary><b>安装前怎样校验文件？</b></summary>
+
+下载同一发布页的 [SHA256SUMS](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/SHA256SUMS)。在安装包所在文件夹打开终端，运行对应命令。将结果与清单中同名文件的 64 个字符逐一比较，忽略字母大小写。如果不同，请停止安装并从发布页重新下载。
+
+Windows PowerShell，按处理器选一行。
+
+```powershell
+Get-FileHash .\MineCompanion-0.2.0-Windows-x64-Setup.exe -Algorithm SHA256
+Get-FileHash .\MineCompanion-0.2.0-Windows-arm64-Setup.exe -Algorithm SHA256
+```
+
+macOS 终端。
+
+```sh
+shasum -a 256 MineCompanion-0.2.0-macOS-arm64.dmg
+```
+
+</details>
+
+Windows 安装程序未签名，Mac 应用只有临时签名，未经 Apple 公证。若系统阻止运行，请保持系统防护开启，查看[发行说明](docs/release-0.2.0-preview.1.md#简体中文)。
+
+### Windows 11
+
+1. 按 <kbd>Win</kbd> + <kbd>I</kbd>，进入「系统 → 系统信息」，看「系统类型」。基于 x64 的处理器选 **x64**，基于 ARM 的处理器选 **ARM64**。Arm 版仅安装向导使用 x64 仿真。
+2. 如果装过同版本的内部测试包，先卸载旧包并保留用户数据。校验后运行下载的 `.exe`，按向导为当前用户安装。若缺少 Visual C++ 运行库，按提示从微软下载，阅读条款并安装。若要求重启，重启后重新打开安装程序。
+3. 在开始菜单打开 **MineCompanion**，继续[选择模型](#首次启动与模型选择)。
+
+### macOS
+
+1. 在「苹果菜单 → 关于本机」确认芯片为 Apple M 系列、系统为 macOS 15 或更高版本。
+2. 校验后双击 `.dmg`，将 **MineCompanion.app** 拖入「应用程序」。复制完成后推出磁盘映像。
+3. 从「应用程序」打开 **MineCompanion**，继续[选择模型](#首次启动与模型选择)。
+
+<sub>预览版在 Mac 上验证了游戏面板和局域网发现。Windows 两种架构在托管环境验证了安装和本地推理。个人 Windows 电脑及双账号联机任务仍待实测。<a href="docs/DISTRIBUTION_REPORT.md">验证记录</a></sub>
+
+### 从源码运行双模式应用
+
+准备 [Git](https://git-scm.com/downloads/)、[Python 3.13](https://www.python.org/downloads/)（也支持 3.12）。连接游戏还需 [JDK 25](https://adoptium.net/temurin/releases/?version=25)，让 `JAVA_HOME` 指向它。生存陪伴另需 [Node.js 22.23.5 和 npm](https://nodejs.org/en/download/archive/v22.23.5)。按电脑架构选择对应版本，安装后重开终端。
+
+在新目录中执行下方对应的一组命令。**只看桌面蓝图**时，装完 Python 依赖就能执行最后一行。此时生存页可能显示「启动环境不完整」，仍可切到「创造建筑」。完整构建会通过仓库自带的 Gradle Wrapper 下载依赖。
+
+<details>
+<summary><b>Windows x64 / ARM64 · PowerShell</b></summary>
+
+```powershell
+git clone --depth 1 --branch main https://github.com/Pawvelle/MineCompanion.git
+cd MineCompanion
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r desktop/requirements.txt
+.\.venv\Scripts\python.exe scripts/setup.py
+$env:MINECOMPANION_PYTHON = (Resolve-Path .\.venv\Scripts\python.exe).Path
+Push-Location client-mod
+try { .\gradlew.bat --no-daemon build } finally { Pop-Location }
+.\.venv\Scripts\python.exe -m desktop.app
+```
+
+若用 Python 3.12，把 `py -3.13` 换成 `py -3.12`。下次在项目根目录运行最后一行即可。
+
+</details>
+
+<details>
+<summary><b>macOS / Linux · 终端</b></summary>
+
+```sh
+git clone --depth 1 --branch main https://github.com/Pawvelle/MineCompanion.git
+cd MineCompanion
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt -r desktop/requirements.txt
+python scripts/setup.py
+(cd client-mod && ./gradlew --no-daemon build)
+python -m desktop.app
+```
+
+若用 Python 3.12，把 `python3.13` 换成 `python3.12`。Linux 需要图形桌面和 Python 的 `venv` 模块。下次在项目根目录运行 `.venv/bin/python -m desktop.app` 即可。
+
+</details>
+
+**打算让伙伴在本机推理？** 测试模型前先退出桌面应用，按照下面的说明准备引擎，再重新打开应用。下载命令在项目根目录运行，需要 `curl`。预览安装包用户和仅使用在线模型的用户可以跳过。
+
+- Windows x64 / ARM64 用 `.\.venv\Scripts\python.exe scripts/setup.py --runtime-only`。
+- Apple 芯片 Mac 用 `.venv/bin/python scripts/setup.py --runtime-only`。
+- Linux / Intel Mac 需自行准备兼容的 [llama-server](https://github.com/ggml-org/llama.cpp/releases)，在「设置 → 伙伴模型 → 外部引擎（可选）」选择可执行文件。Linux 下伙伴 API 密钥仅在本次进程中保留。
+
+双模式桌面已在 Apple 芯片 Mac 上验收，Windows 两种架构尚待完整实机验证。已有 Conda 环境可看[开发指南](docs/DEVELOPMENT.md)。在「设置 → 界面设置」可切换中英文和主题。
+
+<details>
+<summary>对照双模式首页</summary>
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/app/dark-zh-companion.png">
-    <img src="docs/assets/app/light-zh-companion.png" width="49%" alt="生存陪伴首页与模型、世界和玩家连接状态">
+    <img src="docs/assets/app/light-zh-companion.png" width="49%" alt="生存陪伴首页的模型、世界和玩家状态">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/app/dark-zh-entry.png">
@@ -27,142 +157,166 @@
   </picture>
 </p>
 
-**生存陪伴**会作为独立角色加入世界。说一句「帮我做一把石镐」，伙伴会检查背包、分解配方、寻找缺少的材料。**创造建筑**可以先在桌面推敲蓝图，再到自己的世界勘测地形。你可以比较不同朝向的入口和地基，确认范围后再授权施工。
-
-<p align="center">
-  <a href="docs/assets/meadow.webp"><img width="49%" src="docs/assets/meadow.webp" alt="草地上的玩家与伙伴"></a>
-  <a href="docs/architect/showcase/cathedral.png"><img width="49%" src="docs/architect/showcase/cathedral.png" alt="在起伏地形上建成的巴黎圣母院"></a>
-  <br>
-  <sub>Minecraft Java 26.1 实机画面 · <a href="docs/README.md#screenshots">伙伴联机记录</a> · <a href="docs/architect/SHOWCASE.md">巴黎圣母院与星潮观测馆</a></sub>
-</p>
-
-## 快速开始
-
-**先用一分钟看看蓝图。** 打开应用，进入「创造建筑」，选择「离线设计」，在「设计选项」中关闭「自动勘测」和「联网查资料」。点击「导入蓝图」，从项目目录选择 [observatory.nbt](docs/architect/showcase/observatory.nbt)。转动这座由 4,368 个方块组成的星潮观测馆，拖动楼层滑条查看内部。预览无需打开游戏、下载模型或登录账号。
-
-### 从源码运行双模式应用
-
-准备好 Git、Conda 和 JDK 25。项目环境包含 Python 3.12 和 Node.js 22。在已启用 Conda 的终端中执行以下命令。
-
-```sh
-git clone https://github.com/Pawvelle/MineCompanion.git
-cd MineCompanion
-conda env create -f environment.yml
-conda activate minecompanion
-python -m pip install -r desktop/requirements.txt
-python scripts/setup.py
-(cd client-mod && ./gradlew --no-daemon build)
-python -m desktop.app
-```
-
-Windows 用户请进入 `client-mod` 目录执行 `.\gradlew.bat --no-daemon build`，再返回项目根目录启动应用。Gradle 负责编译配套 Mod，只看桌面预览时可以跳过。如果要让生存伙伴在本机推理，还需在[支持的环境](docs/DEVELOPMENT.md)执行 `python scripts/setup.py --runtime-only` 或手动指定兼容引擎。在「设置 → 界面设置」切换中英文或主题。
-
-## 下载
-
-已发布的 [v0.2.0-preview.1](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1) **仅含生存陪伴**。两种模式都要使用时，请按上方步骤从源码启动，或使用配套的开发版。两版沿用相同版本号，安装 Mod 前请确认主页上有「生存陪伴」和「创造建筑」两个入口。
-
-<details>
-<summary>生存陪伴预览版安装包、校验值和平台要求</summary>
-
-| 系统 | 预览版安装包 |
-| --- | --- |
-| Apple 芯片的 Mac，macOS 15 或更高版本 | [MineCompanion-0.2.0-macOS-arm64.dmg](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-macOS-arm64.dmg) |
-| Windows 11，Intel 或 AMD 处理器，x64 | [MineCompanion-0.2.0-Windows-x64-Setup.exe](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-Windows-x64-Setup.exe) |
-| Windows 11，Arm 处理器，ARM64 | [MineCompanion-0.2.0-Windows-arm64-Setup.exe](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-Windows-arm64-Setup.exe) |
-
-请核对 [SHA-256 校验值](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/SHA256SUMS)。Mac 用户打开磁盘映像，将应用拖入「应用程序」。Windows 用户在「系统 → 系统信息」核对处理器架构后运行对应安装程序，按需安装 Microsoft Visual C++ 运行库。安装包内置推理引擎、客户端 Mod 和 Fabric API。模型权重可按需另行下载。
-
-Mac 版为临时签名，未经 Apple 公证。Windows 安装包未签名。请保持系统安全防护开启。[预览版说明](docs/release-0.2.0-preview.1.md#简体中文) · [发行许可](docs/DISTRIBUTION_LICENSES.md)
 </details>
 
-### 连接 Minecraft
+## 首次启动与模型选择
 
-1. 创建独立的 **Minecraft Java 版 26.1** 实例，使用 **Java 25** 和 **Fabric Loader 0.20.1**（最低 0.18.4）。启动一次后，完全退出游戏及其他 Java 程序。
-2. 打开「设置 → 客户端 Mod」，选择实例根目录，核对路径后点击「安装或修复」，再「重新检查」。独立应用包含两个 JAR。源码版需另装 [Fabric API](https://modrinth.com/mod/fabric-api) **0.145.1+26.1**。每个 Mod 只保留一份。[Fabric 安装指南](client-mod/README.md)
-3. 重启同一实例并进入单人世界。**生存陪伴**需要局域网连接。**创造建筑**直接识别本机集成服务器，请使用有独立备份的测试世界。建筑施工不支持远程服务器和基岩版。
+**只玩创造建筑？** 可以跳过伙伴模型，直接[打开星潮观测馆](#先逛逛星潮观测馆)。生存伙伴需要一个模型。在预览版打开「设置 → 模型」，源码版打开「设置 → 伙伴模型」。
+
+- **想在电脑上跑。** 选择「本地 llama.cpp → 下载默认模型」，也可以点「导入…」选择已有的兼容 GGUF。默认的 [Qwen3.5-4B Q4_K_M](models/manifest.json) 约 3.03 GB，建议预留 4 GB 磁盘空间，使用 16 GB 内存。下载可续传，校验完成后确认模型已选中。安装包用户将「外部引擎」留空。
+- **已有在线模型。** 选择 OpenAI、Claude、Gemini、DeepSeek 或 OpenAI 兼容接口，核对 Base URL，填写模型名称和 API Key。对话及相关记忆可能随请求发给服务商，测试连接也可能计费。
+
+点「测试模型连接」，成功后点「保存并返回」。本地模型在下载和校验完成后可断网测试。首次启动伙伴时请恢复联网。
+
+<a name="连接-minecraft"></a>
+
+## 配置 Minecraft
+
+1. **准备独立实例。** 用有游戏授权的账号登录[游戏启动器](https://www.minecraft.net/zh-hans/download)，选择 **Java 版 26.1** 和 **Java 25**。Prism 或 Modrinth 可新建 Fabric 实例。官方启动器用户先运行一次原版 26.1，退出后用 [Fabric 安装器](https://fabricmc.net/use/installer/) 选择客户端、26.1 和 Loader **0.20.1**（最低 0.18.4），安装并选中生成的 Fabric 配置。基岩版不适用。
+2. **先运行一次 Fabric 实例**，到主菜单后完全退出游戏和其他 Java 程序。打开 MineCompanion「设置 → 客户端 Mod」，选择 Prism、Modrinth 的实例根目录或含 `versions/` 的游戏目录。不要直接选 `mods/`。
+3. **按版本装好两个 JAR。** 核对目标目录，点击「安装或修复」并确认，再点「重新检查」。预览安装包会同时装好伙伴 Mod 和 Fabric API。源码版还要把 [Fabric API 0.145.1+26.1](https://modrinth.com/mod/fabric-api/version/0.145.1%2B26.1) 放进该实例游戏目录下的 `mods/`。
+4. **重启同一个 Fabric 实例**，新建单人测试世界。想让[伙伴加入](#生存陪伴)才需要对局域网开放。[创造建筑](#创造建筑)直接连接本机单人世界。
+
+<details>
+<summary>没有自动找到实例？手动选择游戏目录</summary>
+
+点「选择实例目录…」。官方启动器默认路径如下。若你改过游戏目录，先对照启动器里的实例设置，确认目标 `mods/` 确实属于正在玩的实例。
+
+| 系统 | 默认游戏目录 | 快速打开 |
+| --- | --- | --- |
+| Windows | `%APPDATA%\.minecraft` | 按 <kbd>Win</kbd> + <kbd>R</kbd>，粘贴路径后回车 |
+| macOS | `~/Library/Application Support/minecraft` | 在访达按 <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>G</kbd>，粘贴路径 |
+| Linux | `~/.minecraft` | 在文件管理器里显示隐藏文件 |
+
+Prism 和 Modrinth 用户请从启动器打开实例文件夹，分别找含 `mmc-pack.json` 或 `profile.json` 的目录。
+
+</details>
+
+> [!TIP]
+> 从预览版换到源码版时，两个 Mod 都叫 `minecompanion-client-0.1.14.jar`，只有新版带建筑服务。请用新桌面端重新安装或修复。手动安装时，从 `client-mod/build/libs/` 取不带 `-sources` 的 JAR，备份并移走旧文件，每种 Mod 只留一份。[实例目录与手动安装](client-mod/README.md)
 
 ## 生存陪伴
 
-1. 选择[伙伴模型](#模型与费用)。在可信网络中进入游戏，按「Esc → 对局域网开放 → 创建局域网世界」。每次重新进入存档后都要再开放一次。回到应用核对识别出的玩家与端口。
-2. 如果世界要求认证，在「设置 → 游戏连接」选择微软账号，为伙伴使用另一个有游戏授权的账号。只有服务器允许时才能使用离线身份。点击「启动伙伴」。独立应用首次启动伙伴时会[下载并校验连接组件](docs/BRIDGE_LICENSES.md)。
-3. 按 <kbd>G</kbd> 打开对话、任务、状态和背包，按 <kbd>Y</kbd> 快速聊天。试试「陪我探索附近」「帮我找点吃的」「继续上次没做完的事」。按 <kbd>Esc</kbd> 关闭面板后任务仍会继续。使用原版聊天键 <kbd>T</kbd> 时其他玩家可能看到消息。
+1. 在可信网络中按 **Esc → 对局域网开放 → 创建局域网世界**。每次重新进入存档都要再开放一次。回到桌面核对自动识别的玩家名和端口。
+2. 世界要求认证时，打开「设置 → 游戏连接 → 账号认证」，选择「微软账号」并保存。伙伴需要**另一个拥有游戏授权的账号**。仅在世界允许时使用离线身份。
+3. 点击「启动伙伴」。安装包首次启动伙伴会从 npm [下载并校验连接组件](docs/BRIDGE_LICENSES.md)，约 27 MB，另留 600 MB 磁盘空间。如出现登录提示，在微软登录页输入一次性代码。等桌面显示 **「伙伴已加入世界」**，保持应用运行。
+4. 在游戏里按 <kbd>G</kbd> 打开聊天，点「资料」看任务、状态和背包。赶路时用 <kbd>Y</kbd> 快速发消息。原版聊天键 <kbd>T</kbd> 发出的消息可能被其他玩家看到。
 
-![在游戏内标记基地，再询问伙伴基地的坐标](docs/assets/chat.webp)
+**第一趟出门，试试这几句。**
+
+| 你说 | 可以留意什么 |
+| --- | --- |
+| 「跟着我」 | 走出几格再停下，回头看看伙伴跟到了哪儿。 |
+| 「帮我做一把石镐」 | 打开伙伴背包，看看还差木棍还是圆石。能否做成取决于附近的资源和能走通的路。 |
+| 「记住这里是基地」→「基地在哪？」 | 站在伙伴看得见你的地方标记坐标。自动识别到存档后，下次进同一世界也能问。 |
+
+![游戏内对话中，伙伴记录并报出同一组基地坐标](docs/assets/chat.webp)
+
+按 <kbd>Esc</kbd> 只是收起面板，任务还会继续。说「停止」后等游戏确认当前任务已取消。想让伙伴离开世界，点桌面端的「停止伙伴」。
 
 <details>
-<summary>长期记忆、伙伴人格、皮肤与背包</summary>
+<summary>它会记住什么？能给它换皮肤吗？</summary>
 
-在基地说「记住这里是基地」，下次回来问「基地在哪？」。应用识别到本机存档后才能跨会话保留地点和共同经历，手动连接缺少该存档标识。在设置中调整「伙伴人格」，或进入「伙伴外观」，用 Classic 或 Slim 模型预览 64×64 PNG。皮肤仅由本机客户端为绑定的离线伙伴渲染。
+你可以说「我每次出门都带一张床」。偏好跟着你和伙伴的名字走，地点与共同经历按存档区分。手动连接时，地点只保留到这次连接结束。用「查看自动记忆」查看印象，用「关闭自动记忆」暂停使用。记忆以明文保存在本机，请别把密码发进聊天。[记忆与删除范围](docs/client/memory.md)
 
-<img src="docs/assets/status.webp" width="49%" alt="伙伴状态与当前任务"> <img src="docs/assets/inventory.webp" width="49%" alt="背包与装备栏">
+在「设置 → 伙伴人格」调整说话风格。在「伙伴外观」用 Classic 或 Slim 模型预览 64 × 64 PNG，皮肤只在本机给已绑定的离线伙伴显示。[外观与操作](docs/client/client-refresh.md)
 
-[记忆与隐私](docs/client/memory.md) · [皮肤与操作](docs/client/client-refresh.md)
+<img src="docs/assets/status.webp" width="49%" alt="伙伴状态和当前任务"> <img src="docs/assets/inventory.webp" width="49%" alt="伙伴背包与装备栏">
+
 </details>
 
 ## 创造建筑
 
-选择「复刻地标」并指定一座[有资料的建筑](docs/architect/LANDMARKS.md)，或选择「自由设计」。离线可以试试「现代博物馆」。使用 Codex 或 API 时可以描述更具体的需求，例如「在山坡上建一座图书馆，入口朝向下坡一侧，门前留一段避雨的走廊」。选择[建筑后端](#模型与费用)，在「设计选项」中检查尺度、参考资料和地形勘测设置。没有打开游戏时请关闭「自动勘测」，再点击「生成蓝图」。
+### 先逛逛星潮观测馆
+
+设计这座观测馆时，我们给 Codex 提了一次修改意见。穹顶和外廊都留下，入口再加一点蓝色和金色。看看门楣，能找到那颗星吗？
+
+<p align="center">
+  <img src="docs/architect/showcase/draft.png" width="49%" alt="初稿的入口、穹顶和外廊">
+  <img src="docs/architect/showcase/observatory.png" width="49%" alt="修订后的白石山花与蓝金星纹">
+  <br>
+  <sub>左为初稿，右为修订版 · <a href="docs/architect/SHOWCASE.md">工作台里的设计过程</a></sub>
+</p>
+
+1. 在双模式首页选「创造建筑 → 离线设计」，在「设计选项」关闭「自动勘测」和「联网查资料」。
+2. 点击「导入蓝图」，选择项目里的 [docs/architect/showcase/observatory.nbt](docs/architect/showcase/observatory.nbt)。看到 **4,368 个方块**，就打开对了。
+3. 拖动旋转，滚轮缩放，右键或按住 Shift 拖动平移，双击复位。慢慢拉低楼层滑条，看看穹顶下面藏着什么。
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/app/dark-zh-preview.png">
-    <img src="docs/assets/app/light-zh-preview.png" width="100%" alt="星潮观测馆三维蓝图和结构检查">
+    <img src="docs/assets/app/light-zh-preview.png" width="100%" alt="星潮观测馆三维预览、楼层与结构检查">
   </picture>
 </p>
 
-1. **看蓝图。** 拖动旋转，右键或按住 Shift 拖动平移，滚轮缩放，双击复位。切换立面和剖面查看细节。用「调整」在本地修改方案，「更多」查看构件及诊断。支持续改的方案可以用原后端接收「反馈」。
-2. **选场地。** 自动勘测读取已加载地形并为候选位置排序。通过「勘测选址 → 场地对比」查看高差、保护区、朝向、入口与地基。没有合适场地时，可移到开阔地、等待区块加载或调整建筑尺度后重新勘测。
-3. **审核施工。** 施工和回滚前先停止伙伴。本机房主须处于创造模式，允许建造并拥有服务器管理员权限。点击「审核施工」，核对世界、维度、蓝图版本、坐标范围、清除内容和总变更量。勾选确认项，再点「授权施工」。修改蓝图、场地或范围后需要重新审核。
-4. **检查结果。** 应用分批施工并回读目标方块。可在批次之间暂停或取消，已经写入的部分会保留。回读能检查施工一致性，建筑的外观、比例和使用体验还需要进游戏查看。
-5. **保存与复用。** 在「建筑档案」打开已保存的版本和施工记录，或通过「任务记录」恢复可续接的会话。「更多」可导出 Java 结构 `.nbt`、Sponge v3 `.schem` 和当前视图 PNG。导入的几何文件不携带会话或施工授权。也支持[三维网格](docs/architect/VOXEL.md)及 GeoJSON 建筑轮廓。
+想从头设计？选「复刻地标」挑一座[有资料的建筑](docs/architect/LANDMARKS.md)，或在「自由设计」里选「现代博物馆」，点「生成蓝图」。离线模式有内置方案。使用 [Codex 或 API](#模型与费用) 时，试着写下你最在意的细节，比如「在山坡上建一座图书馆，入口朝下坡，门口留一段下雨也能坐的长廊」。
 
-> **施工前请备份世界。** 断线后回到原存档并打开原施工记录，单独审核「回滚」。系统只恢复有记录且能安全核对的直接改动。草地变化、随机刻、其他玩家或 Mod 造成的变化可能保留。
+### 在自己的世界里动工
+
+1. **备份存档，先用测试世界。** 施工或回滚前点「停止伙伴」。切换页面会保留任务。本机房主需要处于创造模式、允许建造并拥有服务器管理员权限。远程服务器不支持施工。
+2. **选位置。** 进入世界，等区块加载，点「勘测选址 → 场地对比」。看看入口通向哪儿、地基有多高、哪些树会被清掉。找不到合适的位置时，去开阔处或缩小建筑后再勘测。
+3. **确认再建。** 点「审核施工」，逐项核对世界、维度、版本、坐标范围、移除内容和变更总数。勾选确认项，再点「授权施工」。改动蓝图或选址后需要重新审核。
+4. **走进去看看。** 应用分批施工，逐格读回结果。你可以在批次之间暂停或取消，已写入的方块会保留。最后自己走一遍正门和楼梯，看看从窗边望出去是不是你想要的风景。
+
+断线后，回到原存档，从「建筑档案」打开原施工记录。回滚需要单独审核，只能恢复有记录且仍可安全核对的改动。草地生长、其他玩家和 Mod 带来的变化可能保留。[施工与恢复指南](docs/architect/ACCEPTANCE.md)
+
+「更多」可以导出 Java 结构 `.nbt`、Sponge v3 `.schem` 和当前视图 PNG。导入的蓝图只带几何与材料。要接着修改原设计，请在「任务记录」里找可续改的会话，用「反馈」告诉原模型哪些要保留。[蓝图复用](docs/architect/SHOWCASE_HANDOFF.md) · [三维网格与轮廓](docs/architect/VOXEL.md)
 
 ## 建筑作品集
 
-[![巴黎圣母院、香港中银大厦、马里布海景别墅和夜曲圣城实机摄影](showcase/architecture/images/cover.jpg)](showcase/architecture/README.md)
+[![巴黎圣母院、香港中银大厦、马里布海景别墅与夜曲圣城的游戏实拍](showcase/architecture/images/cover.jpg)](showcase/architecture/README.md)
 
-四座作品均在 Minecraft Java 26.1 的自然地形上实建并拍摄。建筑程序由 Codex 开发会话辅助编写，巴黎圣母院沿用此前的设计。MineCompanion 导入蓝图、勘测场地，经玩家授权后自动分批施工，并逐格回读验收。
+从一栋海边住宅到近 49 万格的夜曲圣城，这四座建筑都能下载蓝图。克隆仓库后，在浏览器打开 `showcase/architecture/index.html`，点开一张照片，再用左右方向键翻页。
 
-| 建筑 | 类别 | 尺寸（X × Y × Z） | 蓝图方块 |
-| --- | --- | ---: | ---: |
-| [巴黎圣母院](showcase/architecture/notre-dame/) | 地标复刻 | 72 × 144 × 190 | 130,722 |
-| [香港中银大厦](showcase/architecture/bank-of-china-tower/) | 地标复刻 | 53 × 233 × 57 | 47,730 |
-| [马里布海景别墅](showcase/architecture/malibu-residence/headland/) | 原创住宅 | 99 × 24 × 101 | 21,634 |
-| [夜曲圣城](showcase/architecture/nocturne-citadel-r5/) | 原创哥特式建筑群 | 298 × 251 × 262 | 489,643 |
+| 作品 | 尺寸（宽 × 高 × 深） | 蓝图方块 | 拿来试试 |
+| --- | --- | ---: | --- |
+| [巴黎圣母院](showcase/architecture/notre-dame/) | 72 × 144 × 190 | 130,722 | [主体蓝图](showcase/architecture/notre-dame/blueprints/body.schem) |
+| [香港中银大厦](showcase/architecture/bank-of-china-tower/) | 53 × 233 × 57 | 47,730 | [主体蓝图](showcase/architecture/bank-of-china-tower/blueprints/body.schem) |
+| [马里布海景别墅](showcase/architecture/malibu-residence/headland/) | 99 × 24 × 101 | 21,634 | [主体蓝图](showcase/architecture/malibu-residence/headland/blueprints/body.schem) |
+| [夜曲圣城](showcase/architecture/nocturne-citadel-r5/) | 298 × 251 × 262 | 489,643 | [七区拼装顺序](showcase/architecture/README.md#reproduce-the-blueprints--离线重放) |
 
-[实机影集、验收与下载](showcase/architecture/README.md) · [作品清单](showcase/architecture/manifest.json)
+这四份设计来自开发时用 Codex 辅助编写的程序。MineCompanion 导入蓝图，在自然地形上勘测选址，经玩家授权分批施工，再逐格核对结果。换到你的世界，需要重新勘测和授权。[实机验收记录](showcase/architecture/manifest.json)
 
 ## 模型与费用
 
-| 模式 | 在哪里配置 | 使用范围 |
-| --- | --- | --- |
-| 生存陪伴 · 本地 | 「设置 → 伙伴模型 → 本地 llama.cpp」，下载 Qwen3.5-4B 或导入兼容 GGUF | 在本机推理。[推荐模型](models/manifest.json)文件约 3.03 GB，建议预留 4 GB 磁盘空间并使用 16 GB 内存。 |
-| 生存陪伴 · 在线 | 选择 OpenAI、Claude、Gemini、DeepSeek 或 OpenAI 兼容服务，核对地址、模型 ID 和密钥 | 请求发往相应供应商，可能产生费用。 |
-| 创造建筑 · 离线设计 | 选择「离线设计」，需要完全离线时关闭「联网查资料」 | 支持内置地标、规则化设计、导入和本地修改。联网查资料会获取公开图片，未知地标名可能发往 Wikidata。 |
-| 创造建筑 · 经济 API | 选择「经济 · API → 设置预算」。选 DeepSeek 或兼容服务，填写独立密钥和模型 ID，点「检测模型」。设定正数预算，自定义服务还需在高级设置填写输入和输出单价，然后点「保存」 | 生成或修订结构化建筑配方。单次预算为 0 美元时禁止生成。每轮核对预算和发送内容，实际费用以服务商账单为准。[费用控制](docs/architect/DEEPSEEK.md) |
-| 创造建筑 · Codex | 选择「Codex」，点击「连接账号」或当前模型名 | 通过本机官方 App Server 使用为建筑模式授权的 ChatGPT 账号。[接入说明](docs/architect/CODEX_INTEGRATION.md) |
+[生存伙伴的模型](#首次启动与模型选择)和建筑设计分开配置。离线设计可以导入和调整蓝图、复刻内置地标。想全程离线，请关闭「联网查资料」，开启后会获取公开图片，也可能把陌生地标名发给 Wikidata。
 
-### 连接 Codex
+<a name="连接-codex"></a>
 
-1. 单独安装[官方 CLI](https://developers.openai.com/codex/cli/)，或让应用检测现有安装。当前仅接入 **0.177.x** 并核验实际能力，Apple 芯片 Mac 上实测 **0.177.4**。自动检测失败时，在「高级设置 → 选择程序」指定官方原生可执行文件。macOS 会检查 OpenAI 签名。最新版 CLI 可能超出当前兼容范围。
-2. 点击「检测连接」，选择「登录 ChatGPT」并在官方浏览器页面完成授权。建筑模式有独立的配置目录，已登录其他桌面应用时仍可能需要单独授权。请勿分享令牌或浏览器回调地址。[官方登录说明](https://developers.openai.com/codex/auth/) · [App Server](https://developers.openai.com/codex/app-server/)
-3. 选择模型，在「高级设置」调整推理强度及工具调用上限，点「保存设置」。每次设计或修订前核对用量提示。实际权限受[套餐额度](https://developers.openai.com/codex/pricing/)和工作区限制，模型出现在列表中不保证可用。应用无法确认仅使用订阅内额度时会暂停，不会自动购买额度或改用单独计费的 GPT API 密钥。
+<details>
+<summary><b>用 Codex 修改设计</b></summary>
 
-在线设计可能发送需求、已确认的参考图、地形摘要和设计数据。请只提交有权分享的内容。批准模型请求不会授予修改世界的权限。
+1. 单独安装[官方 CLI](https://developers.openai.com/codex/cli/)。目前适配 **0.177.x**，已在 Apple 芯片 Mac 验证 **0.177.4**。其他版本可能无法连接。
+2. 选「Codex → 连接账号 → 检测连接」。没有自动找到程序时，在「高级设置 → 选择程序」指定官方原生可执行文件。点击「登录 ChatGPT」，在官方浏览器页面完成独立授权。不要分享令牌或回调地址。
+3. 选择模型，在「高级设置」调整推理强度与工具调用上限，保存设置。每轮确认用量和发送内容。权限取决于套餐与工作区，无法确认订阅内额度时会暂停。[接入与限制](docs/architect/CODEX_INTEGRATION.md)
+
+</details>
+
+<details>
+<summary><b>用 DeepSeek 或兼容 API 设计</b></summary>
+
+选「经济 · API → 设置预算」，填写服务地址、独立密钥和模型 ID，点击「检测模型」。为本轮设置正数美元预算，自定义服务还需填写输入、输出单价，再保存。预算为 0 时禁止生成。实际费用以服务商账单为准。[费用控制](docs/architect/DEEPSEEK.md)
+
+</details>
+
+在线设计可能发送需求、确认过的参考图、地形摘要和设计数据。只提交有权分享的内容。批准模型请求后，施工仍需单独授权。
+
+## 常见问题
+
+| 遇到的情况 | 先检查这里 |
+| --- | --- |
+| 首页找不到「创造建筑」 | 退出预览版，在源码目录启动双模式应用。若能看蓝图却不能勘测，先[换上同一版本的 Mod](#配置-minecraft)。 |
+| 按 G 能打开面板，伙伴却没出现 | 面板能打开只说明 Mod 已加载。确认世界已重新开放局域网、端口正确、账号获准加入，再看桌面是否显示「伙伴已加入世界」。 |
+| 提示缺少游戏连接组件 | 安装包首次连接需要访问 npm。源码版请确认 `node -v` 为 22.x，在项目根目录用虚拟环境的 Python 重跑 `scripts/setup.py`。 |
+| 勘测找不到位置 | 等待周围区块加载，移到开阔处，再调整朝向或缩小建筑。[选址指南](docs/architect/SITE_SELECTION.md) |
+
+仍有问题？请在 [Issues](https://github.com/Pawvelle/MineCompanion/issues) 附上系统、处理器架构、安装来源、复现步骤和脱敏后的提示。请勿上传账号信息、密钥、原始日志和存档。
 
 ## 技术架构
 
-| 组件 | 职责 |
-| --- | --- |
-| [PySide6 桌面应用](desktop/) | 切换模式、配置模型、查看三维蓝图、确认施工。切换页面时保留当前任务。 |
-| [Python 核心](companion/) | 管理上下文、记忆、规划、调度、权限和执行结果。统一协调两种模式对同一世界的控制。 |
-| [生存伙伴 Bridge](bridge/) | 使用 Node.js 和 Mineflayer 驱动游戏内角色。 |
-| [创造建筑](companion/architect/) | Harness 管理任务检查点与模型工具。受限绘图语言将构件和网格编译成方块，[Fabric](client-mod/) 在本机集成服务器逐批检查并执行已批准的计划。 |
+[PySide6 桌面](desktop/)负责预览与确认，[Python 核心](companion/)管理记忆、规划和任务调度。[Mineflayer Bridge](bridge/)驱动伙伴在游戏中行动。[建筑模块](companion/architect/)把构件编译成方块，由 [Fabric 客户端](client-mod/)在本机集成服务器上执行获批的变更。
 
-**兼容性。** 双模式开发版已在 Apple 芯片 Mac 上进行本机验收。保留 Windows x64 和 ARM64 构建入口，双模式完整流程仍需 Windows 实机验证。详见[桌面验收指南](docs/architect/ACCEPTANCE.md)和[游戏实测记录](docs/architect/END_TO_END_VALIDATION.md)。
-
-[文档导航](docs/README.md) · [Agent 框架](docs/architect/AGENT_HARNESS.md) · [建筑 SDK](docs/architect/BUILDING_SDK.md) · [地形选址](docs/architect/SITE_SELECTION.md) · [源码开发](docs/DEVELOPMENT.md) · [贡献指南](CONTRIBUTING.md)
+[文档导航](docs/README.md) · [开发与测试](docs/DEVELOPMENT.md) · [Agent 框架](docs/architect/AGENT_HARNESS.md) · [建筑 SDK](docs/architect/BUILDING_SDK.md) · [实机验证](docs/architect/END_TO_END_VALIDATION.md) · [贡献指南](CONTRIBUTING.md)
 
 ## 致谢
 
