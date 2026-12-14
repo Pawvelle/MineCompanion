@@ -1,29 +1,22 @@
-<p align="center">
+<h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
-    <img src="docs/assets/banner-light.svg" width="100%" alt="MineCompanion">
-  </picture>
-</p>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/mark-on-dark.svg">
+    <img src="brand/mark-on-light.svg" width="104" height="104" alt="">
+  </picture><br>MineCompanion
+</h1>
+
+<p align="center">An AI companion and a 3D building studio for Minecraft Java Edition.</p>
 
 <p align="center">
-  <strong>“Hang on. What if we lived here?”</strong><br>
-  An AI companion and a 3D building studio for Minecraft Java Edition.
-</p>
-
-<p align="center">
-  <a href="#download"><b>Download</b></a> · <a href="#quick-start">Start</a> · <a href="#architecture-showcase">Gallery</a> · <a href="#troubleshooting">Help</a> · <a href="README.zh-CN.md">Chinese</a>
-</p>
-
-<p align="center">
-  <a href="#set-up-minecraft"><img src="docs/assets/minecraft.svg" width="154" alt="Minecraft Java 26.1 with Fabric"></a>
-  <a href="https://github.com/Pawvelle/MineCompanion/releases/tag/v0.3.0"><img src="docs/assets/version.svg" width="89" alt="Version 0.3.0"></a>
-  <a href="LICENSE"><img src="docs/assets/license.svg" width="80" alt="MIT License"></a>
+  <a href="#download"><b>Download</b></a> · <a href="#quick-start">Start</a> · <a href="#architecture-showcase">Gallery</a> · <a href="#troubleshooting">Help</a> · <a href="README.zh-CN.md" title="Simplified Chinese">ZH</a>
 </p>
 
 <p align="center">
   <a href="#survival-companion"><img src="docs/assets/readme/companion.jpg" width="49%" alt="Companion — two players among the cornflowers"></a>
   <a href="#creative-architect"><img src="docs/assets/readme/architect.jpg" width="49%" alt="Architect — a house on the headland at sunset"></a>
 </p>
+
+“Hang on. What if we lived here?”
 
 You went out for oak. Now you're standing on a cliff, the sun is going down, and you've found the exact spot for a kitchen window.
 
@@ -53,6 +46,8 @@ Look between the bell towers of Notre-Dame. We caught the sun just as it slipped
 We wrote these four designs with Codex during development. MineCompanion imported the blueprints, surveyed the terrain, built with player approval and [checked every edit in game](showcase/architecture/manifest.json). Open a schematic link and choose **Download raw file** on GitHub. You can [walk through the photo album](showcase/architecture/README.md) or open `showcase/architecture/index.html` locally and browse with the arrow keys.
 
 ## Download
+
+Playing in game? Use [Minecraft Java Edition 26.1 with Fabric](#set-up-minecraft). You can explore blueprints without launching Minecraft.
 
 All three [v0.3.0 installers](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.3.0) include the desktop app, local inference engine, client mod **0.1.15** and Fabric API. No separate Python or Node.js installation required.
 
@@ -372,9 +367,3 @@ MineCompanion uses [Mineflayer](https://github.com/PrismarineJS/mineflayer), [Pa
 MineCompanion is available under the [MIT License](LICENSE). Third-party components retain their own licenses. Qt, PySide6 and Shiboken 6.11.1 are distributed under LGPLv3. You may replace these shared libraries with compatible modified versions and reverse engineer the application to debug those changes. [Licenses and corresponding sources](docs/DISTRIBUTION_LICENSES.md)
 
 MineCompanion is an unofficial project, independent of Mojang and Microsoft.
-
-<p align="center">
-  <img src="docs/assets/readme/homeward.png" width="100%" alt="Two friends watching the observatory lights come on across the lake">
-  <br>
-  <sub>“Did we ever get that oak?” · An illustration for MineCompanion, made with ImageGen.</sub>
-</p>

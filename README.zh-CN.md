@@ -1,29 +1,22 @@
-<p align="center">
+<h1 align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
-    <img src="docs/assets/banner-light.svg" width="100%" alt="MineCompanion">
-  </picture>
-</p>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/mark-on-dark.svg">
+    <img src="brand/mark-on-light.svg" width="104" height="104" alt="">
+  </picture><br>MineCompanion
+</h1>
 
-<p align="center">
-  <strong>「哎，你过来看。这地方盖个家怎么样？」</strong><br>
-  MineCompanion 给你的 Minecraft 单人世界添了个 AI 搭子，还带来一张能摊开整座城的设计桌。
-</p>
+<p align="center">Minecraft Java 版的 AI 搭子和三维建筑工作台。</p>
 
 <p align="center">
   <a href="#下载"><b>下载</b></a> · <a href="#快速开始">上手</a> · <a href="#建筑作品集">作品集</a> · <a href="#常见问题">帮助</a> · <a href="README.md">英文版</a>
 </p>
 
 <p align="center">
-  <a href="#配置-minecraft"><img src="docs/assets/minecraft.svg" width="154" alt="Minecraft Java 版 26.1 与 Fabric"></a>
-  <a href="https://github.com/Pawvelle/MineCompanion/releases/tag/v0.3.0"><img src="docs/assets/version.svg" width="89" alt="版本 0.3.0"></a>
-  <a href="LICENSE"><img src="docs/assets/license.svg" width="80" alt="MIT 许可证"></a>
-</p>
-
-<p align="center">
   <a href="#生存陪伴"><img src="docs/assets/readme/companion.jpg" width="49%" alt="生存陪伴，草地上一起看镜头的两个人"></a>
   <a href="#创造建筑"><img src="docs/assets/readme/architect.jpg" width="49%" alt="创造建筑，日落时分的海岬别墅"></a>
 </p>
+
+「哎，你过来看。这地方盖个家怎么样？」
 
 出门前说好只砍一组橡木。走到海边，太阳刚好落在两棵树中间。你站那儿看了半天，连厨房的窗户该开在哪儿都想好了。
 
@@ -53,6 +46,8 @@
 这四座建筑来自开发期间用 Codex 辅助编写的设计程序。我们把蓝图导入 MineCompanion，在自然地形上选址，确认方案后分批施工，[逐格核对了实建结果](showcase/architecture/manifest.json)。点蓝图链接后，在文件页选择下载原始文件。想进门看看？翻翻[实拍影集](showcase/architecture/README.zh-CN.md)，或在本地打开 `showcase/architecture/index.html`，点右上角的「ZH」切换到中文，放大图片后用方向键翻页。
 
 ## 下载
+
+想进游戏，先准备好 [Minecraft Java 版 26.1 和 Fabric](#配置-minecraft)。只想逛逛蓝图，可以直接打开工作台。
 
 [双模式完整版 v0.3.0](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.3.0) 已经带上本地推理引擎、客户端模组 **0.1.15** 和 Fabric API。三个安装包都不用另装 Python 或 Node.js。
 
@@ -374,9 +369,3 @@ python -m desktop.app
 MineCompanion 采用 [MIT 许可证](LICENSE)，第三方组件保留各自的许可。Qt、PySide6 和 Shiboken 6.11.1 按 LGPLv3 分发。你可以替换为兼容的修改版共享库，并为调试这些修改而对应用进行逆向工程。[许可及对应源码](docs/DISTRIBUTION_LICENSES.md)
 
 本项目为非官方项目，与 Mojang 和 Microsoft 无隶属关系，未获其赞助或背书。
-
-<p align="center">
-  <img src="docs/assets/readme/homeward.png" width="100%" alt="两位伙伴坐在湖边，看对岸的观测馆亮起灯">
-  <br>
-  <sub>「等等，咱俩是不是忘了砍树？」 · 项目插画，由人工智能辅助绘制。</sub>
-</p>
