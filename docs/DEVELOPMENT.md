@@ -1,6 +1,6 @@
 # 开发与验证
 
-安装和日常使用请看[中文首页](../README.zh-CN.md)。制作桌面安装包请看[构建和验收](DISTRIBUTION.md)。当前 [v0.2.0-preview.1](release-0.2.0-preview.1.md#简体中文) 为预览版。以下命令在仓库根目录执行，仅供源码开发。
+安装和日常使用请看[中文首页](../README.zh-CN.md)。制作桌面安装包请看[构建和验收](DISTRIBUTION.md)。[v0.3.0](release-0.3.0.md#简体中文) 安装包已包含生存陪伴和创造建筑。以下命令在仓库根目录执行，仅供源码开发。
 
 源码支持 CPython 3.12 和 3.13。可用现有 Conda 环境或独立 venv。Bridge 需要 Node 22.23.5 及 npm，Mod 构建使用 JDK 25 和 Gradle Wrapper。请按架构安装工具，不要混用 x64 与 ARM64 的 Python 和 wheel。
 

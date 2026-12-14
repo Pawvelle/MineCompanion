@@ -12,12 +12,12 @@
 
 <p align="center">
   <a href="README.md">English</a> · <b>简体中文</b><br>
-  <a href="#下载">下载安装包</a> · <a href="#从源码运行双模式应用">体验双模式</a> · <a href="#建筑作品集">逛逛作品集</a> · <a href="#常见问题">常见问题</a> · <a href="docs/README.md">文档</a>
+  <a href="#下载">下载安装包</a> · <a href="#快速开始">快速开始</a> · <a href="#建筑作品集">逛逛作品集</a> · <a href="#常见问题">常见问题</a> · <a href="docs/README.md">文档</a>
 </p>
 
 <p align="center">
   <a href="#配置-minecraft"><img src="docs/assets/minecraft.svg" alt="Minecraft Java 26.1 · Fabric"></a>
-  <a href="https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1"><img src="docs/assets/version.svg" alt="生存陪伴预览版 v0.2.0-preview.1"></a>
+  <a href="https://github.com/Pawvelle/MineCompanion/releases/tag/v0.3.0"><img src="docs/assets/version.svg" alt="MineCompanion v0.3.0"></a>
   <a href="LICENSE"><img src="docs/assets/license.svg" alt="MIT 许可证"></a>
 </p>
 
@@ -38,110 +38,59 @@
 
 | 今天想玩什么？ | 从这里开始 |
 | --- | --- |
-| 找个伙伴一起生存 | [下载桌面预览版](#下载) → [选模型](#首次启动与模型选择) → [装好 Mod](#配置-minecraft) → [邀请伙伴](#生存陪伴) |
-| 两种模式都想玩 | [从源码运行](#从源码运行双模式应用) → [配置 Minecraft](#配置-minecraft) → [生存陪伴](#生存陪伴)或[创造建筑](#创造建筑) |
-| 先拆开一座观测馆看看 | [启动源码版桌面](#从源码运行双模式应用) → [离线打开蓝图](#先逛逛星潮观测馆)，无需启动游戏、下载模型或登录账号 |
+| 找个伙伴一起生存 | [安装桌面应用](#下载) → [选模型](#首次启动与模型选择) → [装好 Mod](#配置-minecraft) → [邀请伙伴](#生存陪伴) |
+| 先拆开一座观测馆看看 | [安装桌面应用](#下载) → [下载观测馆蓝图](https://github.com/Pawvelle/MineCompanion/releases/download/v0.3.0/observatory.nbt) → [离线打开](#先逛逛星潮观测馆)，无需启动游戏、下载模型或登录账号 |
+| 把蓝图建进自己的世界 | [安装桌面应用](#下载) → [配置 Minecraft](#配置-minecraft) → [挑选蓝图](#创造建筑) → [勘测与施工](#在自己的世界里动工) |
 
-> [!IMPORTANT]
-> GitHub 上的 **v0.2.0-preview.1 安装包仅含生存陪伴**。最新版双模式应用在 `main`。两版都可能显示 `0.2.0`，请认准首页的「生存陪伴」和「创造建筑」两个入口。切换版本时要一起更换配套 Mod。
+> [!TIP]
+> **从 v0.2.0 预览版升级？** 先退出旧应用和游戏。安装 v0.3.0 后，记得在「设置 → 客户端 Mod」为原来的实例[安装或修复](#配置-minecraft)，再进游戏。旧版 Mod 缺少建筑服务。
 
 ## 下载
 
-[发布页](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1)的安装包已带推理引擎、伙伴 Mod 和 Fabric API，无需另装 Python 或 Node.js。Minecraft、Java 和 Fabric Loader 由游戏启动器管理。只有在本机推理才需要下载模型权重。
+[MineCompanion v0.3.0](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.3.0) 把**生存陪伴**和**创造建筑**装进了同一个应用。下面三个安装包都带本地推理引擎、MineCompanion 客户端 Mod **0.1.15** 和 Fabric API，无需另装 Python 或 Node.js。Minecraft、Java 和 Fabric Loader 由游戏启动器管理。只有在本机推理才需要下载模型权重。
 
-| 平台 | 直接下载 | 大小 |
-| --- | --- | ---: |
-| Windows 11 · Intel / AMD | [Windows x64 安装程序](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-Windows-x64-Setup.exe) | 64.2 MB |
-| Windows 11 · Arm | [Windows ARM64 安装程序](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-Windows-arm64-Setup.exe) | 57.6 MB |
-| macOS 15 及以上 · Apple 芯片 | [macOS ARM64 磁盘映像](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/MineCompanion-0.2.0-macOS-arm64.dmg) | 102.2 MB |
-| Linux / Intel Mac | 仅有[实验性源码路径](#从源码运行双模式应用)，尚未完成实机验证 | — |
+| 平台 | 直接下载 |
+| --- | --- |
+| Windows 11 · Intel / AMD | [Windows x64 安装程序](https://github.com/Pawvelle/MineCompanion/releases/download/v0.3.0/MineCompanion-0.3.0-Windows-x64-Setup.exe) |
+| Windows 11 · Arm | [Windows ARM64 安装程序](https://github.com/Pawvelle/MineCompanion/releases/download/v0.3.0/MineCompanion-0.3.0-Windows-arm64-Setup.exe) |
+| macOS 15 及以上 · Apple 芯片 | [macOS ARM64 磁盘映像](https://github.com/Pawvelle/MineCompanion/releases/download/v0.3.0/MineCompanion-0.3.0-macOS-arm64.dmg) |
+| Linux / Intel Mac | 仅有[实验性源码路径](#从源码运行双模式应用)，尚未完成实机验证 |
 
 <details>
 <summary><b>安装前怎样校验文件？</b></summary>
 
-下载同一发布页的 [SHA256SUMS](https://github.com/Pawvelle/MineCompanion/releases/download/v0.2.0-preview.1/SHA256SUMS)。在安装包所在文件夹打开终端，运行对应命令。将结果与清单中同名文件的 64 个字符逐一比较，忽略字母大小写。如果不同，请停止安装并从发布页重新下载。
+下载同一发布页的 [SHA256SUMS](https://github.com/Pawvelle/MineCompanion/releases/download/v0.3.0/SHA256SUMS)。在安装包所在文件夹打开终端，运行对应命令。将结果与清单中同名文件的 64 个字符逐一比较，忽略字母大小写。如果不同，请停止安装并从发布页重新下载。
 
 Windows PowerShell，按处理器选一行。
 
 ```powershell
-Get-FileHash .\MineCompanion-0.2.0-Windows-x64-Setup.exe -Algorithm SHA256
-Get-FileHash .\MineCompanion-0.2.0-Windows-arm64-Setup.exe -Algorithm SHA256
+Get-FileHash .\MineCompanion-0.3.0-Windows-x64-Setup.exe -Algorithm SHA256
+Get-FileHash .\MineCompanion-0.3.0-Windows-arm64-Setup.exe -Algorithm SHA256
 ```
 
 macOS 终端。
 
 ```sh
-shasum -a 256 MineCompanion-0.2.0-macOS-arm64.dmg
+shasum -a 256 MineCompanion-0.3.0-macOS-arm64.dmg
 ```
 
 </details>
 
-Windows 安装程序未签名，Mac 应用只有临时签名，未经 Apple 公证。若系统阻止运行，请保持系统防护开启，查看[发行说明](docs/release-0.2.0-preview.1.md#简体中文)。
+Windows 安装程序未签名，Mac 应用只有临时签名，未经 Apple 公证。若系统阻止运行，请保持系统防护开启，查看[发行说明](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.3.0)。
 
 ### Windows 11
 
 1. 按 <kbd>Win</kbd> + <kbd>I</kbd>，进入「系统 → 系统信息」，看「系统类型」。基于 x64 的处理器选 **x64**，基于 ARM 的处理器选 **ARM64**。Arm 版仅安装向导使用 x64 仿真。
-2. 如果装过同版本的内部测试包，先卸载旧包并保留用户数据。校验后运行下载的 `.exe`，按向导为当前用户安装。若缺少 Visual C++ 运行库，按提示从微软下载，阅读条款并安装。若要求重启，重启后重新打开安装程序。
-3. 在开始菜单打开 **MineCompanion**，继续[选择模型](#首次启动与模型选择)。
+2. 校验后运行下载的 `.exe`，按向导为当前用户安装。若缺少 Visual C++ 运行库，按提示从微软下载，阅读条款并安装。若要求重启，重启后重新打开安装程序。
+3. 在开始菜单打开 **MineCompanion**，进入[首次启动](#首次启动与模型选择)。
 
 ### macOS
 
 1. 在「苹果菜单 → 关于本机」确认芯片为 Apple M 系列、系统为 macOS 15 或更高版本。
 2. 校验后双击 `.dmg`，将 **MineCompanion.app** 拖入「应用程序」。复制完成后推出磁盘映像。
-3. 从「应用程序」打开 **MineCompanion**，继续[选择模型](#首次启动与模型选择)。
+3. 从「应用程序」打开 **MineCompanion**，进入[首次启动](#首次启动与模型选择)。
 
-<sub>预览版在 Mac 上验证了游戏面板和局域网发现。Windows 两种架构在托管环境验证了安装和本地推理。个人 Windows 电脑及双账号联机任务仍待实测。<a href="docs/DISTRIBUTION_REPORT.md">验证记录</a></sub>
-
-### 从源码运行双模式应用
-
-准备 [Git](https://git-scm.com/downloads/)、[Python 3.13](https://www.python.org/downloads/)（也支持 3.12）。连接游戏还需 [JDK 25](https://adoptium.net/temurin/releases/?version=25)，让 `JAVA_HOME` 指向它。生存陪伴另需 [Node.js 22.23.5 和 npm](https://nodejs.org/en/download/archive/v22.23.5)。按电脑架构选择对应版本，安装后重开终端。
-
-在新目录中执行下方对应的一组命令。**只看桌面蓝图**时，装完 Python 依赖就能执行最后一行。此时生存页可能显示「启动环境不完整」，仍可切到「创造建筑」。完整构建会通过仓库自带的 Gradle Wrapper 下载依赖。
-
-<details>
-<summary><b>Windows x64 / ARM64 · PowerShell</b></summary>
-
-```powershell
-git clone --depth 1 --branch main https://github.com/Pawvelle/MineCompanion.git
-cd MineCompanion
-py -3.13 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r desktop/requirements.txt
-.\.venv\Scripts\python.exe scripts/setup.py
-$env:MINECOMPANION_PYTHON = (Resolve-Path .\.venv\Scripts\python.exe).Path
-Push-Location client-mod
-try { .\gradlew.bat --no-daemon build } finally { Pop-Location }
-.\.venv\Scripts\python.exe -m desktop.app
-```
-
-若用 Python 3.12，把 `py -3.13` 换成 `py -3.12`。下次在项目根目录运行最后一行即可。
-
-</details>
-
-<details>
-<summary><b>macOS / Linux · 终端</b></summary>
-
-```sh
-git clone --depth 1 --branch main https://github.com/Pawvelle/MineCompanion.git
-cd MineCompanion
-python3.13 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt -r desktop/requirements.txt
-python scripts/setup.py
-(cd client-mod && ./gradlew --no-daemon build)
-python -m desktop.app
-```
-
-若用 Python 3.12，把 `python3.13` 换成 `python3.12`。Linux 需要图形桌面和 Python 的 `venv` 模块。下次在项目根目录运行 `.venv/bin/python -m desktop.app` 即可。
-
-</details>
-
-**打算让伙伴在本机推理？** 测试模型前先退出桌面应用，按照下面的说明准备引擎，再重新打开应用。下载命令在项目根目录运行，需要 `curl`。预览安装包用户和仅使用在线模型的用户可以跳过。
-
-- Windows x64 / ARM64 用 `.\.venv\Scripts\python.exe scripts/setup.py --runtime-only`。
-- Apple 芯片 Mac 用 `.venv/bin/python scripts/setup.py --runtime-only`。
-- Linux / Intel Mac 需自行准备兼容的 [llama-server](https://github.com/ggml-org/llama.cpp/releases)，在「设置 → 伙伴模型 → 外部引擎（可选）」选择可执行文件。Linux 下伙伴 API 密钥仅在本次进程中保留。
-
-双模式桌面已在 Apple 芯片 Mac 上验收，Windows 两种架构尚待完整实机验证。已有 Conda 环境可看[开发指南](docs/DEVELOPMENT.md)。在「设置 → 界面设置」可切换中英文和主题。
+<sub>双模式开发版在 Apple 芯片 Mac 上做过<a href="docs/architect/END_TO_END_VALIDATION.md">游戏实测</a>。Windows x64 和 ARM64 的完整游戏流程及双账号联机仍待实机验证。</sub>
 
 <details>
 <summary>对照双模式首页</summary>
@@ -161,7 +110,9 @@ python -m desktop.app
 
 ## 首次启动与模型选择
 
-**只玩创造建筑？** 可以跳过伙伴模型，直接[打开星潮观测馆](#先逛逛星潮观测馆)。生存伙伴需要一个模型。在预览版打开「设置 → 模型」，源码版打开「设置 → 伙伴模型」。
+首页上方有「生存陪伴」和「创造建筑」两个入口。想切换中英文？打开「设置 → 界面设置 → 界面语言」（Settings → Appearance → Language），选「简体中文」或 English。同一页也能换主题。
+
+**只想盖房子？** 直接[打开星潮观测馆](#先逛逛星潮观测馆)。想带伙伴出门，就在「设置 → 伙伴模型」中选一种方式。
 
 - **想在电脑上跑。** 选择「本地 llama.cpp → 下载默认模型」，也可以点「导入…」选择已有的兼容 GGUF。默认的 [Qwen3.5-4B Q4_K_M](models/manifest.json) 约 3.03 GB，建议预留 4 GB 磁盘空间，使用 16 GB 内存。下载可续传，校验完成后确认模型已选中。安装包用户将「外部引擎」留空。
 - **已有在线模型。** 选择 OpenAI、Claude、Gemini、DeepSeek 或 OpenAI 兼容接口，核对 Base URL，填写模型名称和 API Key。对话及相关记忆可能随请求发给服务商，测试连接也可能计费。
@@ -174,7 +125,7 @@ python -m desktop.app
 
 1. **准备独立实例。** 用有游戏授权的账号登录[游戏启动器](https://www.minecraft.net/zh-hans/download)，选择 **Java 版 26.1** 和 **Java 25**。Prism 或 Modrinth 可新建 Fabric 实例。官方启动器用户先运行一次原版 26.1，退出后用 [Fabric 安装器](https://fabricmc.net/use/installer/) 选择客户端、26.1 和 Loader **0.20.1**（最低 0.18.4），安装并选中生成的 Fabric 配置。基岩版不适用。
 2. **先运行一次 Fabric 实例**，到主菜单后完全退出游戏和其他 Java 程序。打开 MineCompanion「设置 → 客户端 Mod」，选择 Prism、Modrinth 的实例根目录或含 `versions/` 的游戏目录。不要直接选 `mods/`。
-3. **按版本装好两个 JAR。** 核对目标目录，点击「安装或修复」并确认，再点「重新检查」。预览安装包会同时装好伙伴 Mod 和 Fabric API。源码版还要把 [Fabric API 0.145.1+26.1](https://modrinth.com/mod/fabric-api/version/0.145.1%2B26.1) 放进该实例游戏目录下的 `mods/`。
+3. **按版本装好两个 JAR。** 核对目标目录，点击「安装或修复」并确认，再点「重新检查」。安装包会同时装好客户端 Mod 0.1.15 和 Fabric API 0.145.1+26.1。源码版还要把 [Fabric API 0.145.1+26.1](https://modrinth.com/mod/fabric-api/version/0.145.1%2B26.1) 放进该实例游戏目录下的 `mods/`。
 4. **重启同一个 Fabric 实例**，新建单人测试世界。想让[伙伴加入](#生存陪伴)才需要对局域网开放。[创造建筑](#创造建筑)直接连接本机单人世界。
 
 <details>
@@ -193,7 +144,7 @@ Prism 和 Modrinth 用户请从启动器打开实例文件夹，分别找含 `mm
 </details>
 
 > [!TIP]
-> 从预览版换到源码版时，两个 Mod 都叫 `minecompanion-client-0.1.14.jar`，只有新版带建筑服务。请用新桌面端重新安装或修复。手动安装时，从 `client-mod/build/libs/` 取不带 `-sources` 的 JAR，备份并移走旧文件，每种 Mod 只留一份。[实例目录与手动安装](client-mod/README.md)
+> 更新后，旧 JAR 的文件名可能不变。请以「重新检查」显示的 Mod 版本 **0.1.15** 为准。手动安装源码版时，先备份并移走旧文件，再从 `client-mod/build/libs/` 取不带 `-sources` 的 JAR。每种 Mod 只留一份。[实例目录与手动安装](client-mod/README.md)
 
 ## 生存陪伴
 
@@ -239,7 +190,7 @@ Prism 和 Modrinth 用户请从启动器打开实例文件夹，分别找含 `mm
 </p>
 
 1. 在双模式首页选「创造建筑 → 离线设计」，在「设计选项」关闭「自动勘测」和「联网查资料」。
-2. 点击「导入蓝图」，选择项目里的 [docs/architect/showcase/observatory.nbt](docs/architect/showcase/observatory.nbt)。看到 **4,368 个方块**，就打开对了。
+2. [下载星潮观测馆蓝图（observatory.nbt）](https://github.com/Pawvelle/MineCompanion/releases/download/v0.3.0/observatory.nbt)，点击「导入蓝图」选中刚下载的文件。看到 **4,368 个方块**，就打开对了。源码版也可以直接打开[仓库里的副本](docs/architect/showcase/observatory.nbt)。
 3. 拖动旋转，滚轮缩放，右键或按住 Shift 拖动平移，双击复位。慢慢拉低楼层滑条，看看穹顶下面藏着什么。
 
 <p align="center">
@@ -305,12 +256,63 @@ Prism 和 Modrinth 用户请从启动器打开实例文件夹，分别找含 `mm
 
 | 遇到的情况 | 先检查这里 |
 | --- | --- |
-| 首页找不到「创造建筑」 | 退出预览版，在源码目录启动双模式应用。若能看蓝图却不能勘测，先[换上同一版本的 Mod](#配置-minecraft)。 |
+| 首页找不到「创造建筑」 | 退出旧预览版，打开[双模式 v0.3.0](#下载)。能看蓝图却无法勘测？检查该实例是否[装好客户端 Mod 0.1.15](#配置-minecraft)。 |
 | 按 G 能打开面板，伙伴却没出现 | 面板能打开只说明 Mod 已加载。确认世界已重新开放局域网、端口正确、账号获准加入，再看桌面是否显示「伙伴已加入世界」。 |
 | 提示缺少游戏连接组件 | 安装包首次连接需要访问 npm。源码版请确认 `node -v` 为 22.x，在项目根目录用虚拟环境的 Python 重跑 `scripts/setup.py`。 |
 | 勘测找不到位置 | 等待周围区块加载，移到开阔处，再调整朝向或缩小建筑。[选址指南](docs/architect/SITE_SELECTION.md) |
 
 仍有问题？请在 [Issues](https://github.com/Pawvelle/MineCompanion/issues) 附上系统、处理器架构、安装来源、复现步骤和脱敏后的提示。请勿上传账号信息、密钥、原始日志和存档。
+
+## 从源码运行双模式应用
+
+**可选。** 已经用安装包启动的玩家可以跳过。已有 Conda 环境可看[开发指南](docs/DEVELOPMENT.md)。
+
+准备 [Git](https://git-scm.com/downloads/)、[Python 3.13](https://www.python.org/downloads/)（也支持 3.12）。连接游戏还需 [JDK 25](https://adoptium.net/temurin/releases/?version=25)，让 `JAVA_HOME` 指向它。生存陪伴另需 [Node.js 22.23.5 和 npm](https://nodejs.org/en/download/archive/v22.23.5)。按电脑架构选择对应版本，安装后重开终端。
+
+在新目录中执行下方对应的一组命令。**只看桌面蓝图**时，装完 Python 依赖就能执行最后一行。此时生存页可能显示「启动环境不完整」，仍可切到「创造建筑」。完整构建会通过仓库自带的 Gradle Wrapper 下载依赖。
+
+<details>
+<summary><b>Windows x64 / ARM64 · PowerShell</b></summary>
+
+```powershell
+git clone --depth 1 --branch main https://github.com/Pawvelle/MineCompanion.git
+cd MineCompanion
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt -r desktop/requirements.txt
+.\.venv\Scripts\python.exe scripts/setup.py
+$env:MINECOMPANION_PYTHON = (Resolve-Path .\.venv\Scripts\python.exe).Path
+Push-Location client-mod
+try { .\gradlew.bat --no-daemon build } finally { Pop-Location }
+.\.venv\Scripts\python.exe -m desktop.app
+```
+
+若用 Python 3.12，把 `py -3.13` 换成 `py -3.12`。下次在项目根目录运行最后一行即可。
+
+</details>
+
+<details>
+<summary><b>macOS / Linux · 终端</b></summary>
+
+```sh
+git clone --depth 1 --branch main https://github.com/Pawvelle/MineCompanion.git
+cd MineCompanion
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt -r desktop/requirements.txt
+python scripts/setup.py
+(cd client-mod && ./gradlew --no-daemon build)
+python -m desktop.app
+```
+
+若用 Python 3.12，把 `python3.13` 换成 `python3.12`。Linux 需要图形桌面和 Python 的 `venv` 模块。下次在项目根目录运行 `.venv/bin/python -m desktop.app` 即可。
+
+</details>
+
+**打算让伙伴在本机推理？** 测试模型前先退出桌面应用，按照下面的说明准备引擎，再重新打开应用。下载命令在项目根目录运行，需要 `curl`。安装包用户和仅使用在线模型的用户可以跳过。
+
+- Windows x64 / ARM64 用 `.\.venv\Scripts\python.exe scripts/setup.py --runtime-only`。
+- Apple 芯片 Mac 用 `.venv/bin/python scripts/setup.py --runtime-only`。
+- Linux / Intel Mac 需自行准备兼容的 [llama-server](https://github.com/ggml-org/llama.cpp/releases)，在「设置 → 伙伴模型 → 外部引擎（可选）」选择可执行文件。Linux 下伙伴 API 密钥仅在本次进程中保留。
 
 ## 技术架构
 

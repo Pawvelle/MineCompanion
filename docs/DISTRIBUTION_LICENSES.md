@@ -90,12 +90,12 @@ After `python -m scripts.release` on each native builder, run
 `python -m scripts.license_archive` from the same checkout. This offline
 command reads the assembled application and writes the platform's
 `*-notices.zip`, `*.review.txt` and SHA-256 sidecars in `dist/release`.
-The macOS builder also creates `MineCompanion-0.2.0-qt-sources.zip` from
+The macOS builder also creates `MineCompanion-0.3.0-qt-sources.zip` from
 the five pinned archives in `build/distribution/downloads/qt-sources`,
 with `SHA256SUMS` for the original filenames. Use a fresh output directory
 for every candidate. Do not mix archives and binaries from different commits.
 
-The [preview release](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1)
+The [dual-mode release](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.3.0)
 provides the five archives at no extra charge alongside the installers and the
 matching application source, build scripts and pins. There are no Qt source patches. Follow the
 [Qt LGPL obligations](https://www.qt.io/development/open-source-lgpl-obligations).

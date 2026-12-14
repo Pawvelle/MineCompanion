@@ -1,6 +1,6 @@
 # 构建与验收桌面客户端
 
-从仓库根目录运行。源码调试见[开发环境](DEVELOPMENT.md)，最终用户操作见[安装与使用](../README.zh-CN.md)。当前版本为 [v0.2.0-preview.1](release-0.2.0-preview.1.md#简体中文)。本流程只生成候选安装包和校验资料。公开发布由维护者复核后单独进行。
+从仓库根目录运行。源码调试见[开发环境](DEVELOPMENT.md)，最终用户操作见[安装与使用](../README.zh-CN.md)。当前版本为 [v0.3.0 双模式版](release-0.3.0.md#简体中文)。本流程只生成候选安装包和校验资料。公开发布由维护者复核后单独进行。
 
 ## 构建输入
 
@@ -11,11 +11,11 @@
 | 各平台构建 | macOS Apple Silicon 上使用 clang、codesign、ditto、hdiutil，公证时需要 Xcode 的 notarytool 和 stapler。Windows 11 x64 或 ARM64 使用原生 Python 与 Node、Inno Setup 7.1.1、LLVM clang、MSVC 14.44 C++ 目标架构开发环境和 Windows SDK。 |
 | 产品进程 | CPython 与运行库、PySide6 Essentials / Qt / Shiboken 6.11.1、Agent 和桌面界面、Node 22.23.5、Bridge、Mineflayer 4.39.0、Pathfinder 2.4.5 和生产依赖。首次连接由客户端直接从 npm 获取 [三个固定版本的包](BRIDGE_LICENSES.md)，约 27 MB，校验后在用户数据目录展开，需预留 600 MB。 |
 | 推理 | llama.cpp b13065 的 llama-server、依赖库和 CPU 后端。Mac 实机优先使用 Metal，检测到虚拟 Mac 时内置引擎选用 CPU。Windows 使用 CPU 构建。可按需选择外部引擎。 |
-| 只读资源 | 配置、模型及引擎清单、图标和皮肤、Mod 0.1.14、Fabric API 0.145.1+26.1、许可证、组件清单。 |
+| 只读资源 | 配置、模型及引擎清单、图标和皮肤、Mod 0.1.15、Fabric API 0.145.1+26.1、许可证、组件清单。 |
 | 由用户选择 | 默认 GGUF 另行下载，已有模型直接引用。在线服务取决于用户授权与费用。 |
-| 由游戏启动器提供 | Minecraft Java 版 26.1、账号登录、Java 25、Fabric Loader 和游戏目录。客户端不下载游戏或 JVM，不改玩家存档。 |
+| 由游戏启动器提供 | Minecraft Java 版 26.1、账号登录、Java 25、Fabric Loader 和游戏目录。客户端不下载游戏或 JVM。创造建筑需要房主授权才能施工，请先备份存档。 |
 
-[pyproject.toml](../pyproject.toml) 的 `project.version` 为安装版本 `0.2.0`，`tool.minecompanion.channel` 为 `preview.1`。[版本模块](../companion/version.py) 据此生成标识 `v0.2.0-preview.1`。安装包文件名只含数字版本。Bridge、Mod、引擎和模型单独编号。升级任何一方时分别核对接口和资源清单。开发依赖在 `requirements.txt`，构建工具在 `requirements-build.txt`，产品依赖由 `requirements-runtime.txt` 和 `desktop/requirements.txt` 固定。Python 采用二进制 wheel，首次安装工具需可信软件仓库。版本固定不能保证逐字节重现签名、时间戳、归档或安装映像。
+[pyproject.toml](../pyproject.toml) 的 `project.version` 为安装版本 `0.3.0`，`tool.minecompanion.channel` 为空字符串。[版本模块](../companion/version.py) 据此生成标识 `v0.3.0`。安装包文件名只含数字版本。Bridge、Mod、引擎和模型单独编号。升级任何一方时分别核对接口和资源清单。开发依赖在 `requirements.txt`，构建工具在 `requirements-build.txt`，产品依赖由 `requirements-runtime.txt` 和 `desktop/requirements.txt` 固定。Python 采用二进制 wheel，首次安装工具需可信软件仓库。版本固定不能保证逐字节重现签名、时间戳、归档或安装映像。
 
 选用 PyInstaller onedir 与 Qt 动态库，保持窗口程序冷启动时无需展开临时运行环境，便于逐文件验证、签名和替换 Qt。Nuitka 和 pyside6-deploy 也能部署桌面程序，但在这里仍需自行处理 Node、JAR、推理服务和两套安装器，同时增加 Python 到原生代码的编译步骤。保留原来的 Controller、Agent、LocalProvider 和回环协议，目录约定见[架构](ARCHITECTURE.md)。
 
@@ -46,7 +46,7 @@ python -m scripts.license_archive
 
 | 命令 | 作用 |
 | --- | --- |
-| `python -m scripts.release` | 构建并安装当前平台的客户端，无模型启动，检查版本、引擎、Bridge 和退出行为。 |
+| `python -m scripts.release` | 构建并安装当前平台的客户端，无模型启动，检查版本、引擎、Bridge、离线建筑蓝图生成与三维预览，以及退出行为。 |
 | `python -m scripts.release --exercise-ui` | 额外在隔离实例中安装两个真实 JAR，验证更新、第二份 JAR 写入失败后的回滚、修复和备份。 |
 | `python -m scripts.release --download` | 包含上项。通过已安装的 Qt 界面取消下载、暂停、退出、重新启动并续传完整模型，校验后立即推理。再次安装或替换应用后检查复用，并在另一个配置中导入同一外部文件。每个平台会下载约 3.03 GB。 |
 | `python -m scripts.release --model "/absolute/path/to/model.gguf"` | 用已有外部模型在移动或覆盖安装后测试真实推理。模型不进入安装包。 |
@@ -70,7 +70,7 @@ python -m scripts.license_archive
 3. 拒绝目录外符号链接、模型文件名、GGUF 文件头、超大单文件、下载残片和典型私人文件。检查 Mach-O 架构、最低系统、动态链接与 Cocoa 插件，或检查 PE、DLL、Qt 插件，排除应用本地 VC++ 库，另由安装程序检测[系统运行库](WINDOWS_LICENSES.md)。输出独立应用、组件清单和声明。
 4. macOS 完成签名、DMG 封装、校验、只读挂载和复制，验证 Applications 链接。移动至带中文与空格的临时目录后再次启动。Windows 以当前用户权限安装到临时目录，检查卸载注册，验证修复安装、启动和卸载。测试使用隔离用户目录、模型和记忆占位文件，PATH 仅保留 System32 或指向空位置。
 5. 检查 Qt 窗口和设置、引擎版本、真实 Bridge 的未连接状态及退出行为。`scripts.release` 在 `dist/release/` 中生成安装包、CycloneDX 1.6 清单 `*.cdx.json` 及校验文件。只有带有真实模型的测试才覆盖推理。
-6. 在同一检出中运行 `python -m scripts.license_archive`，从展开的应用生成各平台的 `*-notices.zip`、`*.review.txt` 及校验文件。macOS 构建还从 `build/distribution/downloads/qt-sources/` 核验并归档 Qt 6.11.1 的 `qtbase`、`qtsvg`、`qtimageformats`、`qttranslations` 和 `pyside-setup` 五份源码，输出 `MineCompanion-0.2.0-qt-sources.zip`，内含 `SHA256SUMS`。
+6. 在同一检出中运行 `python -m scripts.license_archive`，从展开的应用生成各平台的 `*-notices.zip`、`*.review.txt` 及校验文件。macOS 构建还从 `build/distribution/downloads/qt-sources/` 核验并归档 Qt 6.11.1 的 `qtbase`、`qtsvg`、`qtimageformats`、`qttranslations` 和 `pyside-setup` 五份源码，输出 `MineCompanion-0.3.0-qt-sources.zip`，内含 `SHA256SUMS`。
 7. 每个附件必须大于 0 且小于 2 GiB。macOS 在输出目录运行 `shasum -a 256 -c *.sha256`，Windows 用 `Get-FileHash -Algorithm SHA256` 逐项核对。核对三个平台的 `build-info.json` 和同次构建的安装测试结果，不能混用不同提交或历史校验文件。
 
 ## GitHub Actions

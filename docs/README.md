@@ -50,7 +50,7 @@ Slim 皮肤。通过自动化操作显示对话、状态和真实空背包。基
 
 ## Engineering
 
-- [Desktop builds and acceptance](DISTRIBUTION.md) · [0.2.0 verification](DISTRIBUTION_REPORT.md) · [Distribution notices](DISTRIBUTION_LICENSES.md)
+- [Dual-mode release](release-0.3.0.md) · [Desktop builds and acceptance](DISTRIBUTION.md) · [0.2.0 preview verification](DISTRIBUTION_REPORT.md) · [Distribution notices](DISTRIBUTION_LICENSES.md)
 
 - [System architecture](ARCHITECTURE.md) · [Controller](../contracts/frontend-api.md) · [Fabric API v1](../contracts/client-api-v1.md) · [Bridge](../contracts/bridge-api.md) · [Skills](../contracts/skill-protocol.md)
 - [Resource planning](agent-v3/resource-planning.md) · [Embodied runtime](agent-v3/embodied-runtime.md) · [Launcher implementation](agent-v3/quick-launch.md)

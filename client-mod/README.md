@@ -1,6 +1,6 @@
 # MineCompanion Fabric Client (`client-mod`)
 
-Minecraft Java Edition 26.1 的客户端 Mod。伙伴启动后，Mod 通过本机回环 [HTTP/WebSocket 接口 v1](../contracts/client-api-v1.md) 连接 MineCompanion 的 Python 后端。保持桌面客户端运行，即可在游戏内聊天、查看任务和背包。服务端无需安装此 Mod。
+Minecraft Java Edition 26.1 的客户端 Mod。伙伴启动后，Mod 通过本机回环 [HTTP/WebSocket 接口 v1](../contracts/client-api-v1.md) 连接 MineCompanion 的 Python 后端。保持桌面客户端运行，即可在游戏内聊天、查看任务和背包。生存陪伴无需在服务端安装此 Mod。0.1.15 还为[创造建筑](../docs/architect/FABRIC.md)提供本机单人世界勘测和授权施工。
 
 ## 从桌面客户端安装或更新
 
@@ -9,7 +9,7 @@ Minecraft Java Edition 26.1 的客户端 Mod。伙伴启动后，Mod 通过本�
 1. 在游戏启动器登录有游戏授权的账号。准备使用 Java 25、Minecraft 26.1 和 Fabric Loader 0.18.4 或更高版本的实例。运行一次后，完全退出游戏和其他 Java 程序。
 2. 打开 MineCompanion「设置 → 客户端 Mod」。选择检测到的实例，或点「选择实例目录…」指定 Prism Launcher 实例、Modrinth 实例或含 `versions/` 的游戏目录。请选择实例根目录，避免直接选中 `mods/`。
 3. 核对游戏版本、Fabric Loader、目标目录及待变更的 JAR。点「安装或修复」并确认。多个游戏配置共用同一目录时都会加载这些 Mod，建议使用独立实例。若提示存在重复版本，请先备份并移出多余文件，再点「重新检查」。
-4. 重新启动同一实例，进入单人世界，在可信网络中按 Esc 对局域网开放。在 MineCompanion 中确认玩家和模型，点「启动伙伴」。
+4. 重新启动同一实例，进入单人世界。创造建筑无需开放局域网。使用生存陪伴时，在可信网络中按 Esc 对局域网开放。在 MineCompanion 中确认玩家和模型，点「启动伙伴」。
 
 更新时客户端先把需替换的 JAR 备份到[用户数据目录](../docs/ARCHITECTURE.md#程序文件与用户数据)下的 `backups/mods-…/`。安装后会核对 SHA-256，失败时尝试恢复原文件。若恢复也失败，请退出游戏，按提示从备份目录恢复对应 JAR。更新保留原文件名，实际版本以 JAR 内的 `fabric.mod.json` 为准。Mod 与桌面客户端独立编号，不自动降级。
 
@@ -58,12 +58,12 @@ client-mod/
 ```
 
 构建产物位置：
-- Mod JAR：`client-mod/build/libs/minecompanion-client-0.1.14.jar`
-- 源码 JAR：`client-mod/build/libs/minecompanion-client-0.1.14-sources.jar`
+- Mod JAR：`client-mod/build/libs/minecompanion-client-0.1.15.jar`
+- 源码 JAR：`client-mod/build/libs/minecompanion-client-0.1.15-sources.jar`
 
 ## 手动安装源码构建产物
 
-退出游戏，确认目标实例已配置对应的 Fabric Loader 和 Fabric API。单独执行 Gradle 构建时，需自行准备 `fabric-api-0.145.1+26.1.jar`。将它与 `minecompanion-client-0.1.14.jar` 一起放入游戏目录的 `mods/`。Prism 实例的游戏目录通常是 `minecraft/` 或 `.minecraft/`。不要放入源码 JAR、重复版本或 Gradle Wrapper。随后按上方第 4 步连接。
+退出游戏，确认目标实例已配置对应的 Fabric Loader 和 Fabric API。单独执行 Gradle 构建时，需自行准备 `fabric-api-0.145.1+26.1.jar`。将它与 `minecompanion-client-0.1.15.jar` 一起放入游戏目录的 `mods/`。Prism 实例的游戏目录通常是 `minecraft/` 或 `.minecraft/`。不要放入源码 JAR、重复版本或 Gradle Wrapper。随后按上方第 4 步连接。
 
 ## 快捷键（可在 Minecraft 按键设置中修改）
 

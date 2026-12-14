@@ -1,5 +1,14 @@
 # 变更记录
 
+## v0.3.0 · 2026-12-14 · 双模式完整版
+
+[下载安装包](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.3.0) · [发行说明](docs/release-0.3.0.md#简体中文)
+
+- macOS Apple 芯片、Windows x64 和 Windows ARM64 采用同一套双模式桌面，支持中英文切换。
+- 保留生存陪伴的跟随、采集、合成和记忆，新增创造建筑的离线设计、蓝图导入与三维预览。
+- 配套 Fabric Mod 升至 0.1.15。可在本机单人世界勘测选址，审核变更后分批施工、回读并按记录回滚。
+- 额外提供星潮观测馆蓝图。离线预览无需游戏、模型或账号。Codex 与兼容 API 按需单独配置。
+
 ## v0.2.0-preview.1 · 2026-12-13 · 预览版
 
 安装程序版本为 `0.2.0`。[下载安装包](https://github.com/Pawvelle/MineCompanion/releases/tag/v0.2.0-preview.1) · [发行说明](docs/release-0.2.0-preview.1.md#简体中文)。

@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="163" height="24" viewBox="0 0 163 24">
-  <title>MineCompanion v0.2.0-preview.1</title>
-  <rect width="163" height="24" rx="6" fill="#392D3B"/>
-  <path fill="#FFD5E4" d="M58 0h99q6 0 6 6v12q0 6-6 6H58Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="114" height="24" viewBox="0 0 114 24">
+  <title>MineCompanion v0.3.0</title>
+  <rect width="114" height="24" rx="6" fill="#392D3B"/>
+  <path fill="#FFD5E4" d="M58 0h50q6 0 6 6v12q0 6-6 6H58Z"/>
   <g font-family="Helvetica Neue, Arial, sans-serif" font-size="12" font-weight="500" text-anchor="middle">
     <text fill="#FFF8FA" x="29.0" y="16.5">Version</text>
-    <text fill="#6E2C4D" x="110.5" y="16.5">v0.2.0-preview.1</text>
+    <text fill="#6E2C4D" x="86" y="16.5">v0.3.0</text>
   </g>
 </svg>
