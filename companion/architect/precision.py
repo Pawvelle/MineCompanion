@@ -40,7 +40,7 @@ def detail(bp: Blueprint, meta: dict, key: str) -> Blueprint:
 
 def ground_access(bp: Blueprint) -> dict:
     """Two-block head clearance on a single level, assuming undrawn cells are empty."""
-    w, h, d = bp.size
+    w, h, _ = bp.size
     s = h / 96
     floor = {
         (x, z)

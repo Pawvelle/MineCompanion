@@ -99,7 +99,7 @@ def _decode(data: bytes, name: str) -> Blueprint:
 
     blocks = {}
     if "Version" in root:
-        size = (w, h, d) = (root["Width"], root["Height"], root["Length"])
+        size = (w, _, d) = (root["Width"], root["Height"], root["Length"])
         check_size(size)
         group = root["Blocks"]
         if (

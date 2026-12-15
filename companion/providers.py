@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 import time
+from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -170,8 +171,10 @@ class OpenAIChatAdapter(CompatibleModel):
     """Adapter for OpenAI, DeepSeek, local llama.cpp, and OpenAI-compatible servers."""
 
 
-class AnthropicAdapter:
-    """Adapter for Anthropic Messages API (/v1/messages) with tool-use JSON extraction."""
+class _DecisionAdapter(ABC):
+    """Shared request budget and usage counters for the two native JSON adapters."""
+
+    _provider: str
 
     def __init__(
         self,
@@ -199,9 +202,29 @@ class AnthropicAdapter:
             async with asyncio.timeout(self.timeout):
                 return await self._decide(messages, tools)
         except (TimeoutError, httpx.TimeoutException) as exc:
-            raise ModelError("Anthropic 模型响应超时") from exc
+            raise ModelError(f"{self._provider} 模型响应超时") from exc
         except httpx.RequestError as exc:
-            raise ModelError("Anthropic 模型服务连接失败") from exc
+            raise ModelError(f"{self._provider} 模型服务连接失败") from exc
+
+    def _record_usage(self, prompt: int, completion: int, total: int) -> None:
+        self.last_usage = {
+            "prompt_tokens": prompt,
+            "completion_tokens": completion,
+            "total_tokens": total,
+        }
+        self.total_prompt_tokens += prompt
+        self.total_completion_tokens += completion
+
+    @abstractmethod
+    async def _decide(
+        self, messages: Sequence[Mapping[str, str]], tools: Sequence[str]
+    ) -> Decision: ...
+
+
+class AnthropicAdapter(_DecisionAdapter):
+    """Adapter for Anthropic Messages API (/v1/messages) with tool-use JSON extraction."""
+
+    _provider = "Anthropic"
 
     async def _decide(
         self, messages: Sequence[Mapping[str, str]], tools: Sequence[str]
@@ -260,13 +283,7 @@ class AnthropicAdapter:
                 if isinstance(usage, dict):
                     prompt_tok = int(usage.get("input_tokens", 0) or 0)
                     comp_tok = int(usage.get("output_tokens", 0) or 0)
-                    self.last_usage = {
-                        "prompt_tokens": prompt_tok,
-                        "completion_tokens": comp_tok,
-                        "total_tokens": prompt_tok + comp_tok,
-                    }
-                    self.total_prompt_tokens += prompt_tok
-                    self.total_completion_tokens += comp_tok
+                    self._record_usage(prompt_tok, comp_tok, prompt_tok + comp_tok)
                 for block in body.get("content", []):
                     if (
                         isinstance(block, dict)
@@ -294,38 +311,10 @@ class AnthropicAdapter:
         raise ModelError("Anthropic 模型服务未完成决策")
 
 
-class GeminiAdapter:
+class GeminiAdapter(_DecisionAdapter):
     """Adapter for Google Gemini generateContent REST API using header key authentication."""
 
-    def __init__(
-        self,
-        http: httpx.AsyncClient,
-        model: str,
-        *,
-        temperature: float = 0.3,
-        max_tokens: int = 512,
-        timeout: float = 60,
-    ) -> None:
-        self.http = http
-        self.model = model
-        self.temperature = temperature
-        self.max_tokens = max_tokens
-        self.timeout = timeout
-        self.schema_mode = True
-        self.last_usage: dict[str, int] = {}
-        self.total_prompt_tokens: int = 0
-        self.total_completion_tokens: int = 0
-
-    async def decide(
-        self, messages: Sequence[Mapping[str, str]], *, tools: Sequence[str] = ()
-    ) -> Decision:
-        try:
-            async with asyncio.timeout(self.timeout):
-                return await self._decide(messages, tools)
-        except (TimeoutError, httpx.TimeoutException) as exc:
-            raise ModelError("Gemini 模型响应超时") from exc
-        except httpx.RequestError as exc:
-            raise ModelError("Gemini 模型服务连接失败") from exc
+    _provider = "Gemini"
 
     async def _decide(
         self, messages: Sequence[Mapping[str, str]], tools: Sequence[str]
@@ -377,13 +366,7 @@ class GeminiAdapter:
                     prompt_tok = int(usage.get("promptTokenCount", 0) or 0)
                     comp_tok = int(usage.get("candidatesTokenCount", 0) or 0)
                     total_tok = int(usage.get("totalTokenCount", prompt_tok + comp_tok) or 0)
-                    self.last_usage = {
-                        "prompt_tokens": prompt_tok,
-                        "completion_tokens": comp_tok,
-                        "total_tokens": total_tok,
-                    }
-                    self.total_prompt_tokens += prompt_tok
-                    self.total_completion_tokens += comp_tok
+                    self._record_usage(prompt_tok, comp_tok, total_tok)
                 parts = body["candidates"][0]["content"]["parts"]
                 text = "\n".join(
                     str(p.get("text", ""))
@@ -441,37 +424,28 @@ async def async_online_model(
     ):
         raise ValueError("在线模式需要 API Key")
     base_url = str(url).rstrip("/")
+    adapter: type[_DecisionAdapter] | type[OpenAIChatAdapter]
     if kind == "anthropic":
+        adapter = AnthropicAdapter
         base_url = base_url.removesuffix("/v1")
-    elif kind == "gemini":
-        base_url = base_url.removesuffix("/v1beta")
-    base_url += "/"
-    inf = settings.model_dump(include={"temperature", "max_tokens", "timeout"})
-
-    if kind == "anthropic":
         headers = {
             "x-api-key": key,
             "anthropic-version": "2023-06-01",
             "content-type": "application/json",
         }
-        async with httpx.AsyncClient(
-            base_url=base_url, headers=headers, transport=transport
-        ) as http:
-            yield AnthropicAdapter(http, model_name, **inf)
-        return
-
-    if kind == "gemini":
-        # Pass Gemini key in header rather than URL query params to avoid secret leakage.
+    elif kind == "gemini":
+        adapter = GeminiAdapter
+        base_url = base_url.removesuffix("/v1beta")
         headers = {"x-goog-api-key": key, "content-type": "application/json"}
-        async with httpx.AsyncClient(
-            base_url=base_url, headers=headers, transport=transport
-        ) as http:
-            yield GeminiAdapter(http, model_name, **inf)
-        return
+    else:
+        adapter = OpenAIChatAdapter
+        headers = {"Authorization": f"Bearer {key}"} if key else {}
 
-    headers = {"Authorization": f"Bearer {key}"} if key else {}
-    async with httpx.AsyncClient(base_url=base_url, headers=headers, transport=transport) as http:
-        yield OpenAIChatAdapter(http, model_name, **inf)
+    options = settings.model_dump(include={"temperature", "max_tokens", "timeout"})
+    async with httpx.AsyncClient(
+        base_url=base_url + "/", headers=headers, transport=transport
+    ) as http:
+        yield adapter(http, model_name, **options)
 
 
 # The probe must allow a cold engine start (120s), one completion and cleanup.
