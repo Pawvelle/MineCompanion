@@ -61,7 +61,7 @@ Slim 皮肤。通过自动化操作显示对话、状态和真实空背包。基
 
 - [System architecture](ARCHITECTURE.md) · [Controller](../contracts/frontend-api.md) · [Fabric API v1](../contracts/client-api-v1.md) · [Bridge](../contracts/bridge-api.md) · [Skills](../contracts/skill-protocol.md)
 - [Resource planning](agent-v3/resource-planning.md) · [Embodied runtime](agent-v3/embodied-runtime.md) · [Launcher implementation](agent-v3/quick-launch.md)
-- [Contributing](../CONTRIBUTING.md) · [Development and tests](DEVELOPMENT.md) · [Release verification](release-0.1.0.md) · [Branch archive](maintenance/branches-2026-12-13.md)
+- [Contributing](../CONTRIBUTING.md) · [Development and tests](DEVELOPMENT.md) · [Release verification](release-0.1.0.md) · [Branch archive](maintenance/branches-2026-12-15.md)
 
 ## Research
 

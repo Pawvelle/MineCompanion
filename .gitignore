@@ -30,7 +30,6 @@ client-v1-*.json
 launcher-config.json
 launcher.lock
 *.local.yml
-/bridge/node_modules
 /MineCompanion.app/
 skin-session.json
 companion-skin.json

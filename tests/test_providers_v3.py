@@ -10,6 +10,7 @@ import pytest
 from companion.config import load_settings
 from companion.dialogue import readable, task_reply
 from companion.mcdata import load_game_data
+from companion.models import ModelError
 from companion.planner import TaskPlan, TaskStep
 from companion.processes import child_env, model_provider
 from companion.providers import (
@@ -147,6 +148,11 @@ async def test_anthropic_adapter_tool_use_and_text_fallback():
         assert d2.reply == "周围很安全。"
         assert adapter.total_prompt_tokens == 35
         assert adapter.total_completion_tokens == 20
+        assert adapter.last_usage == {
+            "prompt_tokens": 10,
+            "completion_tokens": 6,
+            "total_tokens": 16,
+        }
 
 
 async def test_gemini_adapter_header_auth_and_no_secret_in_url():
@@ -173,7 +179,7 @@ async def test_gemini_adapter_header_auth_and_no_secret_in_url():
                 "usageMetadata": {
                     "promptTokenCount": 19,
                     "candidatesTokenCount": 9,
-                    "totalTokenCount": 28,
+                    "totalTokenCount": 31,
                 },
             },
         )
@@ -189,6 +195,25 @@ async def test_gemini_adapter_header_auth_and_no_secret_in_url():
         assert decision.arguments == {"category": "food"}
         assert adapter.total_prompt_tokens == 19
         assert adapter.total_completion_tokens == 9
+        assert adapter.last_usage["total_tokens"] == 31
+
+
+@pytest.mark.parametrize(
+    "adapter, name", [(AnthropicAdapter, "Anthropic"), (GeminiAdapter, "Gemini")]
+)
+@pytest.mark.parametrize(
+    "failure, message",
+    [(httpx.ReadTimeout, "响应超时"), (httpx.ConnectError, "服务连接失败")],
+)
+async def test_native_adapter_transport_errors(adapter, name, failure, message):
+    def handler(request):
+        raise failure("mock transport error", request=request)
+
+    async with httpx.AsyncClient(
+        base_url="https://example.invalid/", transport=httpx.MockTransport(handler)
+    ) as http:
+        with pytest.raises(ModelError, match=f"^{name} 模型{message}$"):
+            await adapter(http, "demo").decide(MESSAGES)
 
 
 async def test_check_model_connection_for_online_and_local(tmp_path):

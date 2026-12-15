@@ -247,7 +247,7 @@ class ExecutionVerifier:
             return self._verify_deliver(item_arg, requested_count, delta, result)
 
         if any(k in lowered for k in ("eat", "consume", "feed")):
-            return self._verify_eat(pre_state, post_state, delta, result)
+            return self._verify_eat(pre_state, post_state, delta)
 
         if lowered == "navigate_to":
             place = format_block(arguments)
@@ -502,7 +502,6 @@ class ExecutionVerifier:
         pre_state: State,
         post_state: State,
         delta: dict[str, int],
-        result: SkillResult,
     ) -> VerificationOutcome:
         food_gained = (
             post_state.food is not None
